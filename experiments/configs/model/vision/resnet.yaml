@@ -1,0 +1,29 @@
+# ResNet model configuration for OPS imaging
+_target_: ops_multi_modal.models.vision.ResNetModel
+
+# Modality
+modality: vision
+
+# ResNet variant
+variant: resnet50  # resnet18 | resnet34 | resnet50 | resnet101 | resnet152
+
+# Pre-trained weights
+pretrained: true  # Use ImageNet pre-trained weights
+pretrained_path: null  # Optional: path to custom checkpoint
+
+# Architecture modifications
+embedding_dim: 128  # Dimension of final embedding
+remove_fc: true  # Remove final FC layer, add custom head
+
+# Fine-tuning settings
+freeze_backbone: false
+freeze_bn: false  # Freeze batch normalization layers
+
+# Task head
+num_classes: ???  # Specify for classification tasks
+use_dropout: true
+dropout: 0.5
+
+# Input settings
+input_channels: 3
+input_size: [224, 224]

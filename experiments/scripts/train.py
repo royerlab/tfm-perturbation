@@ -1,0 +1,193 @@
+"""Main training/evaluation script for ops_multi_modal benchmark."""
+
+import logging
+from pathlib import Path
+
+import anndata as ad  # type: ignore[import-untyped]
+import hydra
+from hydra.utils import instantiate
+from omegaconf import DictConfig, OmegaConf
+
+log = logging.getLogger(__name__)
+
+
+@hydra.main(version_base=None, config_path="../configs", config_name="config")
+def main(cfg: DictConfig) -> None:
+    """Main training/evaluation script.
+
+    Modes
+    -----
+    - train_and_eval: Train model, extract representations, evaluate
+    - eval_only: Load checkpoint, extract representations, evaluate
+
+    Parameters
+    ----------
+    cfg : DictConfig
+        Hydra configuration.
+    """
+    log.info("=" * 80)
+    log.info("OPS Multi-Modal Benchmark")
+    log.info("=" * 80)
+    log.info(f"\nConfiguration:\n{OmegaConf.to_yaml(cfg)}")
+
+    # Setup output directories
+    # Use data config's output_dir (user-managed) instead of Hydra's runtime dir
+    output_dir = Path(cfg.data.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_dir = output_dir / "checkpoints"
+    checkpoint_dir.mkdir(parents=True, exist_ok=True)
+    representation_dir = output_dir / "representations"
+    representation_dir.mkdir(parents=True, exist_ok=True)
+
+    log.info(f"\nOutput directory: {output_dir}")
+
+    # Instantiate model (models handle their own data loading)
+    log.info("\n" + "=" * 80)
+    log.info("Instantiating model...")
+    log.info("=" * 80)
+
+    model = instantiate(cfg.model)
+
+    log.info(f"Model: {model.__class__.__name__}")
+    log.info(f"Model modality: {model.get_modality()}")
+    log.info(f"Model parameters: {model.num_parameters():,}")
+
+    # Execute based on mode
+    results = {}
+
+    if cfg.mode == "train_and_eval":
+        # Training phase
+        log.info("\n" + "=" * 80)
+        log.info("Starting training...")
+        log.info("=" * 80)
+
+        log.info(f"Max epochs: {cfg.model.max_epochs}")
+
+        train_results = model.fit(
+            data_path=cfg.data.data_path,
+            output_dir=output_dir,
+            target_key=cfg.data.get("target_key", "Perturbation"),
+            train_ratio=cfg.data.get("train_ratio", 0.8),
+            val_ratio=cfg.data.get("val_ratio", 0.1),
+            test_ratio=cfg.data.get("test_ratio", 0.1),
+            n_cells=cfg.data.get("n_cells"),
+            counts_layer=cfg.data.get("counts_layer", "raw_counts"),
+            max_epochs=cfg.model.max_epochs,
+            accelerator=cfg.model.accelerator,
+            devices=cfg.model.devices,
+            seed=cfg.get("seed", 42),
+        )
+        results["training"] = train_results
+
+        # Save final checkpoint
+        model.save_checkpoint(checkpoint_dir / "scvi_model")
+        log.info(f"\nSaved final checkpoint to: {checkpoint_dir / 'scvi_model'}")
+
+    elif cfg.mode == "eval_only":
+        # Load checkpoint
+        checkpoint_path = Path(cfg.checkpoint_path)
+        if not checkpoint_path.exists():
+            raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
+
+        log.info("\n" + "=" * 80)
+        log.info(f"Loading checkpoint from: {checkpoint_path}")
+        log.info("=" * 80)
+
+        # TODO: Load model state from checkpoint
+        # This depends on the trainer implementation
+        log.warning("Checkpoint loading not yet implemented in skeleton.")
+
+    # Load representations (saved by trainer for scVI)
+    if cfg.mode in ["train_and_eval", "eval_only"]:
+        log.info("\n" + "=" * 80)
+        log.info("Loading representations...")
+        log.info("=" * 80)
+
+        repr_path = representation_dir / "latent_representations.h5ad"
+        adata_repr = ad.read_h5ad(repr_path)
+        log.info(f"Loaded representations from: {repr_path}")
+        log.info(f"  Shape: {adata_repr.shape}")
+
+        target_key = cfg.data.get("target_key", "Perturbation")
+        representations = {}
+        for split in ["train", "val", "test"]:
+            mask = adata_repr.obs["split"] == split
+            representations[split] = {
+                "embeddings": adata_repr[mask].X,
+                "labels": adata_repr[mask].obs[target_key].values,
+            }
+            log.info(
+                f"  {split}: {representations[split]['embeddings'].shape}, "
+                f"labels: {len(representations[split]['labels'])}"
+            )
+
+    # Evaluation phase
+    if cfg.mode in ["train_and_eval", "eval_only"]:
+        log.info("\n" + "=" * 80)
+        log.info("Starting evaluation...")
+        log.info("=" * 80)
+
+        evaluator = instantiate(cfg.evaluation)
+
+        log.info(f"Evaluator: {evaluator.__class__.__name__}")
+        log.info(f"Task type: {evaluator.task_type}")
+
+        # Evaluate on validation set
+        log.info("\nEvaluating on validation set...")
+        val_results = evaluator.evaluate_all(
+            train_representations=representations["train"]["embeddings"],
+            train_labels=representations["train"]["labels"],
+            test_representations=representations["val"]["embeddings"],
+            test_labels=representations["val"]["labels"],
+        )
+        log.info(f"Validation results: {val_results}")
+        results["validation"] = val_results
+
+        # Evaluate on test set
+        log.info("\nEvaluating on test set...")
+        test_results = evaluator.evaluate_all(
+            train_representations=representations["train"]["embeddings"],
+            train_labels=representations["train"]["labels"],
+            test_representations=representations["test"]["embeddings"],
+            test_labels=representations["test"]["labels"],
+        )
+        log.info(f"Test results: {test_results}")
+        results["test"] = test_results
+
+        # Cross-validation (optional)
+        if cfg.evaluation.get("run_cv", False):
+            log.info("\nRunning cross-validation...")
+            cv_results = {}
+
+            # Run CV for logistic regression
+            if evaluator.lr_model is not None:
+                log.info("  Logistic Regression CV...")
+                lr_cv = evaluator.cross_validate(
+                    representations=representations["train"]["embeddings"],
+                    labels=representations["train"]["labels"],
+                    method="logistic_regression",
+                )
+                cv_results.update(lr_cv)
+
+            # Run CV for k-NN
+            if evaluator.knn_model is not None:
+                log.info("  k-NN CV...")
+                knn_cv = evaluator.cross_validate(
+                    representations=representations["train"]["embeddings"],
+                    labels=representations["train"]["labels"],
+                    method="knn",
+                )
+                cv_results.update(knn_cv)
+
+            log.info(f"CV results: {cv_results}")
+            results["cross_validation"] = cv_results
+
+    log.info("\n" + "=" * 80)
+    log.info("Benchmark complete!")
+    log.info("=" * 80)
+
+    return results
+
+
+if __name__ == "__main__":
+    main()
