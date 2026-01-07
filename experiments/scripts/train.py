@@ -5,6 +5,7 @@ from pathlib import Path
 
 import anndata as ad  # type: ignore[import-untyped]
 import hydra
+import pytorch_lightning as pl
 from hydra.utils import instantiate
 from omegaconf import DictConfig, OmegaConf
 
@@ -29,6 +30,10 @@ def main(cfg: DictConfig) -> None:
     log.info("OPS Multi-Modal Benchmark")
     log.info("=" * 80)
     log.info(f"\nConfiguration:\n{OmegaConf.to_yaml(cfg)}")
+
+    # Set global seed for reproducibility
+    pl.seed_everything(cfg.seed, workers=True)
+    log.info(f"Set random seed: {cfg.seed}")
 
     # Setup output directories
     # Use data config's output_dir (user-managed) instead of Hydra's runtime dir
