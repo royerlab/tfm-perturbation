@@ -207,3 +207,7 @@ marimo/_lsp/
 __marimo__/
 
 .claude
+
+# Hydra outputs
+experiments/outputs/
+experiments/multirun/

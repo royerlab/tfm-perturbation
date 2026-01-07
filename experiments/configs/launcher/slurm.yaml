@@ -1,27 +1,24 @@
-# SLURM launcher configuration using hydra-submitit-launcher
-# Usage: python train.py hydra/launcher=submitit_slurm ...
-#
-# This file provides SLURM parameters that get merged with hydra's submitit_slurm config
+# SLURM launcher configuration
+# Usage: python train.py --multirun hydra/launcher=submitit_slurm ...
+# Note: This file stores SLURM params, but launcher override must be on command line
 
 # Job resources
-timeout_min: 120
+timeout_min: 30
 cpus_per_task: 8
 gpus_per_node: 1
 tasks_per_node: 1
 mem_gb: 32
 nodes: 1
 
-# Partition/QOS - adjust for your cluster
+# Partition/QOS
 partition: gpu
-qos: null
 
 # Job naming
 name: ops_benchmark
-comment: "OPS multimodal benchmark"
 
 # Array jobs (for sweeps)
-array_parallelism: 256
+array_parallelism: 10
 
-# Setup commands (executed before job)
+# Setup commands
 setup:
   - "source /hpc/mydata/giovanni.palla/venv/py312/bin/activate"
