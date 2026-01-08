@@ -1,0 +1,18 @@
+# CROP-seq transcriptomics data configuration - PATHS ONLY
+defaults:
+  - default
+
+# Data paths
+data_path: /hpc/mydata/giovanni.palla/data/ops_multimodal/pseudobulk_by_batch.h5ad
+
+# Modality
+modality: transcriptomics
+
+# Target variable
+target_key: Perturbation  # Column in .obs to use as label (case-sensitive)
+
+# Output directory (appends cropseq subdirectory to base output_dir)
+output_dir: ${data.base_output_dir}/cropseq
+
+# Note: Gene selection, preprocessing (log_transform, scale, etc.) are model-specific
+# and should be specified in model configs, not here

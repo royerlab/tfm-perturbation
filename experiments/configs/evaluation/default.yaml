@@ -1,0 +1,34 @@
+# Unified evaluation configuration
+_target_: ops_multi_modal.evaluation.Evaluator
+
+# Task settings
+task_type: classification  # classification | regression
+target_variable: perturbation  # perturbation | moa | dose
+
+# Metrics to compute
+metrics:
+  - accuracy
+  - f1_macro
+  - f1_weighted
+
+# Random seed
+seed: ${seed}
+
+# Logistic regression classifier (via Hydra instantiate)
+logistic_regression:
+  _target_: sklearn.linear_model.LogisticRegression
+  C: 1.0
+  max_iter: 1000
+  solver: lbfgs
+
+# k-NN classifier (via Hydra instantiate)
+knn:
+  _target_: sklearn.neighbors.KNeighborsClassifier
+  n_neighbors: 5
+  weights: uniform
+  metric: euclidean
+
+# Cross-validation settings
+run_cv: true
+cv_folds: 5
+stratified: true

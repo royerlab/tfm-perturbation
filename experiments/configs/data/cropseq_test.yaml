@@ -1,0 +1,18 @@
+# CROP-seq test configuration - SMALL SUBSET
+defaults:
+  - default
+
+# Data paths
+data_path: /hpc/mydata/giovanni.palla/data/ops_multimodal/pseudobulk_by_batch.h5ad
+
+# Modality
+modality: transcriptomics
+
+# Target variable
+target_key: Perturbation
+
+# Output directory
+output_dir: ${data.base_output_dir}/cropseq_test
+
+# Small subset for testing
+n_cells: 5000

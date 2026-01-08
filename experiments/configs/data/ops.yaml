@@ -1,0 +1,12 @@
+# OPS imaging data configuration - PATHS ONLY
+defaults:
+  - default
+
+# Data paths
+data_path: ???  # Must be specified: path to OPS preprocessed data (e.g., .zarr file)
+
+# Modality
+modality: vision
+
+# Note: Augmentation, normalization, image_size, etc. are model-specific
+# and should be specified in model configs, not here

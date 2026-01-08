@@ -1,0 +1,36 @@
+# Gene expression benchmark config - minimal for testing
+# Usage: python experiments/scripts/train.py --config-name gexp
+# @package _global_
+
+defaults:
+  - data: cropseq
+  - model: transcriptomics/scvi
+  - training: scvi
+  - evaluation: default
+  - _self_
+
+# Global settings
+seed: 42
+output_dir: ${hydra:runtime.output_dir}
+checkpoint_dir: ${output_dir}/checkpoints
+representation_dir: ${output_dir}/representations
+
+# Mode: train_and_eval for full pipeline
+mode: train_and_eval
+
+# Override training epochs for quick test
+training:
+  max_epochs: 10
+
+# Override model for quick test (smaller latent space)
+model:
+  n_latent: 10
+  n_top_genes: 4000
+
+# Hydra configuration
+hydra:
+  run:
+    dir: experiments/outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: experiments/multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    subdir: ${hydra.job.num}
