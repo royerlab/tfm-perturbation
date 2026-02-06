@@ -10,7 +10,7 @@ import torch
 from scvi.model import SCVI  # type: ignore[import-untyped]
 
 from ops_multi_modal.models.base import BaseModel
-from ops_multi_modal.utils import stratified_train_val_test_split
+from ops_multi_modal.utils import make_stratify_labels, stratified_train_val_test_split
 
 
 class SCVIModel(BaseModel):
@@ -163,7 +163,8 @@ class SCVIModel(BaseModel):
         self,
         data_path: str | Path,
         output_dir: str | Path,
-        target_key: str = "Perturbation",
+        perturbation_key: str = "Perturbation",
+        context_key: str | list[str] | None = None,
         train_ratio: float = 0.8,
         val_ratio: float = 0.1,
         test_ratio: float = 0.1,
@@ -185,8 +186,10 @@ class SCVIModel(BaseModel):
             Path to .h5ad file.
         output_dir : str | Path
             Output directory for representations.
-        target_key : str
-            Column in adata.obs for stratified splitting.
+        perturbation_key : str
+            Column in adata.obs for perturbations.
+        context_key : str | list[str] | None
+            Column(s) in adata.obs used as context for stratification.
         train_ratio : float
             Fraction of data for training.
         val_ratio : float
@@ -221,11 +224,14 @@ class SCVIModel(BaseModel):
         # Filter out classes with fewer than 10 samples (required for stratified split
         # with 80/10/10 ratio - need enough samples to have at least 1 in val and test)
         min_samples = 10
-        label_counts = adata.obs[target_key].value_counts()
-        valid_labels = label_counts[label_counts >= min_samples].index
-        n_removed = len(adata) - adata.obs[target_key].isin(valid_labels).sum()
+        labels = make_stratify_labels(
+            adata, perturbation_key=perturbation_key, context_key=context_key
+        )
+        unique_labels, label_counts = np.unique(labels, return_counts=True)
+        valid_labels = unique_labels[label_counts >= min_samples]
+        n_removed = len(adata) - np.isin(labels, valid_labels).sum()
         if n_removed > 0:
-            adata = adata[adata.obs[target_key].isin(valid_labels)].copy()
+            adata = adata[np.isin(labels, valid_labels)].copy()
 
         # Subset data if n_cells is specified (for testing)
         if n_cells is not None and n_cells < len(adata):
@@ -234,14 +240,18 @@ class SCVIModel(BaseModel):
             adata = adata[idx].copy()
 
             # Re-filter after subsampling
-            label_counts = adata.obs[target_key].value_counts()
-            valid_labels = label_counts[label_counts >= min_samples].index
-            adata = adata[adata.obs[target_key].isin(valid_labels)].copy()
+            labels = make_stratify_labels(
+                adata, perturbation_key=perturbation_key, context_key=context_key
+            )
+            unique_labels, label_counts = np.unique(labels, return_counts=True)
+            valid_labels = unique_labels[label_counts >= min_samples]
+            adata = adata[np.isin(labels, valid_labels)].copy()
 
         # Stratified split
         adata = stratified_train_val_test_split(
             adata,
-            target_key=target_key,
+            perturbation_key=perturbation_key,
+            context_key=context_key,
             train_size=train_ratio,
             val_size=val_ratio,
             test_size=test_ratio,
@@ -289,9 +299,7 @@ class SCVIModel(BaseModel):
             "representation_path": str(repr_path),
         }
 
-    def forward(
-        self, x: torch.Tensor, **kwargs: Any
-    ) -> Dict[str, torch.Tensor]:
+    def forward(self, x: torch.Tensor, **kwargs: Any) -> Dict[str, torch.Tensor]:
         """Forward pass (delegates to get_representation).
 
         Parameters

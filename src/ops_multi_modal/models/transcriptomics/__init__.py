@@ -23,3 +23,10 @@ try:
     __all__.append("SCVIModel")
 except ImportError:
     pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.scldm import SCLDMModel  # noqa: F401
+
+    __all__.append("SCLDMModel")
+except ImportError:
+    pass

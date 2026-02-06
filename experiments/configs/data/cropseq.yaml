@@ -3,7 +3,7 @@ defaults:
   - default
 
 # Data paths
-data_path: /hpc/mydata/giovanni.palla/data/ops_multimodal/pseudobulk_by_batch.h5ad
+data_path: /hpc/projects/icd.omics/CropSeq_June2025/sequencing/Processed_Data_FULL/DataObjects/CropSeq_June2025_dimensionalReduction.h5ad
 
 # Modality
 modality: transcriptomics

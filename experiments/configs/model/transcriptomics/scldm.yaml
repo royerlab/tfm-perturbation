@@ -1,0 +1,36 @@
+_target_: ops_multi_modal.models.transcriptomics.scldm.SCLDMModel
+modality: transcriptomics
+
+# Model architecture
+n_layer: 8
+n_inducing_points: 16
+n_embed: 32
+n_embed_latent: 16
+n_head: 8
+n_head_cross: 4
+dropout: 0.0
+bias: false
+multiple_of: 4
+layernorm_eps: 1e-8
+norm_layer: layernorm
+positional_encoding: true
+shared_theta: true
+shared_embedding: true
+use_adaln: false
+agg_func: log1p
+condition_strategy: mutually_exclusive
+
+# Data / tokenization
+genes_seq_len: null
+sample_genes: none
+batch_size: 128
+test_batch_size: 256
+num_workers: 4
+
+# Training
+max_epochs: 100
+accelerator: auto
+devices: auto
+optimizer_lr: 1e-3
+optimizer_weight_decay: 0.0
+optimizer_betas: [0.9, 0.95]
