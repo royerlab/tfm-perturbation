@@ -5,7 +5,7 @@
 defaults:
   - data: cropseq
   - model: transcriptomics/scvi
-  - training: scvi
+  - logger: default
   - evaluation: default
   - _self_
 
@@ -17,10 +17,6 @@ representation_dir: ${output_dir}/representations
 
 # Mode: train_and_eval for full pipeline
 mode: train_and_eval
-
-# Override training epochs for quick test
-training:
-  max_epochs: 10
 
 # Override model for quick test (smaller latent space)
 model:

@@ -52,6 +52,12 @@ def main(cfg: DictConfig) -> None:
     log.info("=" * 80)
 
     model = instantiate(cfg.model)
+    wandb_logger = None
+    if cfg.get("logger"):
+        if cfg.logger.get("enabled", False):
+            wandb_logger = instantiate(cfg.logger)
+            if callable(wandb_logger):
+                wandb_logger = wandb_logger()
 
     log.info(f"Model: {model.__class__.__name__}")
     log.info(f"Model modality: {model.get_modality()}")
@@ -59,6 +65,13 @@ def main(cfg: DictConfig) -> None:
 
     # Execute based on mode
     results = {}
+
+    perturbation_key = cfg.data.get(
+        "perturbation_key", cfg.data.get("target_key", "Perturbation")
+    )
+    context_key = cfg.data.get("context_key", None)
+    eval_type = cfg.evaluation.get("type", "classifier")
+    eval_enabled = cfg.evaluation.get("enabled", False)
 
     if cfg.mode == "train_and_eval":
         # Training phase
@@ -71,7 +84,8 @@ def main(cfg: DictConfig) -> None:
         train_results = model.fit(
             data_path=cfg.data.data_path,
             output_dir=output_dir,
-            target_key=cfg.data.get("target_key", "Perturbation"),
+            perturbation_key=perturbation_key,
+            context_key=context_key,
             train_ratio=cfg.data.get("train_ratio", 0.8),
             val_ratio=cfg.data.get("val_ratio", 0.1),
             test_ratio=cfg.data.get("test_ratio", 0.1),
@@ -80,13 +94,16 @@ def main(cfg: DictConfig) -> None:
             max_epochs=cfg.model.max_epochs,
             accelerator=cfg.model.accelerator,
             devices=cfg.model.devices,
+            logger=wandb_logger,
             seed=cfg.get("seed", 42),
+            save_representations=eval_type == "classifier" and eval_enabled,
         )
         results["training"] = train_results
 
         # Save final checkpoint
-        model.save_checkpoint(checkpoint_dir / "scvi_model")
-        log.info(f"\nSaved final checkpoint to: {checkpoint_dir / 'scvi_model'}")
+        checkpoint_name = f"{model.__class__.__name__.lower()}_model"
+        model.save_checkpoint(checkpoint_dir / checkpoint_name)
+        log.info(f"\nSaved final checkpoint to: {checkpoint_dir / checkpoint_name}")
 
     elif cfg.mode == "eval_only":
         # Load checkpoint
@@ -103,7 +120,7 @@ def main(cfg: DictConfig) -> None:
         log.warning("Checkpoint loading not yet implemented in skeleton.")
 
     # Load representations (saved by trainer for scVI)
-    if cfg.mode in ["train_and_eval", "eval_only"]:
+    if cfg.mode in ["train_and_eval", "eval_only"] and eval_type == "classifier" and eval_enabled:
         log.info("\n" + "=" * 80)
         log.info("Loading representations...")
         log.info("=" * 80)
@@ -113,79 +130,97 @@ def main(cfg: DictConfig) -> None:
         log.info(f"Loaded representations from: {repr_path}")
         log.info(f"  Shape: {adata_repr.shape}")
 
-        target_key = cfg.data.get("target_key", "Perturbation")
         representations = {}
         for split in ["train", "val", "test"]:
             mask = adata_repr.obs["split"] == split
             representations[split] = {
                 "embeddings": adata_repr[mask].X,
-                "labels": adata_repr[mask].obs[target_key].values,
+                "labels": adata_repr[mask].obs[perturbation_key].values,
             }
             log.info(
                 f"  {split}: {representations[split]['embeddings'].shape}, "
                 f"labels: {len(representations[split]['labels'])}"
             )
 
+    # Conditional generative evaluation (no outputs besides checkpoints)
+    if cfg.mode == "train_and_eval" and eval_type == "perturbation_prediction":
+        log.info("\n" + "=" * 80)
+        log.info("Running conditional generative evaluation...")
+        log.info("=" * 80)
+        holdout_metrics = results.get("training", {}).get("holdout_metrics", {})
+        holdout_labels = results.get("training", {}).get("holdout_labels", [])
+        if holdout_metrics:
+            log.info(f"Holdout metrics: {holdout_metrics}")
+        if holdout_labels:
+            n_samples = cfg.model.get("n_samples_per_class", 10)
+            samples = model.sample_conditions(holdout_labels, n_samples_per_class=n_samples)
+            log.info(
+                f"Generated samples for {len(holdout_labels)} holdout classes "
+                f"({n_samples} per class): {samples.shape}"
+            )
+
     # Evaluation phase
-    if cfg.mode in ["train_and_eval", "eval_only"]:
+    if cfg.mode in ["train_and_eval", "eval_only"] and eval_type == "classifier":
         log.info("\n" + "=" * 80)
         log.info("Starting evaluation...")
         log.info("=" * 80)
+        if not eval_enabled:
+            log.info("Evaluation disabled via config.")
+        else:
+            evaluator = instantiate(cfg.evaluation)
 
-        evaluator = instantiate(cfg.evaluation)
+            log.info(f"Evaluator: {evaluator.__class__.__name__}")
+            log.info(f"Task type: {evaluator.task_type}")
 
-        log.info(f"Evaluator: {evaluator.__class__.__name__}")
-        log.info(f"Task type: {evaluator.task_type}")
+            # Evaluate on validation set
+            log.info("\nEvaluating on validation set...")
+            val_results = evaluator.evaluate_all(
+                train_representations=representations["train"]["embeddings"],
+                train_labels=representations["train"]["labels"],
+                test_representations=representations["val"]["embeddings"],
+                test_labels=representations["val"]["labels"],
+            )
+            log.info(f"Validation results: {val_results}")
+            results["validation"] = val_results
 
-        # Evaluate on validation set
-        log.info("\nEvaluating on validation set...")
-        val_results = evaluator.evaluate_all(
-            train_representations=representations["train"]["embeddings"],
-            train_labels=representations["train"]["labels"],
-            test_representations=representations["val"]["embeddings"],
-            test_labels=representations["val"]["labels"],
-        )
-        log.info(f"Validation results: {val_results}")
-        results["validation"] = val_results
+            # Evaluate on test set
+            log.info("\nEvaluating on test set...")
+            test_results = evaluator.evaluate_all(
+                train_representations=representations["train"]["embeddings"],
+                train_labels=representations["train"]["labels"],
+                test_representations=representations["test"]["embeddings"],
+                test_labels=representations["test"]["labels"],
+            )
+            log.info(f"Test results: {test_results}")
+            results["test"] = test_results
 
-        # Evaluate on test set
-        log.info("\nEvaluating on test set...")
-        test_results = evaluator.evaluate_all(
-            train_representations=representations["train"]["embeddings"],
-            train_labels=representations["train"]["labels"],
-            test_representations=representations["test"]["embeddings"],
-            test_labels=representations["test"]["labels"],
-        )
-        log.info(f"Test results: {test_results}")
-        results["test"] = test_results
+            # Cross-validation (optional)
+            if cfg.evaluation.get("run_cv", False):
+                log.info("\nRunning cross-validation...")
+                cv_results = {}
 
-        # Cross-validation (optional)
-        if cfg.evaluation.get("run_cv", False):
-            log.info("\nRunning cross-validation...")
-            cv_results = {}
+                # Run CV for logistic regression
+                if evaluator.lr_model is not None:
+                    log.info("  Logistic Regression CV...")
+                    lr_cv = evaluator.cross_validate(
+                        representations=representations["train"]["embeddings"],
+                        labels=representations["train"]["labels"],
+                        method="logistic_regression",
+                    )
+                    cv_results.update(lr_cv)
 
-            # Run CV for logistic regression
-            if evaluator.lr_model is not None:
-                log.info("  Logistic Regression CV...")
-                lr_cv = evaluator.cross_validate(
-                    representations=representations["train"]["embeddings"],
-                    labels=representations["train"]["labels"],
-                    method="logistic_regression",
-                )
-                cv_results.update(lr_cv)
+                # Run CV for k-NN
+                if evaluator.knn_model is not None:
+                    log.info("  k-NN CV...")
+                    knn_cv = evaluator.cross_validate(
+                        representations=representations["train"]["embeddings"],
+                        labels=representations["train"]["labels"],
+                        method="knn",
+                    )
+                    cv_results.update(knn_cv)
 
-            # Run CV for k-NN
-            if evaluator.knn_model is not None:
-                log.info("  k-NN CV...")
-                knn_cv = evaluator.cross_validate(
-                    representations=representations["train"]["embeddings"],
-                    labels=representations["train"]["labels"],
-                    method="knn",
-                )
-                cv_results.update(knn_cv)
-
-            log.info(f"CV results: {cv_results}")
-            results["cross_validation"] = cv_results
+                log.info(f"CV results: {cv_results}")
+                results["cross_validation"] = cv_results
 
     log.info("\n" + "=" * 80)
     log.info("Benchmark complete!")

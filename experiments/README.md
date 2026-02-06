@@ -35,6 +35,12 @@ python experiments/scripts/train.py \
   model=transcriptomics/scvi
 ```
 
+### Local Execution (Using gexp.yaml)
+
+```bash
+python experiments/scripts/train.py --config-name gexp
+```
+
 ### Local Execution with Overrides
 
 ```bash
@@ -129,7 +135,8 @@ python experiments/scripts/train.py \
 | `data_path` | Path to .h5ad file | - |
 | `output_dir` | Output directory | - |
 | `n_cells` | Subsample to N cells (null = all) | null |
-| `target_key` | Label column in .obs | "Perturbation" |
+| `perturbation_key` | Label column in .obs | "Perturbation" |
+| `context_key` | Context column(s) in .obs | null |
 | `train_ratio` | Train split ratio | 0.8 |
 | `val_ratio` | Validation split ratio | 0.1 |
 | `test_ratio` | Test split ratio | 0.1 |

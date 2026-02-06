@@ -1,6 +1,12 @@
 # Unified evaluation configuration
 _target_: ops_multi_modal.evaluation.Evaluator
 
+# Toggle evaluation on/off
+enabled: false
+
+# Evaluation type
+type: classifier  # classifier | perturbation_prediction
+
 # Task settings
 task_type: classification  # classification | regression
 target_variable: perturbation  # perturbation | moa | dose

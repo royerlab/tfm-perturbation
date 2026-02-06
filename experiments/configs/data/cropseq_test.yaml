@@ -8,8 +8,9 @@ data_path: /hpc/mydata/giovanni.palla/data/ops_multimodal/pseudobulk_by_batch.h5
 # Modality
 modality: transcriptomics
 
-# Target variable
-target_key: Perturbation
+# Perturbation and context variables
+perturbation_key: Perturbation
+context_key: null
 
 # Output directory
 output_dir: ${data.base_output_dir}/cropseq_test

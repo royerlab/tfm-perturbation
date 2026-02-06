@@ -3,6 +3,7 @@
 defaults:
   - data: default
   - model: ???  # Must be specified at runtime
+  - logger: default
   - evaluation: default
   - launcher: default
   - _self_

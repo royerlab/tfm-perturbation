@@ -7,31 +7,35 @@ from pathlib import Path
 from typing import Any, cast
 
 import anndata as ad  # type: ignore[import-untyped]
-import numpy as np
 import torch
 
 from ops_multi_modal.models.base import BaseModel
-from ops_multi_modal.utils import make_stratify_labels, stratified_train_val_test_split
+from ops_multi_modal.utils import (
+    filter_min_samples,
+    make_stratify_labels,
+    maybe_subsample,
+    stratified_train_val_test_split,
+)
 
 _SCLDM_IMPORT_ERROR: ImportError | None
 
 try:
     import pytorch_lightning as pl
-    from scldm._utils import (  # type: ignore[import-not-found]
+    from scldm._utils import (  # type: ignore[import-untyped]
         process_inference_output,
     )
-    from scldm.datamodule import DataModule  # type: ignore[import-not-found]
-    from scldm.encoder import (  # type: ignore[import-not-found]
+    from scldm.datamodule import DataModule  # type: ignore[import-untyped]
+    from scldm.encoder import (  # type: ignore[import-untyped]
         VocabularyEncoderSimplified,
     )
-    from scldm.layers import InputTransformerVAE  # type: ignore[import-not-found]
-    from scldm.models import VAE  # type: ignore[import-not-found]
-    from scldm.nnets import Decoder, Encoder  # type: ignore[import-not-found]
-    from scldm.optimizers import AdamWLegacy  # type: ignore[import-not-found]
-    from scldm.stochastic_layers import (  # type: ignore[import-not-found]
+    from scldm.layers import InputTransformerVAE  # type: ignore[import-untyped]
+    from scldm.models import VAE  # type: ignore[import-untyped]
+    from scldm.nnets import Decoder, Encoder  # type: ignore[import-untyped]
+    from scldm.optimizers import AdamWLegacy  # type: ignore[import-untyped]
+    from scldm.stochastic_layers import (  # type: ignore[import-untyped]
         NegativeBinomialTransformerLayer,
     )
-    from scldm.vae import TransformerVAE  # type: ignore[import-not-found]
+    from scldm.vae import TransformerVAE  # type: ignore[import-untyped]
 except ImportError as exc:  # pragma: no cover - handled at runtime if deps missing
     pl = None  # type: ignore[assignment]
     _SCLDM_IMPORT_ERROR = exc
@@ -180,32 +184,6 @@ class SCLDMModel(BaseModel):
             vae_scheduler=None,
         )
 
-    def _filter_low_count_labels(
-        self,
-        adata: ad.AnnData,
-        perturbation_key: str,
-        context_key: str | list[str] | None,
-        min_samples: int,
-    ) -> ad.AnnData:
-        labels = make_stratify_labels(
-            adata, perturbation_key=perturbation_key, context_key=context_key
-        )
-        unique_labels, label_counts = np.unique(labels, return_counts=True)
-        valid_labels = unique_labels[label_counts >= min_samples]
-        n_removed = len(adata) - np.isin(labels, valid_labels).sum()
-        if n_removed > 0:
-            adata = adata[np.isin(labels, valid_labels)].copy()
-        return adata
-
-    def _maybe_subsample(
-        self, adata: ad.AnnData, n_cells: int | None, seed: int
-    ) -> ad.AnnData:
-        if n_cells is None or n_cells >= len(adata):
-            return adata
-        rng = np.random.default_rng(seed)
-        idx = rng.choice(len(adata), size=n_cells, replace=False)
-        return adata[idx].copy()
-
     def _resolve_counts_layer(
         self, adata: ad.AnnData, counts_layer: str | None
     ) -> tuple[str, str | None]:
@@ -250,6 +228,12 @@ class SCLDMModel(BaseModel):
         genes_seq_len = min(genes_seq_len, vocab_encoder.n_genes)
         return vocab_encoder, genes_seq_len
 
+    def _reset_datamodule_inference_state(self) -> None:
+        if self._datamodule is None:
+            return
+        if hasattr(self._datamodule, "_adata_inference"):
+            self._datamodule._adata_inference = None
+
     def fit(
         self,
         data_path: str | Path,
@@ -264,7 +248,9 @@ class SCLDMModel(BaseModel):
         max_epochs: int | None = None,
         accelerator: str | None = None,
         devices: str | None = None,
+        logger: Any | None = None,
         seed: int = 42,
+        save_representations: bool = True,
     ) -> dict[str, Any]:
         """Fit SCLDM model and save latent representations."""
         self._check_dependencies()
@@ -281,18 +267,18 @@ class SCLDMModel(BaseModel):
             )
 
         if not adata.obs[perturbation_key].dtype.name.startswith("category"):
-            adata.obs[perturbation_key] = adata.obs[perturbation_key].astype(
-                "category"
-            )
+            adata.obs[perturbation_key] = adata.obs[perturbation_key].astype("category")
 
         min_samples = 10
-        adata = self._filter_low_count_labels(
-            adata, perturbation_key, context_key, min_samples
+        labels = make_stratify_labels(
+            adata, perturbation_key=perturbation_key, context_key=context_key
         )
-        adata = self._maybe_subsample(adata, n_cells, seed)
-        adata = self._filter_low_count_labels(
-            adata, perturbation_key, context_key, min_samples
+        adata = filter_min_samples(adata, labels, min_samples)
+        adata = maybe_subsample(adata, n_cells, seed)
+        labels = make_stratify_labels(
+            adata, perturbation_key=perturbation_key, context_key=context_key
         )
+        adata = filter_min_samples(adata, labels, min_samples)
 
         # Stratified split
         adata = stratified_train_val_test_split(
@@ -333,7 +319,7 @@ class SCLDMModel(BaseModel):
             accelerator=accelerator or self.accelerator,
             devices=devices or self.devices,
             enable_progress_bar=True,
-            logger=False,
+            logger=logger if logger is not None else False,
         )
         trainer.fit(module, datamodule=datamodule)
 
@@ -341,21 +327,89 @@ class SCLDMModel(BaseModel):
         self._datamodule = datamodule
         self._trainer = trainer
 
-        # Inference on full dataset
-        datamodule.adata_inference = adata
-        datamodule.setup(stage="predict")
-        predictions = trainer.predict(module, datamodule=datamodule)
-        adata_repr = process_inference_output(predictions, datamodule)
-        if "split" not in adata_repr.obs and "split" in adata.obs:
-            adata_repr.obs["split"] = adata.obs["split"].values
+        repr_path = None
+        if save_representations:
+            # Inference on full dataset
+            datamodule.adata_inference = adata
+            datamodule.setup(stage="predict")
+            predictions = trainer.predict(module, datamodule=datamodule)
+            if not predictions or all(p is None for p in predictions):
+                raise RuntimeError("No predictions returned from trainer.predict().")
+            adata_repr = process_inference_output(predictions, datamodule)
+            if "split" not in adata_repr.obs and "split" in adata.obs:
+                adata_repr.obs["split"] = adata.obs["split"].values
 
-        repr_path = representation_dir / "latent_representations.h5ad"
-        adata_repr.write_h5ad(repr_path)
+            repr_path = representation_dir / "latent_representations.h5ad"
+            adata_repr.write_h5ad(repr_path)
+            self._reset_datamodule_inference_state()
 
         return {
             "final_epoch": max_epochs or self.max_epochs,
-            "representation_path": str(repr_path),
+            "representation_path": str(repr_path) if repr_path is not None else None,
         }
+
+    def infer(
+        self,
+        data_path: str | Path,
+        perturbation_key: str = "Perturbation",
+        context_key: str | list[str] | None = None,
+        counts_layer: str | None = None,
+        train_ratio: float = 0.8,
+        val_ratio: float = 0.1,
+        test_ratio: float = 0.1,
+        n_cells: int | None = None,
+        seed: int = 42,
+        use_test_split: bool = False,
+    ) -> ad.AnnData:
+        """Run inference and return latent representations."""
+        self._check_dependencies()
+        if self._module is None or self._trainer is None or self._datamodule is None:
+            raise ValueError("Model not trained. Call fit() first.")
+
+        adata = ad.read_h5ad(data_path)
+        if use_test_split:
+            if perturbation_key not in adata.obs:
+                raise KeyError(
+                    f"Missing perturbation_key '{perturbation_key}' in adata.obs"
+                )
+            if not adata.obs[perturbation_key].dtype.name.startswith("category"):
+                adata.obs[perturbation_key] = adata.obs[perturbation_key].astype(
+                    "category"
+                )
+
+            min_samples = 10
+            labels = make_stratify_labels(
+                adata, perturbation_key=perturbation_key, context_key=context_key
+            )
+            adata = filter_min_samples(adata, labels, min_samples)
+            adata = maybe_subsample(adata, n_cells, seed)
+            labels = make_stratify_labels(
+                adata, perturbation_key=perturbation_key, context_key=context_key
+            )
+            adata = filter_min_samples(adata, labels, min_samples)
+
+            adata = stratified_train_val_test_split(
+                adata,
+                perturbation_key=perturbation_key,
+                context_key=context_key,
+                train_size=train_ratio,
+                val_size=val_ratio,
+                test_size=test_ratio,
+                seed=seed,
+            )
+            adata = adata[adata.obs["split"] == "test"].copy()
+
+        datamodule = self._datamodule
+        trainer = self._trainer
+        module = self._module
+        datamodule.adata_inference = adata
+        datamodule.setup(stage="predict")
+        predictions = trainer.predict(module, datamodule=datamodule)
+        if not predictions or all(p is None for p in predictions):
+            raise RuntimeError("No predictions returned from trainer.predict().")
+        adata_repr = process_inference_output(predictions, datamodule)
+        self._reset_datamodule_inference_state()
+        return adata_repr
 
     def forward(self, x: torch.Tensor, **kwargs: Any) -> dict[str, torch.Tensor]:
         """Return model outputs with embeddings for compatibility."""
@@ -372,6 +426,12 @@ class SCLDMModel(BaseModel):
         genes_subset = kwargs.get("genes_subset")
         if genes is None or library_size is None:
             raise ValueError("genes and library_size must be provided for SCLDMModel.")
+        if x.ndim != 2:
+            raise ValueError("Expected counts with shape (n_cells, n_genes).")
+        if genes.ndim != 2 or genes.shape[0] != x.shape[0]:
+            raise ValueError("genes must be 2D and match the batch size of counts.")
+        if library_size.shape[0] != x.shape[0]:
+            raise ValueError("library_size must match the batch size of counts.")
         z = self._module.vae_model.encode(
             counts=x,
             genes=genes,
@@ -381,6 +441,14 @@ class SCLDMModel(BaseModel):
         if z.ndim == 3:
             z = z.flatten(start_dim=1)
         return cast(torch.Tensor, z)
+
+    def num_parameters(self, trainable_only: bool = True) -> int:
+        """Return number of parameters in the underlying SCLDM module."""
+        if self._module is None:
+            return 0
+        if trainable_only:
+            return sum(p.numel() for p in self._module.parameters() if p.requires_grad)
+        return sum(p.numel() for p in self._module.parameters())
 
     def compute_loss(
         self, batch: dict[str, torch.Tensor], training: bool = True

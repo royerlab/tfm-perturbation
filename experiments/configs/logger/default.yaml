@@ -1,0 +1,11 @@
+enabled: false
+_target_: pytorch_lightning.loggers.wandb.WandbLogger
+_partial_: true
+save_dir: ${hydra:runtime.output_dir}/wandb_logger
+project: ${hydra:job.name}
+entity: scg-vae
+name: null
+job_type: sweep
+id: null
+resume: allow
+resume_from: null

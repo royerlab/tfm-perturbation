@@ -8,8 +8,9 @@ data_path: /hpc/projects/icd.omics/CropSeq_June2025/sequencing/Processed_Data_FU
 # Modality
 modality: transcriptomics
 
-# Target variable
-target_key: Perturbation  # Column in .obs to use as label (case-sensitive)
+# Perturbation and context variables
+perturbation_key: Perturbation  # Column in .obs to use as label (case-sensitive)
+context_key: null  # Optional column(s) in .obs for stratification context
 
 # Output directory (appends cropseq subdirectory to base output_dir)
 output_dir: ${data.base_output_dir}/cropseq

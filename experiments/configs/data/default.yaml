@@ -13,6 +13,13 @@ output_dir: ${data.base_output_dir}
 # Subset for testing (null = use all data)
 n_cells: null
 
+# Perturbation and context variables (override in specific configs)
+perturbation_key: Perturbation
+context_key: null
+
+# Optional inference dataset (null = use test split from training data)
+inference_path: null
+
 # Split strategy
 split_strategy: replicate_based  # replicate_based | experiment_based | random
 train_ratio: 0.8
