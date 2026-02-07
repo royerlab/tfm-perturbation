@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import anndata as ad  # type: ignore[import-untyped]
@@ -20,27 +21,41 @@ from ops_multi_modal.utils import (
 _SCLDM_IMPORT_ERROR: ImportError | None
 
 try:
-    import pytorch_lightning as pl
-    from scldm._utils import (  # type: ignore[import-untyped]
-        process_inference_output,
-    )
+    import pytorch_lightning as pl  # noqa: I001
+    from scldm._utils import process_inference_output, wsd_schedule  # type: ignore[import-untyped]
     from scldm.datamodule import DataModule  # type: ignore[import-untyped]
-    from scldm.encoder import (  # type: ignore[import-untyped]
-        VocabularyEncoderSimplified,
-    )
+    from scldm.encoder import VocabularyEncoderSimplified  # type: ignore[import-untyped]
     from scldm.layers import InputTransformerVAE  # type: ignore[import-untyped]
-    from scldm.models import VAE  # type: ignore[import-untyped]
-    from scldm.nnets import Decoder, Encoder  # type: ignore[import-untyped]
+    from scldm.models import LatentDiffusion, VAE  # type: ignore[import-untyped]
+    from scldm.nnets import Decoder, DiT, Encoder  # type: ignore[import-untyped]
     from scldm.optimizers import AdamWLegacy  # type: ignore[import-untyped]
-    from scldm.stochastic_layers import (  # type: ignore[import-untyped]
-        NegativeBinomialTransformerLayer,
-    )
+    from scldm.stochastic_layers import NegativeBinomialTransformerLayer  # type: ignore[import-untyped]
+    from scldm.transport import create_transport  # type: ignore[import-untyped]
     from scldm.vae import TransformerVAE  # type: ignore[import-untyped]
 except ImportError as exc:  # pragma: no cover - handled at runtime if deps missing
     pl = None  # type: ignore[assignment]
     _SCLDM_IMPORT_ERROR = exc
 else:
     _SCLDM_IMPORT_ERROR = None
+
+
+def _flow_schedule(
+    step: int,
+    final_lr_factor: float,
+    num_warmup_steps: int | None,
+    init_div_factor: float,
+    fract_decay: float,
+    decay_type: str,
+) -> float:
+    num_warmup_steps = num_warmup_steps or 0
+    return wsd_schedule(
+        step,
+        final_lr_factor=final_lr_factor,
+        num_warmup_steps=num_warmup_steps,
+        init_div_factor=init_div_factor,
+        fract_decay=fract_decay,
+        decay_type=decay_type,
+    )
 
 
 class SCLDMModel(BaseModel):
@@ -79,6 +94,16 @@ class SCLDMModel(BaseModel):
         optimizer_lr: float = 1e-3,
         optimizer_weight_decay: float = 0.0,
         optimizer_betas: tuple[float, float] = (0.9, 0.95),
+        vae_ckpt_path: str | None = None,
+        flow_max_epochs: int = 100,
+        flow_batch_size: int = 128,
+        flow_test_batch_size: int = 128,
+        flow_num_workers: int = 4,
+        flow_dit: dict[str, Any] | None = None,
+        flow_transport: dict[str, Any] | None = None,
+        flow_optimizer: dict[str, Any] | None = None,
+        flow_scheduler: dict[str, Any] | None = None,
+        flow_ema: dict[str, Any] | None = None,
         modality: str = "transcriptomics",
     ) -> None:
         super().__init__(modality=modality)
@@ -111,8 +136,19 @@ class SCLDMModel(BaseModel):
         self.optimizer_lr = optimizer_lr
         self.optimizer_weight_decay = optimizer_weight_decay
         self.optimizer_betas = optimizer_betas
+        self.vae_ckpt_path = vae_ckpt_path
+        self.flow_max_epochs = flow_max_epochs
+        self.flow_batch_size = flow_batch_size
+        self.flow_test_batch_size = flow_test_batch_size
+        self.flow_num_workers = flow_num_workers
+        self.flow_dit = flow_dit or {}
+        self.flow_transport = flow_transport or {}
+        self.flow_optimizer = flow_optimizer or {}
+        self.flow_scheduler = flow_scheduler or {}
+        self.flow_ema = flow_ema or {}
 
         self._module: VAE | None = None
+        self._diffusion_module: LatentDiffusion | None = None
         self._datamodule: DataModule | None = None
         self._trainer: pl.Trainer | None = None
 
@@ -182,6 +218,70 @@ class SCLDMModel(BaseModel):
             vae_model=vae_model,
             vae_optimizer=optimizer,
             vae_scheduler=None,
+        )
+
+    def _build_diffusion_module(
+        self,
+        vae_model: TransformerVAE,
+        vocab_encoder: VocabularyEncoderSimplified,
+        num_training_steps: int,
+    ) -> LatentDiffusion:
+        diffusion_model = DiT(
+            n_embed=self.flow_dit.get("n_embed", 256),
+            n_embed_input=self.n_embed_latent,
+            seq_len=self.n_inducing_points,
+            n_layer=self.flow_dit.get("n_layer", 8),
+            n_head=self.flow_dit.get("n_head", 8),
+            dropout=self.flow_dit.get("dropout", 0.0),
+            bias=self.flow_dit.get("bias", True),
+            norm_layer=self.flow_dit.get("norm_layer", "layernorm"),
+            multiple_of=self.flow_dit.get("multiple_of", 4),
+            layernorm_eps=self.layernorm_eps,
+            class_vocab_sizes=vocab_encoder.class_vocab_sizes,
+            cfg_dropout_prob=self.flow_dit.get("cfg_dropout_prob", 0.8),
+            condition_strategy=self.flow_dit.get(
+                "condition_strategy", "mutually_exclusive"
+            ),
+            pretrained_class_embeddings=self.flow_dit.get(
+                "pretrained_class_embeddings", None
+            ),
+        )
+        transport = create_transport(
+            path_type=self.flow_transport.get("path_type", "Linear"),
+            prediction=self.flow_transport.get("prediction", "velocity"),
+            loss_weight=self.flow_transport.get("loss_weight", "velocity"),
+            train_eps=self.flow_transport.get("train_eps", 1e-5),
+            sample_eps=self.flow_transport.get("sample_eps", 1e-5),
+        )
+        diffusion_optimizer = partial(
+            torch.optim.AdamW,
+            lr=self.flow_optimizer.get("lr", 5e-4),
+            weight_decay=self.flow_optimizer.get("weight_decay", 0.0),
+        )
+        diffusion_scheduler = wsd_schedule(
+            num_training_steps,
+            final_lr_factor=self.flow_scheduler.get("final_lr_factor", 0.1),
+            num_warmup_steps=self.flow_scheduler.get("num_warmup_steps", 0) or 0,
+            init_div_factor=self.flow_scheduler.get("init_div_factor", 100),
+            fract_decay=self.flow_scheduler.get("fract_decay", 1.0),
+            decay_type=self.flow_scheduler.get("decay_type", "cosine"),
+        )
+        return LatentDiffusion(
+            vae_model=vae_model,
+            vae_optimizer=partial(
+                AdamWLegacy,
+                lr=self.optimizer_lr,
+                weight_decay=self.optimizer_weight_decay,
+            ),
+            diffusion_model=diffusion_model,
+            transport=transport,
+            diffusion_scheduler=diffusion_scheduler,
+            diffusion_optimizer=diffusion_optimizer,
+            ema_decay=self.flow_ema.get("decay", 0.9999),
+            ema_update_every=self.flow_ema.get("update_every", 10),
+            update_after_step=self.flow_ema.get("update_after_step", 10_000),
+            allow_different_devices=self.flow_ema.get("allow_different_devices", True),
+            use_foreach=self.flow_ema.get("use_foreach", True),
         )
 
     def _resolve_counts_layer(
@@ -292,6 +392,13 @@ class SCLDMModel(BaseModel):
         )
 
         adata_attr, adata_key = self._resolve_counts_layer(adata, counts_layer)
+        if adata_attr == "X":
+            if hasattr(adata.X, "astype"):
+                adata.X = adata.X.astype("float32")
+        else:
+            layer = adata.layers[adata_key]
+            if hasattr(layer, "astype"):
+                adata.layers[adata_key] = layer.astype("float32")
         train_path, test_path = self._write_split_adata(adata, output_dir)
         vocab_encoder, genes_seq_len = self._build_vocab_encoder(
             train_path, perturbation_key
@@ -313,26 +420,78 @@ class SCLDMModel(BaseModel):
         )
         datamodule.setup()
 
+        train_vae = self.vae_ckpt_path is None
         module = self._build_module(vocab_encoder.n_genes)
-        trainer = pl.Trainer(
+        vae_trainer = pl.Trainer(
             max_epochs=max_epochs or self.max_epochs,
             accelerator=accelerator or self.accelerator,
             devices=devices or self.devices,
             enable_progress_bar=True,
             logger=logger if logger is not None else False,
         )
-        trainer.fit(module, datamodule=datamodule)
+        if train_vae:
+            module.diffusion_model = SimpleNamespace(pretrained_class_embeddings=None)
+            vae_trainer.fit(module, datamodule=datamodule)
+            vae_ckpt_path = output_dir / "checkpoints" / "scldm_vae.ckpt"
+            vae_ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+            vae_trainer.save_checkpoint(str(vae_ckpt_path))
+        else:
+            vae_ckpt_path = Path(self.vae_ckpt_path)
+            if not vae_ckpt_path.exists():
+                raise FileNotFoundError(f"VAE checkpoint not found: {vae_ckpt_path}")
+            checkpoint = torch.load(
+                vae_ckpt_path, map_location="cpu", weights_only=False
+            )
+            state_dict = checkpoint.get("state_dict", checkpoint)
+            module.load_state_dict(state_dict, strict=True)
+
+        if self.flow_max_epochs > 0:
+            try:
+                num_training_steps = len(datamodule.train_dataloader())
+            except TypeError as exc:
+                fallback_steps = self.flow_scheduler.get("num_training_steps")
+                if fallback_steps is None:
+                    raise TypeError(
+                        "Unable to infer num_training_steps for flow scheduler. "
+                        "Provide flow_scheduler.num_training_steps in config."
+                    ) from exc
+                num_training_steps = int(fallback_steps)
+            num_training_steps *= self.flow_max_epochs
+            diffusion_module = self._build_diffusion_module(
+                module.vae_model,
+                vocab_encoder,
+                num_training_steps=num_training_steps,
+            )
+            diffusion_trainer = pl.Trainer(
+                max_epochs=self.flow_max_epochs,
+                accelerator=accelerator or self.accelerator,
+                devices=devices or self.devices,
+                enable_progress_bar=True,
+                logger=logger if logger is not None else False,
+            )
+            diffusion_trainer.fit(diffusion_module, datamodule=datamodule)
+            log_message = "Trained flow-matching stage"
+            if train_vae:
+                log_message = (
+                    "Trained VAE then flow matching. VAE checkpoint: "
+                    f"{vae_ckpt_path}"
+                )
+            print(log_message)
+        else:
+            diffusion_module = None
+            diffusion_trainer = None
 
         self._module = module
+        self._diffusion_module = diffusion_module
         self._datamodule = datamodule
-        self._trainer = trainer
+        self._trainer = diffusion_trainer or vae_trainer
 
         repr_path = None
         if save_representations:
             # Inference on full dataset
             datamodule.adata_inference = adata
             datamodule.setup(stage="predict")
-            predictions = trainer.predict(module, datamodule=datamodule)
+            predictions = vae_trainer.predict(module, datamodule=datamodule)
             if not predictions or all(p is None for p in predictions):
                 raise RuntimeError("No predictions returned from trainer.predict().")
             adata_repr = process_inference_output(predictions, datamodule)
@@ -410,6 +569,115 @@ class SCLDMModel(BaseModel):
         adata_repr = process_inference_output(predictions, datamodule)
         self._reset_datamodule_inference_state()
         return adata_repr
+
+    def generate_test(
+        self,
+        data_path: str | Path,
+        output_dir: str | Path,
+        perturbation_key: str = "Perturbation",
+        context_key: str | list[str] | None = None,
+        train_ratio: float = 0.8,
+        val_ratio: float = 0.1,
+        test_ratio: float = 0.1,
+        n_cells: int | None = None,
+        counts_layer: str | None = None,
+        seed: int = 42,
+        n_samples_per_class: int = 10,
+        timesteps: int = 50,
+        guidance_weight: float | None = None,
+    ) -> ad.AnnData:
+        """Generate samples conditioned on test-set perturbations."""
+        self._check_dependencies()
+        if self._diffusion_module is None:
+            raise ValueError("Flow-matching model not trained.")
+        output_dir = Path(output_dir)
+        train_path = output_dir / "scldm_data" / "train.h5ad"
+        test_path = output_dir / "scldm_data" / "test.h5ad"
+        if not train_path.exists() or not test_path.exists():
+            adata = ad.read_h5ad(data_path)
+            if perturbation_key not in adata.obs:
+                raise KeyError(
+                    f"Missing perturbation_key '{perturbation_key}' in adata.obs"
+                )
+            if not adata.obs[perturbation_key].dtype.name.startswith("category"):
+                adata.obs[perturbation_key] = adata.obs[
+                    perturbation_key
+                ].astype("category")
+            labels = make_stratify_labels(
+                adata, perturbation_key=perturbation_key, context_key=context_key
+            )
+            min_samples = 10
+            adata = filter_min_samples(adata, labels, min_samples)
+            adata = maybe_subsample(adata, n_cells, seed)
+            labels = make_stratify_labels(
+                adata, perturbation_key=perturbation_key, context_key=context_key
+            )
+            adata = filter_min_samples(adata, labels, min_samples)
+            adata = stratified_train_val_test_split(
+                adata,
+                perturbation_key=perturbation_key,
+                context_key=context_key,
+                train_size=train_ratio,
+                val_size=val_ratio,
+                test_size=test_ratio,
+                seed=seed,
+            )
+            self._resolve_counts_layer(adata, counts_layer)
+            train_path, test_path = self._write_split_adata(adata, output_dir)
+        vocab_encoder, genes_seq_len = self._build_vocab_encoder(
+            train_path, perturbation_key
+        )
+        test_adata = ad.read_h5ad(test_path)
+        test_labels = (
+            test_adata.obs[perturbation_key].astype(str).unique().tolist()
+        )
+        if not test_labels:
+            raise ValueError("No test labels available for generation.")
+        label_map = vocab_encoder.classes2idx[perturbation_key]
+        label_repeats = [
+            label
+            for label in test_labels
+            for _ in range(n_samples_per_class)
+        ]
+        try:
+            label_indices = [label_map[label] for label in label_repeats]
+        except KeyError as exc:
+            raise ValueError(f"Unknown test label for generation: {exc}") from exc
+        device = next(self._diffusion_module.parameters()).device
+        condition = {
+            perturbation_key: torch.tensor(label_indices, device=device)
+        }
+        if guidance_weight is None:
+            guidance_cfg = None
+        else:
+            guidance_cfg = {perturbation_key: float(guidance_weight)}
+        gene_tokens = vocab_encoder.gene_tokens_idx[:genes_seq_len]
+        genes = torch.tensor(gene_tokens, device=device).unsqueeze(0).repeat(
+            len(label_indices), 1
+        )
+        counts, _ = self._diffusion_module.sample(
+            condition=condition,
+            guidance_weight=guidance_cfg,
+            batch_size=len(label_indices),
+            genes=genes,
+            timesteps=timesteps,
+        )
+        if counts.shape[0] == len(label_indices):
+            conditional_counts = counts.cpu().numpy()
+        elif counts.shape[0] == 2 * len(label_indices):
+            conditional_counts = counts[len(label_indices) :].cpu().numpy()
+        else:
+            raise ValueError(
+                "Unexpected generated counts shape: "
+                f"{tuple(counts.shape)} for {len(label_indices)} labels."
+            )
+        obs = {
+            perturbation_key: label_repeats,
+            "split": ["generated_test"] * len(label_repeats),
+        }
+        adata_gen = ad.AnnData(X=conditional_counts, obs=obs)
+        adata_gen.var_names = list(vocab_encoder.genes[:genes_seq_len])
+        return adata_gen
 
     def forward(self, x: torch.Tensor, **kwargs: Any) -> dict[str, torch.Tensor]:
         """Return model outputs with embeddings for compatibility."""

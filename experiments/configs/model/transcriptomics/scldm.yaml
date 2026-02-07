@@ -34,3 +34,48 @@ devices: auto
 optimizer_lr: 1e-3
 optimizer_weight_decay: 0.0
 optimizer_betas: [0.9, 0.95]
+
+# Two-stage flow matching configuration
+vae_ckpt_path: null  # Path to VAE checkpoint for flow matching (explicit)
+flow_max_epochs: 100
+flow_batch_size: 128
+flow_test_batch_size: 128
+flow_num_workers: 4
+flow_dit:
+  n_embed: 256
+  n_layer: 8
+  n_head: 8
+  dropout: 0.0
+  bias: true
+  norm_layer: layernorm
+  multiple_of: 4
+  cfg_dropout_prob: 0.8
+  condition_strategy: mutually_exclusive
+  pretrained_class_embeddings:
+    ckpt_path: null
+    freeze: false
+    strict: true
+    labels_key: labels
+    state_dict_key: state_dict
+    state_dict_key_prefix: class_embeddings.
+flow_transport:
+  path_type: Linear
+  prediction: velocity
+  loss_weight: velocity
+  train_eps: 1e-5
+  sample_eps: 1e-5
+flow_optimizer:
+  lr: 5e-4
+  weight_decay: 0.0
+flow_scheduler:
+  final_lr_factor: 0.1
+  num_warmup_steps: null
+  init_div_factor: 100
+  fract_decay: 1.0
+  decay_type: cosine
+flow_ema:
+  decay: 0.9999
+  update_every: 10
+  update_after_step: 10000
+  allow_different_devices: true
+  use_foreach: true

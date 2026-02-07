@@ -2,10 +2,10 @@
 _target_: ops_multi_modal.evaluation.Evaluator
 
 # Toggle evaluation on/off
-enabled: false
+enabled: true
 
 # Evaluation type
-type: classifier  # classifier | perturbation_prediction
+type: generation  # classifier | perturbation_prediction | generation
 
 # Task settings
 task_type: classification  # classification | regression
@@ -16,6 +16,11 @@ metrics:
   - accuracy
   - f1_macro
   - f1_weighted
+
+# Generation settings
+n_samples_per_class: 10
+timesteps: 50
+guidance_weight: null
 
 # Random seed
 seed: ${seed}

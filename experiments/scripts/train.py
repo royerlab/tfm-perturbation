@@ -101,7 +101,11 @@ def main(cfg: DictConfig) -> None:
         results["training"] = train_results
 
         # Save final checkpoint
-        checkpoint_name = f"{model.__class__.__name__.lower()}_model"
+        if model.__class__.__name__ == "SCLDMModel":
+            checkpoint_name = "scldm_fm.ckpt"
+        else:
+            model_name = model.__class__.__name__.lower().replace("model", "")
+            checkpoint_name = f"{model_name}_model.ckpt"
         model.save_checkpoint(checkpoint_dir / checkpoint_name)
         log.info(f"\nSaved final checkpoint to: {checkpoint_dir / checkpoint_name}")
 
@@ -158,6 +162,40 @@ def main(cfg: DictConfig) -> None:
                 f"Generated samples for {len(holdout_labels)} holdout classes "
                 f"({n_samples} per class): {samples.shape}"
             )
+
+    # Generation evaluation (test-set drugs)
+    if cfg.mode == "train_and_eval" and eval_type == "generation":
+        log.info("\n" + "=" * 80)
+        log.info("Running generation evaluation...")
+        log.info("=" * 80)
+        if not eval_enabled:
+            log.info("Generation evaluation disabled via config.")
+        elif not hasattr(model, "generate_test"):
+            log.warning("Model does not support generation evaluation.")
+        else:
+            generation_dir = output_dir / "generation"
+            generation_dir.mkdir(parents=True, exist_ok=True)
+            n_samples = cfg.evaluation.get("n_samples_per_class", 10)
+            timesteps = cfg.evaluation.get("timesteps", 50)
+            guidance_weight = cfg.evaluation.get("guidance_weight", None)
+            generated = model.generate_test(
+                data_path=cfg.data.data_path,
+                output_dir=output_dir,
+                perturbation_key=perturbation_key,
+                context_key=context_key,
+                train_ratio=cfg.data.get("train_ratio", 0.8),
+                val_ratio=cfg.data.get("val_ratio", 0.1),
+                test_ratio=cfg.data.get("test_ratio", 0.1),
+                n_cells=cfg.data.get("n_cells"),
+                counts_layer=cfg.data.get("counts_layer", "raw_counts"),
+                seed=cfg.get("seed", 42),
+                n_samples_per_class=n_samples,
+                timesteps=timesteps,
+                guidance_weight=guidance_weight,
+            )
+            gen_path = generation_dir / "generated_test.h5ad"
+            generated.write_h5ad(gen_path)
+            log.info(f"Saved generated samples to: {gen_path}")
 
     # Evaluation phase
     if cfg.mode in ["train_and_eval", "eval_only"] and eval_type == "classifier":

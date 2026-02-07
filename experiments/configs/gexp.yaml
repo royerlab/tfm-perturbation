@@ -3,7 +3,7 @@
 # @package _global_
 
 defaults:
-  - data: cropseq
+  - data: transcriptomics/cellxstate
   - model: transcriptomics/scvi
   - logger: default
   - evaluation: default
@@ -18,10 +18,6 @@ representation_dir: ${output_dir}/representations
 # Mode: train_and_eval for full pipeline
 mode: train_and_eval
 
-# Override model for quick test (smaller latent space)
-model:
-  n_latent: 10
-  n_top_genes: 4000
 
 # Hydra configuration
 hydra:

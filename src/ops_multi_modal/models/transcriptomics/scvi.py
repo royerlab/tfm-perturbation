@@ -575,6 +575,67 @@ class SCVIModel(BaseModel):
             samples = self.model.sample(condition_idx, library_size)
         return samples.cpu().numpy()
 
+    def generate_test(
+        self,
+        data_path: str | Path,
+        output_dir: str | Path | None = None,
+        perturbation_key: str = "Perturbation",
+        context_key: str | list[str] | None = None,
+        train_ratio: float = 0.8,
+        val_ratio: float = 0.1,
+        test_ratio: float = 0.1,
+        n_cells: Optional[int] = None,
+        counts_layer: str = "raw_counts",
+        seed: int = 42,
+        n_samples_per_class: int = 10,
+        timesteps: int | None = None,
+        guidance_weight: float | None = None,
+    ) -> ad.AnnData:
+        """Generate samples conditioned on test-set perturbations."""
+        if self.model is None or self._var_names is None:
+            raise ValueError("Model not trained. Call fit() first.")
+        del output_dir, counts_layer, timesteps, guidance_weight
+        adata = self.load_data(data_path)
+        labels = make_stratify_labels(
+            adata, perturbation_key=perturbation_key, context_key=context_key
+        )
+        min_samples = 10
+        adata = filter_min_samples(adata, labels, min_samples)
+        adata = maybe_subsample(adata, n_cells, seed)
+        labels = make_stratify_labels(
+            adata, perturbation_key=perturbation_key, context_key=context_key
+        )
+        adata = filter_min_samples(adata, labels, min_samples)
+        adata = stratified_train_val_test_split(
+            adata,
+            perturbation_key=perturbation_key,
+            context_key=context_key,
+            train_size=train_ratio,
+            val_size=val_ratio,
+            test_size=test_ratio,
+            seed=seed,
+        )
+        adata_test = adata[adata.obs["split"] == "test"].copy()
+        if perturbation_key not in adata_test.obs:
+            raise KeyError(
+                f"Missing perturbation_key '{perturbation_key}' in adata.obs"
+            )
+        test_labels = (
+            adata_test.obs[perturbation_key].astype(str).unique().tolist()
+        )
+        if not test_labels:
+            raise ValueError("No test labels available for generation.")
+        samples = self.sample_conditions(
+            test_labels, n_samples_per_class=n_samples_per_class
+        )
+        obs = {
+            perturbation_key: np.repeat(test_labels, n_samples_per_class),
+            "split": np.repeat("generated_test", len(samples)),
+        }
+        adata_gen = ad.AnnData(X=samples, obs=obs)
+        adata_gen.var_names = self._var_names
+        return adata_gen
+
     def forward(self, x: torch.Tensor, **kwargs: Any) -> Dict[str, torch.Tensor]:
         emb = self.get_representation(x, **kwargs)
         return {"output": emb, "embedding": emb}
