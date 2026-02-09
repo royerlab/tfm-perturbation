@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import logging
+import os
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import cached_property
-import logging
-import os
 from typing import Any
 
 import anndata as ad
@@ -92,7 +92,10 @@ def fetch_protein_sequence(ensembl_transcript_id: str | None) -> str:
 def fetch_ensembl_gene_id_from_symbol(
     symbol: str,
     species: str = "homo_sapiens",
+    timeout: tuple[float, float] = (5.0, 30.0),
+    max_retries: int = 3,
 ) -> str | None:
+    """Resolve a gene symbol to an Ensembl gene ID for a species."""
     _ensure_dependencies()
     symbol = symbol.strip()
     if not symbol:
@@ -100,10 +103,29 @@ def fetch_ensembl_gene_id_from_symbol(
     server = "https://rest.ensembl.org"
     ext = f"/xrefs/symbol/{species}/{symbol}"
     headers = {"Content-Type": "application/json"}
-    response = requests.get(server + ext, headers=headers, timeout=30)
-    if not response.ok:
-        response.raise_for_status()
-    payload = response.json()
+    last_error: Exception | None = None
+    for attempt in range(1, max_retries + 1):
+        try:
+            response = requests.get(server + ext, headers=headers, timeout=timeout)
+            if not response.ok:
+                response.raise_for_status()
+            payload = response.json()
+            break
+        except requests.exceptions.RequestException as exc:
+            last_error = exc
+            logger.warning(
+                "Ensembl lookup failed for %s (attempt %s/%s): %s",
+                symbol,
+                attempt,
+                max_retries,
+                exc,
+            )
+            if attempt == max_retries:
+                return None
+    else:
+        if last_error is not None:
+            logger.warning("Ensembl lookup failed for %s: %s", symbol, last_error)
+        return None
     if not isinstance(payload, list):
         return None
     for entry in payload:
@@ -113,6 +135,53 @@ def fetch_ensembl_gene_id_from_symbol(
         if isinstance(entry.get("id"), str):
             return entry["id"]
     return None
+
+
+def fetch_ensembl_gene_ids_from_symbols(
+    symbols: list[str],
+    species: str = "homo_sapiens",
+    timeout: tuple[float, float] = (5.0, 30.0),
+    max_retries: int = 3,
+) -> dict[str, str | None]:
+    """Resolve multiple gene symbols to Ensembl gene IDs via batch REST call."""
+    _ensure_dependencies()
+    if not symbols:
+        return {}
+    server = "https://rest.ensembl.org"
+    headers = {"Content-Type": "application/json", "Accept": "application/json"}
+    payload = {"symbols": symbols}
+    endpoint = f"/lookup/symbol/{species}"
+    last_error: Exception | None = None
+    for attempt in range(1, max_retries + 1):
+        try:
+            response = requests.post(
+                server + endpoint, headers=headers, json=payload, timeout=timeout
+            )
+            if not response.ok:
+                response.raise_for_status()
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError("Unexpected Ensembl response for batch lookup.")
+            result: dict[str, str | None] = {
+                symbol: (entry.get("id") if entry else None)
+                for symbol, entry in data.items()
+            }
+            for symbol in symbols:
+                result.setdefault(symbol, None)
+            return result
+        except requests.exceptions.RequestException as exc:
+            last_error = exc
+            logger.warning(
+                "Batch Ensembl lookup failed (attempt %s/%s): %s",
+                attempt,
+                max_retries,
+                exc,
+            )
+            if attempt == max_retries:
+                break
+    if last_error is not None:
+        logger.warning("Batch Ensembl lookup failed: %s", last_error)
+    return dict.fromkeys(symbols, None)
 
 
 @dataclass
@@ -195,7 +264,9 @@ class BatchedDataset:
     def __getitem__(self, idx: int) -> tuple[str, str]:
         return self.sequence_labels[idx], self.sequence_strs[idx]
 
-    def get_batch_indices(self, toks_per_batch: int, extra_toks_per_seq: int = 0) -> list[list[int]]:
+    def get_batch_indices(
+        self, toks_per_batch: int, extra_toks_per_seq: int = 0
+    ) -> list[list[int]]:
         sizes = [(len(s), i) for i, s in enumerate(self.sequence_strs)]
         sizes.sort()
         batches: list[list[int]] = []
@@ -273,6 +344,12 @@ def get_model_and_tokenizer(
     tokenizer = AutoTokenizer.from_pretrained(model_path, cache_dir=cache_dir)
     if use_cuda:
         model = model.cuda()
+    logger.info(
+        "Loaded ESM model %s on device %s (cuda_available=%s).",
+        model_name,
+        next(model.parameters()).device,
+        torch.cuda.is_available(),
+    )
     model.requires_grad_(False)
     return model, tokenizer
 
@@ -308,9 +385,11 @@ def protein_features_from_genes(
             return_tensors="pt",
         ),
     )
+    total_batches = len(data_loader)
+    logger.info("Embedding %s proteins across %s batches.", len(to_emb), total_batches)
     results: dict[str, torch.Tensor] = {}
     with torch.no_grad():
-        for batch_metadata, batch in data_loader:
+        for batch_idx, (batch_metadata, batch) in enumerate(data_loader, start=1):
             if use_cuda:
                 batch = {k: v.cuda() for k, v in batch.items()}
             batch_results = esm(**batch).last_hidden_state
@@ -323,6 +402,8 @@ def protein_features_from_genes(
                     )
                 emb = batch_results[i, 1 : effective_trunc_len + 1].mean(0).clone()
                 results[name] = emb
+            if batch_idx == 1 or batch_idx % 10 == 0 or batch_idx == total_batches:
+                logger.info("Finished batch %s/%s.", batch_idx, total_batches)
     return results, metadata
 
 
@@ -358,12 +439,31 @@ def _resolve_symbols_to_ensembl(
     null_value: str | None,
 ) -> dict[str, str | None]:
     mapping: dict[str, str | None] = {}
-    for label in labels:
-        norm_label = _normalize_label(label, null_value)
-        if norm_label is None:
-            mapping[label] = None
-            continue
-        mapping[label] = fetch_ensembl_gene_id_from_symbol(norm_label, species=species)
+    total = len(labels)
+    batch_size = 100
+    normalized_labels: list[str | None] = [
+        _normalize_label(label, null_value) for label in labels
+    ]
+    for start in range(0, total, batch_size):
+        end = min(start + batch_size, total)
+        batch_labels = normalized_labels[start:end]
+        batch_symbols = [label for label in batch_labels if label]
+        batch_result = fetch_ensembl_gene_ids_from_symbols(
+            batch_symbols, species=species
+        )
+        for idx, original in enumerate(labels[start:end]):
+            normalized = batch_labels[idx]
+            if normalized is None:
+                mapping[original] = None
+            else:
+                mapping[original] = batch_result.get(normalized)
+        logger.info(
+            "Resolved %s/%s labels to Ensembl IDs (batch %s-%s).",
+            end,
+            total,
+            start + 1,
+            end,
+        )
     return mapping
 
 
@@ -401,7 +501,7 @@ def get_esm_embedding_from_var_names(
     cache_dir: str | None = None,
     missing_embedding: float | None = 0.0,
 ) -> ad.AnnData | None:
-    """Create gene embeddings from `adata.var_names` using ESM2.
+    r"""Create gene embeddings from `adata.var_names` using ESM2.
 
     Embeddings are stored in `adata.varm[gene_emb_key]` aligned to `adata.var_names`.
     Protein sequence metadata is stored in `adata.uns[gene_emb_key + \"_metadata\"]`.
@@ -487,6 +587,13 @@ def get_perturbation_esm_embeddings(
     unique_ensembl = sorted(
         {gene_id for gene_id in label_to_ensembl.values() if gene_id}
     )
+    missing_count = sum(1 for gene_id in label_to_ensembl.values() if not gene_id)
+    logger.info(
+        "Resolved %s labels to %s unique Ensembl IDs (%s missing).",
+        len(labels),
+        len(unique_ensembl),
+        missing_count,
+    )
     results, metadata = protein_features_from_genes(
         genes=unique_ensembl,
         esm_model_name=esm_model_name,
@@ -543,7 +650,10 @@ def prepare_scldm_class_embedding_payload(
 ) -> tuple[dict[str, Any], int]:
     """Create payload compatible with SCLDM pretrained class embedding loader."""
     _ensure_dependencies()
-    first_emb = next((emb for emb in label_embeddings.values() if emb is not None), None)
+    first_emb = next(
+        (emb for emb in label_embeddings.values() if emb is not None),
+        None,
+    )
     if first_emb is None:
         raise ValueError("No valid embeddings were computed for perturbation labels.")
     n_embed = int(first_emb.shape[-1])
@@ -581,5 +691,7 @@ def get_scldm_gene_embedding(
     embeddings = np.asarray(adata.varm[gene_emb_key])
     if embeddings.ndim != 2:
         raise ValueError("Gene embeddings must be a 2D array.")
-    mask_row = np.full((1, embeddings.shape[1]), mask_token_value, dtype=embeddings.dtype)
+    mask_row = np.full(
+        (1, embeddings.shape[1]), mask_token_value, dtype=embeddings.dtype
+    )
     return np.vstack([mask_row, embeddings])

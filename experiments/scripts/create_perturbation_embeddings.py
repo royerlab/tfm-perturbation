@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 from pathlib import Path
 
 import anndata as ad
@@ -46,6 +47,12 @@ def _parse_args() -> argparse.Namespace:
         type=str,
         default=None,
         help="Override perturbation_key from config.",
+    )
+    parser.add_argument(
+        "--exclude-label",
+        type=str,
+        default="Nontargeting",
+        help="Label to exclude from embeddings (set empty to disable).",
     )
     parser.add_argument(
         "--null-value",
@@ -105,6 +112,17 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = _parse_args()
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(levelname)s - %(message)s",
+    )
+    logging.info(
+        "CUDA available: %s (device_count=%s).",
+        torch.cuda.is_available(),
+        torch.cuda.device_count(),
+    )
+    if torch.cuda.is_available():
+        logging.info("CUDA device: %s", torch.cuda.get_device_name(0))
     cfg = OmegaConf.load(args.config)
     data_path = cfg.get("data_path")
     perturbation_key = args.perturbation_key or cfg.get("perturbation_key")
@@ -113,6 +131,7 @@ def main() -> None:
     if not perturbation_key:
         raise ValueError(f"Missing perturbation_key in config: {args.config}")
 
+    logging.info("Loading AnnData from %s", data_path)
     adata = ad.read_h5ad(data_path)
     if perturbation_key not in adata.obs:
         raise KeyError(
@@ -121,7 +140,16 @@ def main() -> None:
     if not adata.obs[perturbation_key].dtype.name.startswith("category"):
         adata.obs[perturbation_key] = adata.obs[perturbation_key].astype("category")
     labels = [str(label) for label in adata.obs[perturbation_key].cat.categories]
+    if args.exclude_label:
+        labels = [label for label in labels if label != args.exclude_label]
+        logging.info("Excluded label: %s", args.exclude_label)
+    logging.info(
+        "Found %s unique perturbation labels for key '%s'.",
+        len(labels),
+        perturbation_key,
+    )
 
+    logging.info("Computing ESM2 embeddings (species=%s).", args.species)
     label_embeddings, metadata, label_to_ensembl = get_perturbation_esm_embeddings(
         labels=labels,
         species=args.species,
@@ -148,8 +176,9 @@ def main() -> None:
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     output_path = args.output_dir / f"{args.output_prefix}_{n_embed}.pt"
+    logging.info("Saving payload to %s", output_path)
     torch.save(payload, output_path)
-    print(f"Saved perturbation embeddings to {output_path}")
+    logging.info("Saved perturbation embeddings.")
 
 
 if __name__ == "__main__":
