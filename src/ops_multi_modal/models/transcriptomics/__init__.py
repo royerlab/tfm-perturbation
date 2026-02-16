@@ -30,3 +30,10 @@ try:
     __all__.append("SCLDMModel")
 except ImportError:
     pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.presage import PRESAGEModel  # noqa: F401
+
+    __all__.append("PRESAGEModel")
+except ImportError:
+    pass

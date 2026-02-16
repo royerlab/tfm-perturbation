@@ -55,7 +55,12 @@ def main(cfg: DictConfig) -> None:
     wandb_logger = None
     if cfg.get("logger"):
         if cfg.logger.get("enabled", False):
-            wandb_logger = instantiate(cfg.logger)
+            logger_cfg_dict = OmegaConf.to_container(cfg.logger, resolve=True)
+            if not isinstance(logger_cfg_dict, dict):
+                raise TypeError("logger config must resolve to a mapping.")
+            logger_cfg_dict.pop("enabled", None)
+            logger_cfg = OmegaConf.create(logger_cfg_dict)
+            wandb_logger = instantiate(logger_cfg)
             if callable(wandb_logger):
                 wandb_logger = wandb_logger()
 
@@ -81,23 +86,43 @@ def main(cfg: DictConfig) -> None:
 
         log.info(f"Max epochs: {cfg.model.max_epochs}")
 
-        train_results = model.fit(
-            data_path=cfg.data.data_path,
-            output_dir=output_dir,
-            perturbation_key=perturbation_key,
-            context_key=context_key,
-            train_ratio=cfg.data.get("train_ratio", 0.8),
-            val_ratio=cfg.data.get("val_ratio", 0.1),
-            test_ratio=cfg.data.get("test_ratio", 0.1),
-            n_cells=cfg.data.get("n_cells"),
-            counts_layer=cfg.data.get("counts_layer", "raw_counts"),
-            max_epochs=cfg.model.max_epochs,
-            accelerator=cfg.model.accelerator,
-            devices=cfg.model.devices,
-            logger=wandb_logger,
-            seed=cfg.get("seed", 42),
-            save_representations=eval_type == "classifier" and eval_enabled,
-        )
+        datamodule = None
+        datamodule_cfg = cfg.get("datamodule")
+        if datamodule_cfg and datamodule_cfg.get("_target_"):
+            log.info("Instantiating datamodule from Hydra config...")
+            datamodule = instantiate(datamodule_cfg)
+            perturbation_key = getattr(datamodule, "perturbation_col", perturbation_key)
+            log.info(f"Datamodule: {datamodule.__class__.__name__}")
+
+        if datamodule is not None:
+            train_results = model.fit(
+                output_dir=output_dir,
+                datamodule=datamodule,
+                max_epochs=cfg.model.max_epochs,
+                accelerator=cfg.model.accelerator,
+                devices=cfg.model.devices,
+                logger=wandb_logger,
+                seed=cfg.get("seed", 42),
+                save_representations=eval_type == "classifier" and eval_enabled,
+            )
+        else:
+            train_results = model.fit(
+                data_path=cfg.data.get("data_path"),
+                output_dir=output_dir,
+                perturbation_key=perturbation_key,
+                context_key=context_key,
+                train_ratio=cfg.data.get("train_ratio", 0.8),
+                val_ratio=cfg.data.get("val_ratio", 0.1),
+                test_ratio=cfg.data.get("test_ratio", 0.1),
+                n_cells=cfg.data.get("n_cells"),
+                counts_layer=cfg.data.get("counts_layer", "raw_counts"),
+                max_epochs=cfg.model.max_epochs,
+                accelerator=cfg.model.accelerator,
+                devices=cfg.model.devices,
+                logger=wandb_logger,
+                seed=cfg.get("seed", 42),
+                save_representations=eval_type == "classifier" and eval_enabled,
+            )
         results["training"] = train_results
 
         # Save final checkpoint

@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import anndata as ad  # type: ignore[import-untyped]
+import numpy as np
 import torch
 
 from ops_multi_modal.models.base import BaseModel
@@ -37,6 +38,30 @@ except ImportError as exc:  # pragma: no cover - handled at runtime if deps miss
     _SCLDM_IMPORT_ERROR = exc
 else:
     _SCLDM_IMPORT_ERROR = None
+
+
+class _RuntimeVocabularyEncoder:
+    """Minimal runtime encoder built directly from AnnData."""
+
+    def __init__(self, adata: ad.AnnData, perturbation_key: str) -> None:
+        genes = adata.var_names.astype(str).to_numpy()
+        categories = adata.obs[perturbation_key].astype("category").cat.categories.astype(str)
+        self.mask_token_idx = 0
+        self.class_vocab_sizes = {perturbation_key: len(categories)}
+        self.classes2idx = {
+            perturbation_key: {label: i for i, label in enumerate(categories.tolist())}
+        }
+        self._gene_token2idx = {
+            token: idx for idx, token in enumerate(["<MASK>"] + genes.tolist())
+        }
+        self.gene_tokens_idx = list(range(1, len(genes) + 1))
+        self.n_genes = len(genes)
+
+    def encode_genes(self, tokens: list[str] | np.ndarray) -> np.ndarray:
+        return np.asarray(
+            [self._gene_token2idx.get(str(token), self.mask_token_idx) for token in tokens],
+            dtype=np.int64,
+        )
 
 
 def _flow_schedule(
@@ -149,7 +174,7 @@ class SCLDMModel(BaseModel):
 
         self._module: VAE | None = None
         self._diffusion_module: LatentDiffusion | None = None
-        self._datamodule: DataModule | None = None
+        self._datamodule: Any | None = None
         self._trainer: pl.Trainer | None = None
 
     def _check_dependencies(self) -> None:
@@ -328,6 +353,14 @@ class SCLDMModel(BaseModel):
         genes_seq_len = min(genes_seq_len, vocab_encoder.n_genes)
         return vocab_encoder, genes_seq_len
 
+    def _build_vocab_encoder_from_adata(
+        self, adata: ad.AnnData, perturbation_key: str
+    ) -> tuple[Any, int]:
+        vocab_encoder = _RuntimeVocabularyEncoder(adata, perturbation_key)
+        genes_seq_len = self.genes_seq_len or vocab_encoder.n_genes
+        genes_seq_len = min(genes_seq_len, vocab_encoder.n_genes)
+        return vocab_encoder, genes_seq_len
+
     def _reset_datamodule_inference_state(self) -> None:
         if self._datamodule is None:
             return
@@ -336,8 +369,8 @@ class SCLDMModel(BaseModel):
 
     def fit(
         self,
-        data_path: str | Path,
         output_dir: str | Path,
+        data_path: str | Path | None = None,
         perturbation_key: str = "Perturbation",
         context_key: str | list[str] | None = None,
         train_ratio: float = 0.8,
@@ -351,6 +384,7 @@ class SCLDMModel(BaseModel):
         logger: Any | None = None,
         seed: int = 42,
         save_representations: bool = True,
+        datamodule: Any | None = None,
     ) -> dict[str, Any]:
         """Fit SCLDM model and save latent representations."""
         self._check_dependencies()
@@ -359,66 +393,101 @@ class SCLDMModel(BaseModel):
         representation_dir = output_dir / "representations"
         representation_dir.mkdir(parents=True, exist_ok=True)
 
-        # Load data
-        adata = ad.read_h5ad(data_path)
-        if perturbation_key not in adata.obs:
-            raise KeyError(
-                f"Missing perturbation_key '{perturbation_key}' in adata.obs"
+        if datamodule is None:
+            if data_path is None:
+                raise ValueError("`data_path` must be provided when datamodule is None.")
+
+            # Load data
+            adata = ad.read_h5ad(data_path)
+            if perturbation_key not in adata.obs:
+                raise KeyError(
+                    f"Missing perturbation_key '{perturbation_key}' in adata.obs"
+                )
+
+            if not adata.obs[perturbation_key].dtype.name.startswith("category"):
+                adata.obs[perturbation_key] = adata.obs[perturbation_key].astype(
+                    "category"
+                )
+
+            min_samples = 10
+            labels = make_stratify_labels(
+                adata, perturbation_key=perturbation_key, context_key=context_key
+            )
+            adata = filter_min_samples(adata, labels, min_samples)
+            adata = maybe_subsample(adata, n_cells, seed)
+            labels = make_stratify_labels(
+                adata, perturbation_key=perturbation_key, context_key=context_key
+            )
+            adata = filter_min_samples(adata, labels, min_samples)
+
+            # Stratified split
+            adata = stratified_train_val_test_split(
+                adata,
+                perturbation_key=perturbation_key,
+                context_key=context_key,
+                train_size=train_ratio,
+                val_size=val_ratio,
+                test_size=test_ratio,
+                seed=seed,
             )
 
-        if not adata.obs[perturbation_key].dtype.name.startswith("category"):
-            adata.obs[perturbation_key] = adata.obs[perturbation_key].astype("category")
+            adata_attr, adata_key = self._resolve_counts_layer(adata, counts_layer)
+            if adata_attr == "X":
+                if hasattr(adata.X, "astype"):
+                    adata.X = adata.X.astype("float32")
+            else:
+                layer = adata.layers[adata_key]
+                if hasattr(layer, "astype"):
+                    adata.layers[adata_key] = layer.astype("float32")
+            train_path, test_path = self._write_split_adata(adata, output_dir)
+            vocab_encoder, genes_seq_len = self._build_vocab_encoder(
+                train_path, perturbation_key
+            )
 
-        min_samples = 10
-        labels = make_stratify_labels(
-            adata, perturbation_key=perturbation_key, context_key=context_key
-        )
-        adata = filter_min_samples(adata, labels, min_samples)
-        adata = maybe_subsample(adata, n_cells, seed)
-        labels = make_stratify_labels(
-            adata, perturbation_key=perturbation_key, context_key=context_key
-        )
-        adata = filter_min_samples(adata, labels, min_samples)
-
-        # Stratified split
-        adata = stratified_train_val_test_split(
-            adata,
-            perturbation_key=perturbation_key,
-            context_key=context_key,
-            train_size=train_ratio,
-            val_size=val_ratio,
-            test_size=test_ratio,
-            seed=seed,
-        )
-
-        adata_attr, adata_key = self._resolve_counts_layer(adata, counts_layer)
-        if adata_attr == "X":
-            if hasattr(adata.X, "astype"):
-                adata.X = adata.X.astype("float32")
+            datamodule = DataModule(
+                train_adata_path=train_path,
+                test_adata_path=test_path,
+                adata_attr=adata_attr,
+                adata_key=adata_key,
+                vocabulary_encoder=vocab_encoder,
+                batch_size=self.batch_size,
+                test_batch_size=self.test_batch_size,
+                num_workers=self.num_workers,
+                seed=seed,
+                sample_genes=self.sample_genes,
+                genes_seq_len=genes_seq_len,
+                val_as_test=False,
+            )
+            datamodule.setup()
         else:
-            layer = adata.layers[adata_key]
-            if hasattr(layer, "astype"):
-                adata.layers[adata_key] = layer.astype("float32")
-        train_path, test_path = self._write_split_adata(adata, output_dir)
-        vocab_encoder, genes_seq_len = self._build_vocab_encoder(
-            train_path, perturbation_key
-        )
-
-        datamodule = DataModule(
-            train_adata_path=train_path,
-            test_adata_path=test_path,
-            adata_attr=adata_attr,
-            adata_key=adata_key,
-            vocabulary_encoder=vocab_encoder,
-            batch_size=self.batch_size,
-            test_batch_size=self.test_batch_size,
-            num_workers=self.num_workers,
-            seed=seed,
-            sample_genes=self.sample_genes,
-            genes_seq_len=genes_seq_len,
-            val_as_test=False,
-        )
-        datamodule.setup()
+            if not hasattr(datamodule, "setup"):
+                raise TypeError("External datamodule must define setup().")
+            datamodule.setup()
+            adata = getattr(datamodule, "adata_rna", None)
+            if adata is None:
+                raise ValueError(
+                    "External datamodule must expose loaded RNA data as `adata_rna`."
+                )
+            adata = adata.copy()
+            resolved_key = getattr(datamodule, "perturbation_col", perturbation_key)
+            if resolved_key not in adata.obs:
+                raise KeyError(
+                    f"Missing perturbation_key '{resolved_key}' in adata.obs from datamodule."
+                )
+            perturbation_key = resolved_key
+            if not adata.obs[perturbation_key].dtype.name.startswith("category"):
+                adata.obs[perturbation_key] = adata.obs[perturbation_key].astype(
+                    "category"
+                )
+            vocab_encoder, genes_seq_len = self._build_vocab_encoder_from_adata(
+                adata, perturbation_key
+            )
+            if hasattr(datamodule, "set_vocabulary_encoder"):
+                datamodule.set_vocabulary_encoder(vocab_encoder)
+            setattr(datamodule, "sample_genes", self.sample_genes)
+            setattr(datamodule, "genes_seq_len", genes_seq_len)
+            setattr(datamodule, "perturbation_label_key", perturbation_key)
+            datamodule.setup()
 
         train_vae = self.vae_ckpt_path is None
         module = self._build_module(vocab_encoder.n_genes)
@@ -489,18 +558,24 @@ class SCLDMModel(BaseModel):
         repr_path = None
         if save_representations:
             # Inference on full dataset
-            datamodule.adata_inference = adata
-            datamodule.setup(stage="predict")
-            predictions = vae_trainer.predict(module, datamodule=datamodule)
-            if not predictions or all(p is None for p in predictions):
-                raise RuntimeError("No predictions returned from trainer.predict().")
-            adata_repr = process_inference_output(predictions, datamodule)
-            if "split" not in adata_repr.obs and "split" in adata.obs:
-                adata_repr.obs["split"] = adata.obs["split"].values
+            if hasattr(datamodule, "adata_inference"):
+                datamodule.adata_inference = adata
+                datamodule.setup(stage="predict")
+                predictions = vae_trainer.predict(module, datamodule=datamodule)
+                if not predictions or all(p is None for p in predictions):
+                    raise RuntimeError("No predictions returned from trainer.predict().")
+                adata_repr = process_inference_output(predictions, datamodule)
+                if "split" not in adata_repr.obs and "split" in adata.obs:
+                    adata_repr.obs["split"] = adata.obs["split"].values
 
-            repr_path = representation_dir / "latent_representations.h5ad"
-            adata_repr.write_h5ad(repr_path)
-            self._reset_datamodule_inference_state()
+                repr_path = representation_dir / "latent_representations.h5ad"
+                adata_repr.write_h5ad(repr_path)
+                self._reset_datamodule_inference_state()
+            else:
+                print(
+                    "Skipping representation export because datamodule does not "
+                    "implement adata_inference/predict interfaces."
+                )
 
         return {
             "final_epoch": max_epochs or self.max_epochs,

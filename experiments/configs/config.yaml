@@ -3,6 +3,7 @@
 defaults:
   - data: transcriptomics/default
   - model: ???  # Must be specified at runtime
+  - datamodule: default
   - logger: default
   - evaluation: default
   - launcher: default
