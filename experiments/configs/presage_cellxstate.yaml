@@ -1,0 +1,28 @@
+# PRESAGE + Cellxstate transcriptomics training config
+# Usage: /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_cellxstate
+# @package _global_
+
+defaults:
+  - data: transcriptomics/cellxstate
+  - model: transcriptomics/presage
+  - datamodule: cellxstate
+  - logger: default
+  - evaluation: default
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval
+
+data:
+  perturbation_key: perturbation
+
+evaluation:
+  enabled: false
+
+hydra:
+  run:
+    dir: experiments/outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: experiments/multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    subdir: ${hydra.job.num}

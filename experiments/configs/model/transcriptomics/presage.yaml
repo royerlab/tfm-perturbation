@@ -1,0 +1,45 @@
+_target_: ops_multi_modal.models.transcriptomics.presage.PRESAGEModel
+modality: transcriptomics
+
+# External PRESAGE wiring
+presage_repo_path: /hpc/mydata/giovanni.palla/repos/PRESAGE
+split_json_path: /hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json
+split_id: 0
+control_label: NTC
+perturbation_key: perturbation
+
+# Training
+batch_size: 128
+max_epochs: 20
+accelerator: auto
+devices: auto
+log_every_n_steps: 20
+learning_rate: 2.4e-3
+weight_decay: 1e-15
+
+# PRESAGE architecture / embeddings
+pathway_files: /hpc/mydata/giovanni.palla/repos/PRESAGE/sample_files/prior_files/sample.knowledge_experimental.txt
+embedding_files: None
+n_nmf_embedding: 128
+node2vec_walk_length: 100
+node2vec_context_size: 5
+node2vec_walks_per_node: 3
+node2vec_num_negative_samples: 3
+node2vec_p: 1.0
+node2vec_q: 2.0
+node2vec_batchsize: 32
+dim_red_alg: Node2Vec
+pathway_weight_type: gat
+pathway_item_hidden_size: 128
+pathway_item_nlayers: 2
+item_hidden_size: 512
+item_nlayers: 0
+pool_nlayers: 2
+softmax_temperature: 0.1
+gat_weight: 0.85
+batch_norm: true
+pca_dim: null
+
+# Dataset representation target for PRESAGE dataset class
+use_pseudobulk: true
+z_score: false
