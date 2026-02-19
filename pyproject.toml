@@ -35,6 +35,7 @@ dependencies = [
     "scanpy>=1.9.0",
     "scikit-learn>=1.0.0",
     "scvi-tools>=1.0.0",
+    "tabicl==2.0.1",
     "torch>=2.0.0",
 ]
 

@@ -6,11 +6,11 @@ split_json_path: ${data.split_json_path}
 split_id: ${data.split_id}
 control_label: ${data.control_label}
 perturbation_key: perturbation
+# If this key is missing in AnnData.obs, model falls back to global-control logFC.
 batch_key: Batch
 
 # TabICL + PCA behavior
 pca_n_components: 128
-max_components: null
 scale_representation: true
 scale_genes: true
 quantile_alphas: [0.1, 0.5, 0.9]
@@ -26,6 +26,10 @@ modality_pickle_paths:
 presage_data_root: /hpc/projects/icd.fast.ops/multpert/presage/data
 degs_cache_dir: ${data.degs_cache_dir}
 log_raw_eval_metrics: false
+log_progress_every_components: 10
+log_timing: true
+log_device_info: true
+strict_split_checks: true
 
 # train.py compatibility fields
 batch_size: 128

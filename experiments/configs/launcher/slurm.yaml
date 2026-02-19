@@ -9,7 +9,7 @@ defaults:
 hydra:
   launcher:
     submitit_folder: ${hydra.sweep.dir}/.submitit/%j
-    timeout_min: 240
+    timeout_min: 360
     cpus_per_task: 8
     gpus_per_node: 1
     tasks_per_node: 1

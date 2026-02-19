@@ -2,6 +2,7 @@ import importlib.util
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 
 def _load_tabicl_multiview_module():
@@ -112,3 +113,92 @@ def test_fuse_uniform_split_handles_missing_modalities() -> None:
         ),
     )
     np.testing.assert_array_equal(fused["n_modalities_used"], np.asarray([1, 2, 1], dtype=np.int64))
+
+
+def test_validate_split_disjointness_raises_on_overlap() -> None:
+    mod = _load_tabicl_multiview_module()
+    with pytest.raises(ValueError, match="Detected overlap across train/val/test"):
+        mod._validate_split_disjointness(
+            fold_splits={
+                "train": ["A", "B"],
+                "val": ["B", "C"],
+                "test": ["D"],
+            },
+            strict=True,
+        )
+
+
+def test_validate_eval_payload_raises_on_train_leakage() -> None:
+    mod = _load_tabicl_multiview_module()
+    payload = {
+        "perturbations": ["P1", "P2"],
+        "predictions": np.zeros((2, 3), dtype=np.float32),
+        "true_values": np.zeros((2, 3), dtype=np.float32),
+    }
+    with pytest.raises(ValueError, match="contains training perturbations"):
+        mod._validate_eval_payload(
+            split_name="val",
+            split_payload=payload,
+            fold_split_labels={"P1", "P2"},
+            train_labels={"P2"},
+            strict=True,
+        )
+
+
+def test_fit_single_modality_predicts_val_test_only() -> None:
+    mod = _load_tabicl_multiview_module()
+
+    class _FakeRegressor:
+        def fit(self, x: np.ndarray, y: np.ndarray) -> None:
+            del x
+            self._bias = float(np.mean(y))
+
+        def predict(
+            self,
+            x: np.ndarray,
+            output_type: str = "mean",
+            alphas: list[float] | None = None,
+        ) -> np.ndarray:
+            n = x.shape[0]
+            base = np.full((n,), self._bias, dtype=np.float32)
+            if output_type == "mean":
+                return base
+            if output_type == "quantiles":
+                if alphas is None:
+                    raise ValueError("alphas must be provided for quantiles output")
+                return np.tile(base[:, None], (1, len(alphas))).astype(np.float32)
+            raise ValueError(f"unsupported output_type: {output_type}")
+
+    model = mod.TabICLMultiviewModel(
+        pca_n_components=2,
+        quantile_alphas=[0.1, 0.5, 0.9],
+        modality_pickle_paths={"m": "/tmp/fake.pkl"},
+    )
+    original_regressor = mod.TabICLRegressor
+    mod.TabICLRegressor = _FakeRegressor
+    try:
+        out = model._fit_single_modality(
+            modality_name="m",
+            feature_map={
+                "A": np.asarray([1.0, 0.0], dtype=np.float32),
+                "B": np.asarray([0.0, 1.0], dtype=np.float32),
+                "C": np.asarray([1.0, 1.0], dtype=np.float32),
+                "D": np.asarray([2.0, 1.0], dtype=np.float32),
+            },
+            fold_splits={"train": ["A", "B"], "val": ["C"], "test": ["D"]},
+            gene_index={"A": 0, "B": 1, "C": 2, "D": 3},
+            gene_matrix=np.asarray(
+                [
+                    [1.0, 2.0, 3.0],
+                    [2.0, 3.0, 4.0],
+                    [3.0, 4.0, 5.0],
+                    [4.0, 5.0, 6.0],
+                ],
+                dtype=np.float32,
+            ),
+        )
+    finally:
+        mod.TabICLRegressor = original_regressor
+
+    assert set(out["split_tables"].keys()) == {"val", "test"}
+    assert out["split_counts"] == {"train": 2, "val": 1, "test": 1}

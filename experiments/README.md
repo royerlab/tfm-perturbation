@@ -55,6 +55,36 @@ Use:
 /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_nadig_hepg2 model.max_epochs=1
 ```
 
+### TabICL multiview
+
+Single-fold local run on Cellxstate:
+
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate data.split_id=0
+```
+
+Single-fold local run on Jurkat:
+
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate data=transcriptomics/presage/nadig_jurkat data.split_id=0
+```
+
+Slurm Submitit multirun across Cellxstate folds:
+
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
+```
+
+Slurm Submitit multirun across Jurkat folds:
+
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate --multirun launcher=slurm data=transcriptomics/presage/nadig_jurkat data.split_id=0,1,2,3,4
+```
+
+Notes:
+- Jurkat currently uses the same top-level config name (`tabicl_multiview_cellxstate`) with a `data=transcriptomics/presage/nadig_jurkat` override.
+- Do not pass `model.max_components`; TabICL multiview now regresses all available PCA components used by `model.pca_n_components`.
+
 Enable W&B logging with:
 
 ```bash
