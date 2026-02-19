@@ -1,0 +1,14 @@
+# PRESAGE on nadig_hepg2
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/nadig_hepg2
+  - model: transcriptomics/presage
+  - datamodule: presage
+  - presage_hparams: nadig_hepg2
+  - logger: presage_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval

@@ -1,0 +1,28 @@
+# @package _global_
+# Mapped from /hpc/projects/icd.fast.ops/multpert/presage/configs/defaults_config.json
+
+model:
+  learning_rate: 2.4e-3
+  weight_decay: 2.17e-13
+  n_nmf_embedding: 128
+  node2vec_walk_length: 100
+  node2vec_context_size: 5
+  node2vec_walks_per_node: 3
+  node2vec_num_negative_samples: 3
+  node2vec_p: 1.0
+  node2vec_q: 2.0
+  node2vec_batchsize: 32
+  dim_red_alg: Node2Vec
+  item_hidden_size: 512
+  item_nlayers: 0
+  pathway_item_hidden_size: 128
+  pathway_item_nlayers: 2
+  pathway_weight_type: gat
+  pool_nlayers: 2
+  softmax_temperature: 0.15
+  gat_weight: 0.85
+  batch_norm: true
+  use_pseudobulk: true
+  z_score: false
+  max_epochs: 10000
+  batch_size: 16

@@ -1,0 +1,9 @@
+# @package _global_
+defaults:
+  - defaults
+
+# Mapped from replogle_rpe1_essential_unfiltered_config.json
+model:
+  learning_rate: 8.1e-4
+  weight_decay: 1.0e-15
+  batch_size: 16

@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - defaults
+
+# Keep existing ops_multi_modal cellxstate behavior.
+model:
+  learning_rate: 2.4e-3
+  weight_decay: 2.17e-13
+  batch_size: 128
+  max_epochs: 10000

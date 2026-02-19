@@ -1,0 +1,34 @@
+_target_: ops_multi_modal.models.transcriptomics.tabicl_multiview.TabICLMultiviewModel
+modality: transcriptomics
+
+# Data/split wiring
+split_json_path: ${data.split_json_path}
+split_id: ${data.split_id}
+control_label: ${data.control_label}
+perturbation_key: perturbation
+batch_key: Batch
+
+# TabICL + PCA behavior
+pca_n_components: 128
+max_components: null
+scale_representation: true
+scale_genes: true
+quantile_alphas: [0.1, 0.5, 0.9]
+
+# Selected PRESAGE-compatible embedding tables
+modality_pickle_paths:
+  ops_cellxstate: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_cellprofiler_pseudoguide_mean.pkl
+  a549_cp186: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/A549_CP186.pkl
+  genept_protein: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/GenePT_protein_embedding.pkl
+  esm_gene2esm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/esm_emb_gene2esm.pkl
+
+# PRESAGE evaluator resources
+presage_data_root: /hpc/projects/icd.fast.ops/multpert/presage/data
+degs_cache_dir: ${data.degs_cache_dir}
+log_raw_eval_metrics: false
+
+# train.py compatibility fields
+batch_size: 128
+max_epochs: 1
+accelerator: auto
+devices: auto

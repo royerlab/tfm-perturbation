@@ -1,0 +1,14 @@
+# PRESAGE on replogle_rpe1_essential
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/replogle_rpe1_essential
+  - model: transcriptomics/presage
+  - datamodule: presage
+  - presage_hparams: replogle_rpe1_essential
+  - logger: presage_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval

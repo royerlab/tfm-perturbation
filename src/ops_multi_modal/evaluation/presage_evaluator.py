@@ -1,0 +1,120 @@
+"""Wrapper around vendored PRESAGE evaluator for ops_multi_modal."""
+# ruff: noqa: I001
+
+from __future__ import annotations
+
+import anndata as ad  # type: ignore[import-untyped]
+import numpy as np
+
+from ops_multi_modal.evaluation.presage_paper_evaluator import (
+    Evaluator as PresagePaperEvaluator,
+)
+
+def _pick_metric(
+    metrics: dict[str, float],
+    exact_candidates: list[str],
+    prefix_candidates: list[str],
+) -> float | None:
+    for candidate in exact_candidates:
+        if candidate in metrics:
+            return float(metrics[candidate])
+    for prefix in prefix_candidates:
+        prefixed = sorted(k for k in metrics if k.startswith(prefix))
+        if prefixed:
+            return float(metrics[prefixed[0]])
+    return None
+
+
+class PresageEvaluatorWrapper:
+    """Evaluate PRESAGE predictions using vendored PRESAGE metrics."""
+
+    def __init__(
+        self,
+        var_names: list[str],
+        degs: dict[str, list[str]],
+        ctrl_cells: ad.AnnData,
+        train_splits: np.ndarray,
+        single_cells: ad.AnnData,
+        dataset: str,
+        seed: int,
+        geneset_file: str = "None",
+        perturbation_cluster_file: str = "None",
+        ncells_per_perturbation_file: str = "None",
+    ) -> None:
+        self._evaluator = PresagePaperEvaluator(
+            var_names=var_names,
+            degs=degs,
+            ctrl_cells=ctrl_cells,
+            train_splits=train_splits,
+            single_cells=single_cells,
+            dataset=str(dataset),
+            seed=str(seed),
+            geneset_file=geneset_file,
+            perturbation_cluster_file=perturbation_cluster_file,
+            ncells_per_perturbation_file=ncells_per_perturbation_file,
+        )
+
+    def evaluate_split(
+        self,
+        pert_keys: np.ndarray,
+        tgts: np.ndarray,
+        preds: np.ndarray,
+        test: bool,
+    ) -> tuple[dict[str, float], dict[str, float | None]]:
+        """Run evaluator for one split and derive stable summary metrics."""
+        raw_metrics = self._evaluator(
+            pert_keys=pert_keys,
+            tgts=tgts,
+            preds=preds,
+            test=test,
+        )
+        raw_metrics = {str(k): float(v) for k, v in raw_metrics.items()}
+
+        summary = {
+            "cosine_similarity": _pick_metric(
+                raw_metrics,
+                exact_candidates=[
+                    "avg_cossim_top20_unionde",
+                    "avg_cossim_top20_de",
+                    "avg_cossim_top10_unionde",
+                    "avg_cossim_top10_de",
+                ],
+                prefix_candidates=["avg_cossim_top"],
+            ),
+            "mse": _pick_metric(
+                raw_metrics,
+                exact_candidates=[
+                    "avg_normalized_mse_top20_unionde",
+                    "avg_normalized_mse_top20_de",
+                    "mse_top20_de",
+                ],
+                prefix_candidates=[
+                    "avg_normalized_mse_top",
+                    "mse_top",
+                ],
+            ),
+            "auroc": _pick_metric(
+                raw_metrics,
+                exact_candidates=[
+                    "phenocopy_auroc_local_mad_4",
+                    "geom_similarity_knn_auroc",
+                ],
+                prefix_candidates=[
+                    "phenocopy_auroc_local_mad_4",
+                    "geom_similarity_knn_auroc",
+                    "phenocopy_auroc_local_mad",
+                ],
+            ),
+            "recall_at_10": _pick_metric(
+                raw_metrics,
+                exact_candidates=[
+                    "phenocopy_recall_10",
+                    "geom_similarity_knn_recall",
+                ],
+                prefix_candidates=[
+                    "phenocopy_recall_10",
+                    "geom_similarity_knn_recall",
+                ],
+            ),
+        }
+        return raw_metrics, summary

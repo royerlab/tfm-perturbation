@@ -1,0 +1,16 @@
+# @package data
+defaults:
+  - /data/transcriptomics/default
+
+modality: transcriptomics
+dataset: replogle_k562_gw
+split_id: 0
+
+data_file_path: /hpc/projects/icd.fast.ops/multpert/presage/data/${data.dataset}/perturb_processed.h5ad
+split_json_path: /hpc/projects/icd.fast.ops/multpert/presage/splits/${data.dataset}_random_splits/seed_${data.split_id}.json
+
+perturbation_key: perturbation
+control_label: control
+
+output_dir: ${data.base_output_dir}/presage/${data.dataset}
+degs_cache_dir: null

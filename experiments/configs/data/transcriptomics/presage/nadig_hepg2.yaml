@@ -1,0 +1,6 @@
+# @package data
+defaults:
+  - /data/transcriptomics/presage/default
+
+dataset: nadig_hepg2
+degs_cache_dir: /hpc/projects/icd.fast.ops/multpert/presage/data/nadig_hepg2/degs

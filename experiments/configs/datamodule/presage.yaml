@@ -1,0 +1,10 @@
+# @package datamodule
+_target_: ops_multi_modal.datamodules.presage.PresageAnnDataDataModule
+
+dataset: ${data.dataset}
+data_file_path: ${data.data_file_path}
+split_json_path: ${data.split_json_path}
+split_id: ${data.split_id}
+perturbation_col: ${data.perturbation_key}
+control_label: ${data.control_label}
+batch_size: ${model.batch_size}
