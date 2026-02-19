@@ -211,3 +211,5 @@ __marimo__/
 # Hydra outputs
 experiments/outputs/
 experiments/multirun/
+outputs/
+multirun/

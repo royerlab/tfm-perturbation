@@ -5,7 +5,6 @@ defaults:
   - model: ???  # Must be specified at runtime
   - datamodule: default
   - logger: default
-  - evaluation: default
   - launcher: default
   - _self_
 
@@ -15,8 +14,8 @@ checkpoint_dir: ${data.output_dir}/checkpoints
 representation_dir: ${data.output_dir}/representations
 
 # Mode selection
-# - train_and_eval: Train model, extract representations, evaluate
-# - eval_only: Load checkpoint, extract representations, evaluate
+# - train_and_eval: Train model and save checkpoints
+# - eval_only: Validate config/checkpoint settings (no external evaluation)
 mode: train_and_eval
 
 # Optional checkpoint path for eval_only mode

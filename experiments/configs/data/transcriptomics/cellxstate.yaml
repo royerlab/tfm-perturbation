@@ -4,13 +4,13 @@ defaults:
   - transcriptomics/default
 
 # Data paths
-data_path: /hpc/projects/icd.omics/CropSeq_June2025/sequencing/Processed_Data_FULL/DataObjects/CropSeq_June2025_dimensionalReduction.h5ad
+data_path: /hpc/projects/icd.fast.ops/multpert/cellxstate/adata_cropseq.zarr
 
 # Modality
 modality: transcriptomics
 
 # Perturbation and context variables
-perturbation_key: Perturbation  # Column in .obs to use as label (case-sensitive)
+perturbation_key: perturbation  # Column in .obs to use as label (case-sensitive)
 context_key: null  # Optional column(s) in .obs for stratification context
 
 # Output directory

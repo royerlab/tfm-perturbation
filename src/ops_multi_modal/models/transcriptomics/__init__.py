@@ -37,3 +37,12 @@ try:
     __all__.append("PRESAGEModel")
 except ImportError:
     pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.tabicl_multiview import (  # noqa: F401
+        TabICLMultiviewModel,
+    )
+
+    __all__.append("TabICLMultiviewModel")
+except ImportError:
+    pass

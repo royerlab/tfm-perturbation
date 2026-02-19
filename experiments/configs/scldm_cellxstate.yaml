@@ -7,7 +7,6 @@ defaults:
   - model: transcriptomics/scldm
   - datamodule: cellxstate
   - logger: default
-  - evaluation: default
   - launcher: default
   - _self_
 
@@ -16,9 +15,6 @@ mode: train_and_eval
 
 data:
   perturbation_key: perturbation
-
-evaluation:
-  enabled: false
 
 hydra:
   run:

@@ -6,7 +6,6 @@ defaults:
   - data: transcriptomics/cellxstate
   - model: transcriptomics/scvi
   - logger: default
-  - evaluation: default
   - _self_
 
 # Global settings

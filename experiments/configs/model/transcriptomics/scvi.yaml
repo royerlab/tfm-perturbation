@@ -24,8 +24,7 @@ learning_rate: 1e-3
 weight_decay: 1e-4
 kl_weight: 1.0
 
-# Conditional generative setup
+# Holdout split setup
 num_train_classes: 200
 num_holdout_classes: 10
 holdout_seed: 42
-n_samples_per_class: 10

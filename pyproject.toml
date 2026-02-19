@@ -154,7 +154,7 @@ exclude_lines = [
     "raise NotImplementedError()",
 ]
 [tool.coverage.run]
-source = ["ops_model"]
+source = ["ops_multi_modal"]
 
 # https://github.com/mgedmin/check-manifest#configuration
 [tool.check-manifest]

@@ -13,7 +13,7 @@ from sklearn.model_selection import (  # type: ignore[import-untyped]
 from sklearn.neighbors import KNeighborsClassifier  # type: ignore[import-untyped]
 
 
-class Evaluator:
+class ClassifierEvaluator:
     """Unified evaluator with configurable sklearn classifiers.
 
     Parameters
@@ -49,7 +49,9 @@ class Evaluator:
         run_cv: bool = True,
         cv_folds: int = 5,
         stratified: bool = True,
+        **kwargs: Any,
     ) -> None:
+        del kwargs
         self.task_type = task_type
         self.target_variable = target_variable
         self.metrics = metrics or ["accuracy", "f1_macro"]
@@ -292,3 +294,7 @@ class Evaluator:
             )
 
         return metrics
+
+
+# Backward-compat alias for existing Hydra targets/imports.
+Evaluator = ClassifierEvaluator

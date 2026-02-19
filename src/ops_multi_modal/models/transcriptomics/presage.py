@@ -9,13 +9,22 @@ import os
 import random
 from pathlib import Path
 from typing import Any, Optional
-
+import scanpy as sc
 import anndata as ad  # type: ignore[import-untyped]
 import numpy as np
 import torch
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Dataset
 
+from ops_multi_modal.evaluation import (
+    PresageEvaluatorWrapper,
+    compute_or_load_presage_degs,
+)
 from ops_multi_modal.models.base import BaseModel
+from ops_multi_modal.utils import (
+    load_split_json,
+    normalize_perturbation_label,
+    to_dense_float32,
+)
 
 log = logging.getLogger(__name__)
 
@@ -45,14 +54,231 @@ class _LocalPresageDataModule:
         self.X_train_pca = None
 
 
+class _LocalScPerturbData(Dataset):
+    """Local copy of PRESAGE pseudobulk target construction."""
+
+    def __init__(
+        self,
+        adata: ad.AnnData,
+        dataset_name: str = "presage",
+        perturb_field: str = "perturbation",
+        control_key: str = "control",
+        use_pseudobulk: bool = True,
+        z_score: bool = False,
+        batch_column: str = "Batch",
+        shift_pseudobulk_datasets: tuple[str, ...] = ("cellxstate",),
+    ) -> None:
+        self.adata = adata
+        self.dataset_name = str(dataset_name)
+        self.perturb_field = perturb_field
+        self.control_key = control_key
+        self.batch_column = batch_column
+        self.shift_pseudobulk_datasets = tuple(shift_pseudobulk_datasets)
+        self.var_names = adata.var_names.astype(str)
+
+        ctrl_idx = adata.obs[perturb_field].astype(str) == control_key
+        self.controls = adata[ctrl_idx]
+        self.perturbs = adata[~ctrl_idx]
+
+        if self.controls.n_obs == 0:
+            raise ValueError(
+                f"No control cells found for control_key='{control_key}' in '{perturb_field}'."
+            )
+
+        perturb_keys, X, centered = self._build_targets(
+            use_pseudobulk=use_pseudobulk,
+            perturb_field=perturb_field,
+        )
+        control_mean, control_std = self._compute_control_stats(
+            need_mean=(not centered),
+            need_std=bool(z_score),
+        )
+        if centered:
+            self.X = X.astype(np.float32)
+        else:
+            if control_mean is None:
+                raise ValueError("Control mean is required for non-centered targets.")
+            self.X = (X - control_mean).astype(np.float32)
+        # PRESAGE expects a dense 2D (n_samples, n_genes) matrix.
+        self.X = self._ensure_2d_float32(self.X)
+        if z_score:
+            if control_std is None:
+                raise ValueError("Control std is required when z_score=True.")
+            denom = control_std.copy()
+            denom[denom == 0] = 1.0
+            self.X = np.divide(self.X, denom).astype(np.float32)
+            np.clip(self.X, a_min=-10.0, a_max=10.0, out=self.X)
+
+        self.control_mean = control_mean
+        self.control_std = control_std
+        self.n_ntc = int(self.controls.n_obs)
+        self.perturb_keys = perturb_keys
+
+        if len(self.perturb_keys) > 0:
+            self.indmtx = np.vstack(
+                [self._pert_to_ind(key) for key in self.perturb_keys]
+            ).astype(np.float32)
+        else:
+            self.indmtx = np.zeros((0, len(self.var_names)), dtype=np.float32)
+
+        not_observed = self.indmtx.sum(axis=1) == 0
+        if np.any(not_observed):
+            not_observed_keys = set(self.perturb_keys[not_observed].tolist())
+            log.warning(
+                "Data contain perturbations for %s genes with no measured mRNA: %s. "
+                "Dropping from PRESAGE targets.",
+                len(not_observed_keys),
+                not_observed_keys,
+            )
+            observed = ~not_observed
+            self.X = self.X[observed]
+            self.perturb_keys = self.perturb_keys[observed]
+            self.indmtx = self.indmtx[observed]
+
+        self.covmtx = np.zeros((self.indmtx.shape[0], 0), dtype=np.float32)
+
+    def _compute_control_stats(
+        self,
+        need_mean: bool,
+        need_std: bool,
+    ) -> tuple[np.ndarray | None, np.ndarray | None]:
+        if not need_mean and not need_std:
+            return None, None
+        control_matrix = self._to_dense_array(self.controls.X)
+        control_mean = (
+            np.mean(control_matrix, axis=0, keepdims=True).astype(np.float32)
+            if need_mean
+            else None
+        )
+        control_std = (
+            np.std(control_matrix, axis=0, keepdims=True).astype(np.float32)
+            if need_std
+            else None
+        )
+        return control_mean, control_std
+
+    def _build_targets(
+        self,
+        use_pseudobulk: bool,
+        perturb_field: str,
+    ) -> tuple[np.ndarray, np.ndarray, bool]:
+        if not use_pseudobulk:
+            X = self._to_dense_array(self.perturbs.X)
+            perturb_keys = self.perturbs.obs[perturb_field].astype(str).to_numpy()
+            return perturb_keys, X, False
+
+        shift_datasets = {x.lower() for x in self.shift_pseudobulk_datasets}
+        if self.dataset_name.lower() in shift_datasets:
+            perturb_keys, X = self._compute_batch_shift_pseudobulk(
+                adata=self.adata,
+                perturb_field=perturb_field,
+                batch_field=self.batch_column,
+                control_key=self.control_key,
+            )
+            return perturb_keys, X, True
+
+        perturb_keys, X = self._compute_pseudobulk(self.perturbs, perturb_field)
+        return perturb_keys, X, False
+
+    @staticmethod
+    def _to_dense_array(matrix: Any) -> np.ndarray:
+        return to_dense_float32(matrix)
+
+    @staticmethod
+    def _ensure_2d_float32(matrix: Any) -> np.ndarray:
+        """Convert matrix-like output into a dense 2D float32 array."""
+        return to_dense_float32(matrix, ensure_2d=True)
+
+    @staticmethod
+    def _compute_pseudobulk(
+        adata: ad.AnnData, condition_field: str
+    ) -> tuple[np.ndarray, np.ndarray]:
+        pseudobulk = sc.get.aggregate(adata, by=condition_field, func="mean")
+        unique_labels = pseudobulk.obs_names.to_numpy().astype(str)
+        if "mean" in pseudobulk.layers:
+            pseudo = _LocalScPerturbData._ensure_2d_float32(pseudobulk.layers["mean"])
+        else:
+            pseudo = _LocalScPerturbData._ensure_2d_float32(pseudobulk.X)
+        return unique_labels, pseudo.astype(np.float32)
+
+    @staticmethod
+    def _compute_batch_shift_pseudobulk(
+        adata: ad.AnnData,
+        perturb_field: str,
+        batch_field: str,
+        control_key: str,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        if batch_field not in adata.obs:
+            raise KeyError(
+                f"Batch column '{batch_field}' missing for batch-shift pseudobulk."
+            )
+
+        pseudobulk = sc.get.aggregate(
+            adata,
+            by=[perturb_field, batch_field],
+            func=["sum", "count_nonzero"],
+        )
+        if "sum" in pseudobulk.layers:
+            pseudobulk.X = _LocalScPerturbData._to_dense_array(pseudobulk.layers["sum"])
+        sc.pp.normalize_total(pseudobulk, inplace=True)
+        sc.pp.log1p(pseudobulk)
+
+        pert_pseudobulk = pseudobulk[pseudobulk.obs[perturb_field].astype(str) != control_key].copy()
+        control_pseudobulk = pseudobulk[
+            pseudobulk.obs[perturb_field].astype(str) == control_key
+        ].copy()
+        if pert_pseudobulk.n_obs == 0:
+            raise ValueError("Batch-shift pseudobulk produced no perturbation profiles.")
+
+        # Mirror notebook behavior: subtract batch-matched control pseudobulk first.
+        for batch in pert_pseudobulk.obs[batch_field].astype(str).unique():
+            batch_mask = (pert_pseudobulk.obs[batch_field].astype(str) == batch).to_numpy()
+            control_batch = control_pseudobulk[
+                control_pseudobulk.obs[batch_field].astype(str) == batch
+            ]
+            if control_batch.n_obs == 0:
+                continue
+            pert_block = _LocalScPerturbData._to_dense_array(pert_pseudobulk.X[batch_mask])
+            ctrl_block = _LocalScPerturbData._to_dense_array(control_batch.X)
+            pert_pseudobulk.X[batch_mask] = pert_block - ctrl_block
+
+        adata_logfc = sc.get.aggregate(
+            pert_pseudobulk,
+            by=[perturb_field],
+            func=["mean"],
+        )
+        if "mean" in adata_logfc.layers:
+            adata_logfc.X = _LocalScPerturbData._ensure_2d_float32(
+                adata_logfc.layers["mean"]
+            )
+
+        perturb_keys = adata_logfc.obs_names.to_numpy().astype(str)
+        pseudo = _LocalScPerturbData._ensure_2d_float32(adata_logfc.X).astype(np.float32)
+        return perturb_keys, pseudo
+
+    def _pert_to_ind(self, pert: str) -> np.ndarray:
+        return self.var_names.isin(pert.split("_"))
+
+    def __len__(self) -> int:
+        return int(self.X.shape[0])
+
+    def __getitem__(self, i: int) -> dict[str, torch.Tensor]:
+        return {
+            "inds": torch.tensor(self.indmtx[i], dtype=torch.float32),
+            "expr": torch.tensor(self.X[i], dtype=torch.float32),
+            "cov": torch.tensor(self.covmtx[i], dtype=torch.float32),
+        }
+
+
 class PRESAGEModel(BaseModel):
     """External PRESAGE integration using fixed external split JSON."""
 
     def __init__(
         self,
         modality: str = "transcriptomics",
-        presage_repo_path: str = "/hpc/mydata/giovanni.palla/repos/PRESAGE",
-        split_json_path: str = "/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json",
+        presage_repo_path: str | None = None,
+        presage_data_root: str | None = None,
+        split_json_path: str | None = None,
         split_id: int = 0,
         control_label: str = "NTC",
         perturbation_key: str = "perturbation",
@@ -86,10 +312,18 @@ class PRESAGEModel(BaseModel):
         pca_dim: int | None = None,
         use_pseudobulk: bool = True,
         z_score: bool = False,
+        pseudobulk_batch_column: str = "Batch",
+        shift_pseudobulk_datasets: tuple[str, ...] = ("cellxstate",),
+        degs_cache_dir: str | None = None,
+        log_raw_eval_metrics: bool = False,
     ) -> None:
         super().__init__(modality=modality)
-        self.presage_repo_path = Path(presage_repo_path)
-        self.split_json_path = Path(split_json_path)
+        repo_path_raw = presage_repo_path or os.environ.get("PRESAGE_REPO_PATH")
+        data_root_raw = presage_data_root or os.environ.get("PRESAGE_DATA_ROOT")
+        split_path_raw = split_json_path or os.environ.get("PRESAGE_SPLIT_JSON_PATH")
+        self.presage_repo_path = Path(repo_path_raw) if repo_path_raw else None
+        self.presage_data_root = Path(data_root_raw) if data_root_raw else None
+        self.split_json_path = Path(split_path_raw) if split_path_raw else None
         self.split_id = split_id
         self.control_label = control_label
         self.perturbation_key = perturbation_key
@@ -123,9 +357,14 @@ class PRESAGEModel(BaseModel):
         self.pca_dim = pca_dim
         self.use_pseudobulk = use_pseudobulk
         self.z_score = z_score
+        self.pseudobulk_batch_column = pseudobulk_batch_column
+        self.shift_pseudobulk_datasets = tuple(shift_pseudobulk_datasets)
+        self.degs_cache_dir = (
+            Path(degs_cache_dir) if degs_cache_dir not in (None, "None", "") else None
+        )
+        self.log_raw_eval_metrics = bool(log_raw_eval_metrics)
 
         self._presage_model: Any | None = None
-        self._presage_scdataset_cls: Any | None = None
         self._local_dm: _LocalPresageDataModule | None = None
 
     @staticmethod
@@ -138,10 +377,13 @@ class PRESAGEModel(BaseModel):
         return module
 
     def _check_dependencies(self) -> None:
+        if self.presage_repo_path is None:
+            raise ValueError(
+                "Missing PRESAGE repo path. Set `model.presage_repo_path` or "
+                "export `PRESAGE_REPO_PATH`."
+            )
         if not self.presage_repo_path.exists():
             raise FileNotFoundError(f"PRESAGE repo not found: {self.presage_repo_path}")
-        if not self.split_json_path.exists():
-            raise FileNotFoundError(f"Split json not found: {self.split_json_path}")
 
     def _resolve_pathway_file(self) -> str:
         if self.pathway_files:
@@ -158,31 +400,35 @@ class PRESAGEModel(BaseModel):
             )
         return str(default_path)
 
-    @staticmethod
-    def _sanitize_perturbation(x: str) -> str:
-        return x.replace("+", "_").replace("ctrl", "").strip("_") or "control"
-
-    def _load_fold_splits(self, split_id: int) -> dict[str, list[str]]:
-        payload = json.loads(self.split_json_path.read_text(encoding="utf-8"))
-        if {"train", "val", "test"}.issubset(payload.keys()):
-            base = payload
-        else:
-            key = str(split_id)
-            if key not in payload:
-                raise KeyError(
-                    f"Fold '{split_id}' not found in split json: {self.split_json_path}"
-                )
-            base = payload[key]
-        required = {"train", "val", "test"}
-        if not required.issubset(base.keys()):
-            raise ValueError(
-                "Split JSON must contain train/val/test keys in selected fold."
-            )
-        return {
-            "train": [str(v) for v in base["train"]],
-            "val": [str(v) for v in base["val"]],
-            "test": [str(v) for v in base["test"]],
+    def _resolve_eval_aux_files(self, dataset_name: str, seed: int) -> dict[str, str]:
+        """Resolve optional evaluator auxiliary files from the PRESAGE data tree."""
+        if self.presage_data_root is None:
+            return {
+                "geneset_file": "None",
+                "perturbation_cluster_file": "None",
+                "ncells_per_perturbation_file": "None",
+            }
+        base = self.presage_data_root / dataset_name
+        files = {
+            "geneset_file": base / "virtual.screen.genesets.json",
+            "perturbation_cluster_file": base / "eval.stratification.clusters.json",
+            "ncells_per_perturbation_file": base / f"ncells_per_perturbation_seed_{seed}.json",
         }
+        return {
+            key: str(path) if path.exists() else "None"
+            for key, path in files.items()
+        }
+
+    def _normalize_perturbation(self, x: str) -> str:
+        return normalize_perturbation_label(x, self.control_label)
+
+    def _load_fold_splits(
+        self, split_id: int, split_json_path: Path | None = None
+    ) -> dict[str, list[str]]:
+        active_split_path = split_json_path or self.split_json_path
+        if active_split_path is None:
+            raise ValueError("Split json path must be provided via model or datamodule.")
+        return load_split_json(active_split_path, split_id=split_id)
 
     def _prepare_adata_from_datamodule(self, datamodule: Any) -> ad.AnnData:
         if getattr(datamodule, "adata_rna", None) is not None:
@@ -196,17 +442,19 @@ class PRESAGEModel(BaseModel):
         perturbation_col = getattr(datamodule, "perturbation_col", self.perturbation_key)
         if perturbation_col not in adata.obs:
             raise KeyError(f"Missing perturbation column '{perturbation_col}' in AnnData.")
-        if hasattr(adata.X, "toarray"):
-            adata.X = adata.X.toarray()
-        adata.obs[self.perturbation_key] = (
-            adata.obs[perturbation_col].astype(str).map(self._sanitize_perturbation)
+        adata.obs[self.perturbation_key] = adata.obs[perturbation_col].astype(str).map(
+            self._normalize_perturbation
         )
+        if self.control_label not in set(adata.obs[self.perturbation_key].tolist()):
+            raise ValueError(
+                f"Control label '{self.control_label}' missing in datamodule-provided AnnData."
+            )
         return adata
 
     def _subset_for_split(
         self, adata: ad.AnnData, split_perts: list[str], control_label: str
     ) -> ad.AnnData:
-        split_set = {self._sanitize_perturbation(p) for p in split_perts}
+        split_set = {self._normalize_perturbation(p) for p in split_perts}
         split_set.discard(control_label)
         mask = adata.obs[self.perturbation_key].isin(split_set | {control_label})
         out = adata[mask].copy()
@@ -219,38 +467,46 @@ class PRESAGEModel(BaseModel):
         adata: ad.AnnData,
         fold_splits: dict[str, list[str]],
         split_id: int,
+        dataset_name: str,
     ) -> _LocalPresageDataModule:
-        datamodule_mod = self._load_module(
-            self.presage_repo_path / "src" / "datamodule.py",
-            "presage_datamodule_src",
-        )
-        sc_dataset_cls = getattr(datamodule_mod, "scPerturbData")
-        self._presage_scdataset_cls = sc_dataset_cls
-
         train_adata = self._subset_for_split(adata, fold_splits["train"], self.control_label)
         val_adata = self._subset_for_split(adata, fold_splits["val"], self.control_label)
         test_adata = self._subset_for_split(adata, fold_splits["test"], self.control_label)
 
-        train_dataset = sc_dataset_cls(
+        train_dataset = _LocalScPerturbData(
             train_adata,
+            dataset_name=dataset_name,
             perturb_field=self.perturbation_key,
             control_key=self.control_label,
             use_pseudobulk=self.use_pseudobulk,
             z_score=self.z_score,
+            batch_column=self.pseudobulk_batch_column,
+            shift_pseudobulk_datasets=self.shift_pseudobulk_datasets,
         )
-        val_dataset = sc_dataset_cls(
+        # Upstream PRESAGE embeddings compute np.mean over train_dataset.adata.X and
+        # require dense 2D arrays at that stage.
+        train_dataset.adata.X = _LocalScPerturbData._ensure_2d_float32(
+            train_dataset.adata.X
+        )
+        val_dataset = _LocalScPerturbData(
             val_adata,
+            dataset_name=dataset_name,
             perturb_field=self.perturbation_key,
             control_key=self.control_label,
             use_pseudobulk=self.use_pseudobulk,
             z_score=self.z_score,
+            batch_column=self.pseudobulk_batch_column,
+            shift_pseudobulk_datasets=self.shift_pseudobulk_datasets,
         )
-        test_dataset = sc_dataset_cls(
+        test_dataset = _LocalScPerturbData(
             test_adata,
+            dataset_name=dataset_name,
             perturb_field=self.perturbation_key,
             control_key=self.control_label,
             use_pseudobulk=self.use_pseudobulk,
             z_score=self.z_score,
+            batch_column=self.pseudobulk_batch_column,
+            shift_pseudobulk_datasets=self.shift_pseudobulk_datasets,
         )
         return _LocalPresageDataModule(
             train_dataset=train_dataset,
@@ -313,6 +569,22 @@ class PRESAGEModel(BaseModel):
         except Exception as exc:  # pragma: no cover - defensive logging
             log.warning("Metric logging failed at step %s: %s", step, exc)
 
+    @staticmethod
+    def _sanitize_metric_key(key: str) -> str:
+        """Sanitize metric names for logger backends like W&B."""
+        return str(key).replace("/", "_").replace(" ", "_")
+
+    def _build_metric_log_payload(
+        self, prefix: str, metrics: dict[str, Any]
+    ) -> dict[str, float]:
+        payload: dict[str, float] = {}
+        for key, value in metrics.items():
+            if not isinstance(value, (int, float, np.integer, np.floating)):
+                continue
+            metric_key = self._sanitize_metric_key(key)
+            payload[f"{prefix}/{metric_key}"] = float(value)
+        return payload
+
     def fit(
         self,
         output_dir: str | Path,
@@ -351,10 +623,21 @@ class PRESAGEModel(BaseModel):
         if datamodule is None:
             raise ValueError("PRESAGEModel currently requires an external datamodule.")
 
+        if hasattr(datamodule, "setup"):
+            datamodule.setup()
+
         fold_id = int(getattr(datamodule, "split_id", self.split_id))
+        split_json_path_raw = getattr(datamodule, "split_json_path", str(self.split_json_path))
+        split_json_path = Path(str(split_json_path_raw))
+        dataset_name = str(getattr(datamodule, "dataset", "presage"))
         adata = self._prepare_adata_from_datamodule(datamodule)
-        fold_splits = self._load_fold_splits(fold_id)
-        local_dm = self._build_local_dm(adata=adata, fold_splits=fold_splits, split_id=fold_id)
+        fold_splits = self._load_fold_splits(fold_id, split_json_path=split_json_path)
+        local_dm = self._build_local_dm(
+            adata=adata,
+            fold_splits=fold_splits,
+            split_id=fold_id,
+            dataset_name=dataset_name,
+        )
         self._local_dm = local_dm
 
         presage_mod = self._load_module(
@@ -367,7 +650,7 @@ class PRESAGEModel(BaseModel):
         os.chdir(self.presage_repo_path)
         try:
             self._presage_model = presage_cls(
-                self._presage_config(dataset_name="cellxstate"),
+                self._presage_config(dataset_name=dataset_name),
                 local_dm,
                 input_dimension=0,
                 output_dimension=local_dm.train_dataset.X.shape[1],
@@ -432,6 +715,95 @@ class PRESAGEModel(BaseModel):
             os.chdir(original_cwd)
 
         repr_path: Optional[Path] = None
+        presage_val_metrics: dict[str, float | None] = {}
+        presage_test_metrics: dict[str, float | None] = {}
+        presage_val_metrics_file = logs_dir / "presage_val_metrics.json"
+        presage_test_metrics_file = logs_dir / "presage_test_metrics.json"
+        try:
+            deg_cache_dir = self.degs_cache_dir or (logs_dir / "presage_degs")
+            degs = compute_or_load_presage_degs(
+                adata=adata,
+                perturbation_key=self.perturbation_key,
+                control_label=self.control_label,
+                cache_dir=deg_cache_dir,
+                top_n_genes=2000,
+            )
+            single_cells = adata.copy()
+            single_cells.obs["gene"] = single_cells.obs[self.perturbation_key].astype(str)
+            ctrl_cells = single_cells[single_cells.obs["gene"] == self.control_label].copy()
+            train_splits = np.array(
+                [
+                    self._normalize_perturbation(p)
+                    for p in fold_splits["train"]
+                    if self._normalize_perturbation(p) != self.control_label
+                ]
+            )
+            eval_aux_files = self._resolve_eval_aux_files(dataset_name=dataset_name, seed=seed)
+            evaluator = PresageEvaluatorWrapper(
+                var_names=local_dm.train_dataset.var_names.astype(str).tolist(),
+                degs=degs,
+                ctrl_cells=ctrl_cells,
+                train_splits=train_splits,
+                single_cells=single_cells,
+                dataset=dataset_name,
+                seed=seed,
+                geneset_file=eval_aux_files["geneset_file"],
+                perturbation_cluster_file=eval_aux_files["perturbation_cluster_file"],
+                ncells_per_perturbation_file=eval_aux_files["ncells_per_perturbation_file"],
+            )
+
+            val_preds = self._predict_matrix(local_dm.val_dataset, device=device)
+            val_tgts = np.asarray(local_dm.val_dataset.X, dtype=np.float32)
+            val_keys = np.asarray(local_dm.val_dataset.perturb_keys, dtype=object)
+            val_raw, val_summary = evaluator.evaluate_split(
+                pert_keys=val_keys,
+                tgts=val_tgts,
+                preds=val_preds,
+                test=False,
+            )
+
+            test_preds = self._predict_matrix(local_dm.test_dataset, device=device)
+            test_tgts = np.asarray(local_dm.test_dataset.X, dtype=np.float32)
+            test_keys = np.asarray(local_dm.test_dataset.perturb_keys, dtype=object)
+            test_raw, test_summary = evaluator.evaluate_split(
+                pert_keys=test_keys,
+                tgts=test_tgts,
+                preds=test_preds,
+                test=True,
+            )
+
+            presage_val_metrics = val_summary
+            presage_test_metrics = test_summary
+            presage_val_metrics_file.write_text(
+                json.dumps({"summary": val_summary, "raw": val_raw}, indent=2),
+                encoding="utf-8",
+            )
+            presage_test_metrics_file.write_text(
+                json.dumps({"summary": test_summary, "raw": test_raw}, indent=2),
+                encoding="utf-8",
+            )
+
+            val_log = {}
+            val_log.update(self._build_metric_log_payload(prefix="val", metrics=val_summary))
+            if self.log_raw_eval_metrics:
+                val_log.update(
+                    self._build_metric_log_payload(prefix="val_raw", metrics=val_raw)
+                )
+            test_log = {}
+            test_log.update(
+                self._build_metric_log_payload(prefix="test", metrics=test_summary)
+            )
+            if self.log_raw_eval_metrics:
+                test_log.update(
+                    self._build_metric_log_payload(prefix="test_raw", metrics=test_raw)
+                )
+            if val_log:
+                self._log_metrics(logger, val_log, step=global_step)
+            if test_log:
+                self._log_metrics(logger, test_log, step=global_step)
+        except (FileNotFoundError, KeyError, ValueError, RuntimeError, OSError) as exc:
+            log.warning("PRESAGE val/test evaluator failed: %s", exc)
+
         if save_representations:
             repr_path = representation_dir / "latent_representations.h5ad"
             adata_repr = self._export_representations(device=device)
@@ -442,6 +814,8 @@ class PRESAGEModel(BaseModel):
             "total_steps": global_step,
             "fold_id": fold_id,
             "batch_size": self.batch_size,
+            "presage_val_metrics_file": str(presage_val_metrics_file),
+            "presage_test_metrics_file": str(presage_test_metrics_file),
         }
         summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
@@ -449,9 +823,13 @@ class PRESAGEModel(BaseModel):
             "final_epoch": n_epochs,
             "representation_path": str(repr_path) if repr_path is not None else None,
             "fold_id": fold_id,
+            "presage_val_metrics": presage_val_metrics,
+            "presage_test_metrics": presage_test_metrics,
+            "presage_val_metrics_file": str(presage_val_metrics_file),
+            "presage_test_metrics_file": str(presage_test_metrics_file),
         }
 
-    def _predict_repr(self, dataset: Any, split_name: str, device: torch.device) -> ad.AnnData:
+    def _predict_matrix(self, dataset: Any, device: torch.device) -> np.ndarray:
         if self._presage_model is None:
             raise ValueError("Model not trained.")
         loader = DataLoader(dataset, batch_size=self.batch_size, shuffle=False, drop_last=False)
@@ -464,7 +842,14 @@ class PRESAGEModel(BaseModel):
                     batch["cov"].to(device),
                 )
                 preds.append(out.detach().cpu().numpy())
-        X = np.concatenate(preds, axis=0) if preds else np.zeros((0, 1), dtype=np.float32)
+        if not preds:
+            return np.zeros((0, dataset.X.shape[1]), dtype=np.float32)
+        return np.concatenate(preds, axis=0).astype(np.float32)
+
+    def _predict_repr(self, dataset: Any, split_name: str, device: torch.device) -> ad.AnnData:
+        if self._presage_model is None:
+            raise ValueError("Model not trained.")
+        X = self._predict_matrix(dataset=dataset, device=device)
         obs = {
             self.perturbation_key: dataset.perturb_keys.tolist(),
             "split": [split_name] * dataset.X.shape[0],

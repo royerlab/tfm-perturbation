@@ -3,7 +3,8 @@ _target_: ops_multi_modal.datamodules.cellxstate.CellxstateLightningDataModule
 
 rna_zarr_path: /hpc/projects/icd.fast.ops/multpert/cellxstate/adata_cropseq.zarr
 imaging_zarr_path: /hpc/projects/icd.fast.ops/multpert/cellxstate/adata_ops_cellprofiler_pseudoguide.zarr
-split_dir: /hpc/projects/icd.fast.ops/multpert/presage/splits/nadig_hepg2_random_splits
+# Must be a directory containing seed_<split_id>.json files.
+split_dir: /hpc/projects/icd.fast.ops/multpert/cellxstate
 split_id: 0
 
 n_images: 3

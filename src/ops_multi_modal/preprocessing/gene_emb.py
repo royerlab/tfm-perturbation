@@ -31,8 +31,6 @@ else:
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "fetch_ensembl_gene_id_from_symbol",
-    "get_esm_embedding_from_var_names",
     "get_perturbation_esm_embeddings",
     "get_scldm_gene_embedding",
     "prepare_scldm_class_embedding_payload",

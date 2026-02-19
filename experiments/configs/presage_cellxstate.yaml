@@ -3,22 +3,16 @@
 # @package _global_
 
 defaults:
-  - data: transcriptomics/cellxstate
+  - data: transcriptomics/presage/cellxstate
   - model: transcriptomics/presage
-  - datamodule: cellxstate
-  - logger: default
-  - evaluation: default
+  - datamodule: presage
+  - presage_hparams: cellxstate
+  - logger: presage_wandb
   - launcher: default
   - _self_
 
 seed: 42
 mode: train_and_eval
-
-data:
-  perturbation_key: perturbation
-
-evaluation:
-  enabled: false
 
 hydra:
   run:

@@ -19,6 +19,7 @@ from ops_multi_modal.utils import (
     make_stratify_labels,
     maybe_subsample,
     stratified_train_val_test_split,
+    to_dense_float32,
 )
 
 
@@ -60,7 +61,7 @@ class EncoderScvi(nn.Module):
         latent_dim: int,
     ) -> None:
         super().__init__()
-        layers = []
+        layers: list[nn.Module] = []
         in_dim = input_dim
         for _ in range(n_layers):
             layers.append(nn.Linear(in_dim, hidden_dim))
@@ -88,7 +89,7 @@ class DecoderScvi(nn.Module):
     ) -> None:
         super().__init__()
         in_dim = latent_dim + cond_dim
-        layers = []
+        layers: list[nn.Module] = []
         for _ in range(n_layers):
             layers.append(nn.Linear(in_dim, hidden_dim))
             layers.append(nn.ReLU())
@@ -266,6 +267,18 @@ class SCVIModel(BaseModel):
         self._holdout_labels: list[str] | None = None
         self._mean_library_size: float | None = None
 
+    def _encode_counts_tensor(self, x: torch.Tensor) -> torch.Tensor:
+        """Encode dense counts tensor into latent mean representation."""
+        if self.model is None:
+            raise ValueError("Model not trained. Call fit() first.")
+        device = next(self.model.parameters()).device
+        counts = x.float().to(device)
+        if counts.ndim != 2:
+            raise ValueError(f"Expected a 2D counts tensor, got shape {tuple(counts.shape)}.")
+        with torch.no_grad():
+            mu, _ = self.model.encoder(torch.log1p(counts))
+        return mu
+
     def load_data(self, data_path: str | Path) -> ad.AnnData:
         return ad.read_h5ad(data_path)
 
@@ -373,10 +386,7 @@ class SCVIModel(BaseModel):
 
         _ensure_counts_layer(adata_train, counts_layer)
         counts = adata_train.layers["counts"]
-        if hasattr(counts, "toarray"):
-            counts = counts.toarray()
-        else:
-            counts = np.asarray(counts)
+        counts = to_dense_float32(counts)
         labels_train = make_stratify_labels(
             adata_train, perturbation_key=perturbation_key, context_key=context_key
         )
@@ -486,10 +496,7 @@ class SCVIModel(BaseModel):
             )
         adata = adata[:, self._var_names].copy()
         counts = adata.layers["counts"]
-        if hasattr(counts, "toarray"):
-            counts = counts.toarray()
-        else:
-            counts = np.asarray(counts)
+        counts = to_dense_float32(counts)
         labels = make_stratify_labels(
             adata, perturbation_key=perturbation_key, context_key=context_key
         )
@@ -530,10 +537,7 @@ class SCVIModel(BaseModel):
             )
         adata = adata[:, self._var_names].copy()
         counts = adata.layers["counts"]
-        if hasattr(counts, "toarray"):
-            counts = counts.toarray()
-        else:
-            counts = np.asarray(counts)
+        counts = to_dense_float32(counts)
         condition_idx = self._build_condition_index(labels[mask])
         library_size = counts.sum(axis=1).astype(np.float32)
 
@@ -549,93 +553,6 @@ class SCVIModel(BaseModel):
             "holdout_kl": float(kl.mean().cpu().item()),
         }
 
-    def sample_conditions(
-        self,
-        condition_labels: list[str],
-        n_samples_per_class: int = 10,
-    ) -> np.ndarray:
-        if self.model is None:
-            raise ValueError("Model not trained.")
-        if self._condition_to_index is None:
-            raise ValueError("Condition vocab not initialized.")
-        device = next(self.model.parameters()).device
-        indices = []
-        for label in condition_labels:
-            if label not in self._condition_to_index:
-                raise ValueError(f"Unknown condition label: {label}")
-            indices.extend([self._condition_to_index[label]] * n_samples_per_class)
-        condition_idx = torch.tensor(indices, device=device)
-        library_size = torch.full(
-            (len(indices),),
-            float(self._mean_library_size or 1.0),
-            device=device,
-        )
-        self.model.eval()
-        with torch.no_grad():
-            samples = self.model.sample(condition_idx, library_size)
-        return samples.cpu().numpy()
-
-    def generate_test(
-        self,
-        data_path: str | Path,
-        output_dir: str | Path | None = None,
-        perturbation_key: str = "Perturbation",
-        context_key: str | list[str] | None = None,
-        train_ratio: float = 0.8,
-        val_ratio: float = 0.1,
-        test_ratio: float = 0.1,
-        n_cells: Optional[int] = None,
-        counts_layer: str = "raw_counts",
-        seed: int = 42,
-        n_samples_per_class: int = 10,
-        timesteps: int | None = None,
-        guidance_weight: float | None = None,
-    ) -> ad.AnnData:
-        """Generate samples conditioned on test-set perturbations."""
-        if self.model is None or self._var_names is None:
-            raise ValueError("Model not trained. Call fit() first.")
-        del output_dir, counts_layer, timesteps, guidance_weight
-        adata = self.load_data(data_path)
-        labels = make_stratify_labels(
-            adata, perturbation_key=perturbation_key, context_key=context_key
-        )
-        min_samples = 10
-        adata = filter_min_samples(adata, labels, min_samples)
-        adata = maybe_subsample(adata, n_cells, seed)
-        labels = make_stratify_labels(
-            adata, perturbation_key=perturbation_key, context_key=context_key
-        )
-        adata = filter_min_samples(adata, labels, min_samples)
-        adata = stratified_train_val_test_split(
-            adata,
-            perturbation_key=perturbation_key,
-            context_key=context_key,
-            train_size=train_ratio,
-            val_size=val_ratio,
-            test_size=test_ratio,
-            seed=seed,
-        )
-        adata_test = adata[adata.obs["split"] == "test"].copy()
-        if perturbation_key not in adata_test.obs:
-            raise KeyError(
-                f"Missing perturbation_key '{perturbation_key}' in adata.obs"
-            )
-        test_labels = (
-            adata_test.obs[perturbation_key].astype(str).unique().tolist()
-        )
-        if not test_labels:
-            raise ValueError("No test labels available for generation.")
-        samples = self.sample_conditions(
-            test_labels, n_samples_per_class=n_samples_per_class
-        )
-        obs = {
-            perturbation_key: np.repeat(test_labels, n_samples_per_class),
-            "split": np.repeat("generated_test", len(samples)),
-        }
-        adata_gen = ad.AnnData(X=samples, obs=obs)
-        adata_gen.var_names = self._var_names
-        return adata_gen
-
     def forward(self, x: torch.Tensor, **kwargs: Any) -> Dict[str, torch.Tensor]:
         emb = self.get_representation(x, **kwargs)
         return {"output": emb, "embedding": emb}
@@ -643,8 +560,13 @@ class SCVIModel(BaseModel):
     def get_representation(
         self, x: Optional[torch.Tensor] = None, **kwargs: Any
     ) -> torch.Tensor:
-        if self.model is None:
-            raise ValueError("Model not trained. Call fit() first.")
+        if x is not None:
+            return self._encode_counts_tensor(x)
+        if "data_path" not in kwargs:
+            raise ValueError(
+                "SCVIModel.get_representation requires either `x` tensor input "
+                "or `data_path` kwargs for AnnData-based inference."
+            )
         return torch.tensor(self.infer(**kwargs)).float()
 
     def compute_loss(
