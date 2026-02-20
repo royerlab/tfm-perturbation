@@ -1,9 +1,0 @@
-# @package _global_
-defaults:
-  - defaults
-
-# Mapped from replogle_k562_essential_config.json
-model:
-  learning_rate: 1.23e-3
-  weight_decay: 1.0e-15
-  batch_size: 16

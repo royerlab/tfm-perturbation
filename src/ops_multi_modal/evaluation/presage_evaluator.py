@@ -116,5 +116,47 @@ class PresageEvaluatorWrapper:
                     "geom_similarity_knn_recall",
                 ],
             ),
+            # Paper-style cosine metrics (with training perturbation mean subtraction).
+            "paper_cosine_top20_de": _pick_metric(
+                raw_metrics,
+                exact_candidates=["avg_cossim_top20_de"],
+                prefix_candidates=[],
+            ),
+            "paper_cosine_top20_unionde": _pick_metric(
+                raw_metrics,
+                exact_candidates=["avg_cossim_top20_unionde"],
+                prefix_candidates=[],
+            ),
+            "paper_cosine_top200_de": _pick_metric(
+                raw_metrics,
+                exact_candidates=["avg_cossim_top200_de"],
+                prefix_candidates=[],
+            ),
+            "paper_cosine_top200_unionde": _pick_metric(
+                raw_metrics,
+                exact_candidates=["avg_cossim_top200_unionde"],
+                prefix_candidates=[],
+            ),
+            # Paper-style relative MSE metrics (normalized by zero-vector baseline).
+            "paper_relative_mse_top20_de": _pick_metric(
+                raw_metrics,
+                exact_candidates=["avg_normalized_mse_top20_de"],
+                prefix_candidates=[],
+            ),
+            "paper_relative_mse_top20_unionde": _pick_metric(
+                raw_metrics,
+                exact_candidates=["avg_normalized_mse_top20_unionde"],
+                prefix_candidates=[],
+            ),
+            "paper_relative_mse_top200_de": _pick_metric(
+                raw_metrics,
+                exact_candidates=["avg_normalized_mse_top200_de"],
+                prefix_candidates=[],
+            ),
+            "paper_relative_mse_top200_unionde": _pick_metric(
+                raw_metrics,
+                exact_candidates=["avg_normalized_mse_top200_unionde"],
+                prefix_candidates=[],
+            ),
         }
         return raw_metrics, summary

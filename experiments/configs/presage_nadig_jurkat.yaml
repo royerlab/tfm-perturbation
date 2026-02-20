@@ -3,9 +3,8 @@
 
 defaults:
   - data: transcriptomics/presage/nadig_jurkat
-  - model: transcriptomics/presage
+  - model: transcriptomics/presage/nadig_jurkat
   - datamodule: presage
-  - presage_hparams: nadig_jurkat
   - logger: presage_wandb
   - launcher: default
   - _self_

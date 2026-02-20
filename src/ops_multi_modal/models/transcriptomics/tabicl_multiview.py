@@ -32,12 +32,25 @@ from ops_multi_modal.utils import (
 
 log = logging.getLogger(__name__)
 
-
-def _mean_over_quantiles(quantiles: np.ndarray) -> np.ndarray:
-    """Return point estimate as mean across quantile axis."""
-    if quantiles.ndim != 3:
-        raise ValueError("Expected quantiles with shape (n_samples, n_quantiles, n_targets).")
-    return np.mean(quantiles, axis=1).astype(np.float32)
+TABICL_REGRESSOR_DEFAULTS: dict[str, Any] = {
+    "n_estimators": 8,
+    "norm_methods": None,
+    "feat_shuffle_method": "latin",
+    "outlier_threshold": 4.0,
+    "batch_size": 8,
+    "model_path": None,
+    "allow_auto_download": True,
+    "checkpoint_version": "tabicl-regressor-v2-20260212.ckpt",
+    "device": None,
+    "use_amp": "auto",
+    "use_fa3": "auto",
+    "offload_mode": "auto",
+    "disk_offload_dir": None,
+    "random_state": 42,
+    "n_jobs": None,
+    "verbose": False,
+    "inference_config": None,
+}
 
 
 def _to_json_safe(value: Any) -> Any:
@@ -71,13 +84,69 @@ def _split_labels_for_modality(
     return out
 
 
-def _fuse_uniform_split(
+def _learn_modality_uncertainty_calibration(
+    per_modality: Mapping[str, dict[str, Any]],
+    prediction_key: str,
+    epsilon: float,
+) -> dict[str, dict[str, float]]:
+    """Fit modality-wise uncertainty calibration on validation split."""
+    fitted: dict[str, dict[str, float]] = {}
+    raw_rank_weights: dict[str, float] = {}
+    for modality_name, modality_result in per_modality.items():
+        val_table = modality_result["val"]
+        preds = np.asarray(val_table[prediction_key], dtype=np.float32)
+        tgts = np.asarray(val_table["true_values"], dtype=np.float32)
+        variances = np.asarray(val_table["variance_predictions"], dtype=np.float32)
+        if preds.size == 0 or tgts.size == 0 or variances.size == 0:
+            continue
+        if preds.shape != tgts.shape or preds.shape != variances.shape:
+            raise ValueError(
+                f"Unexpected shape mismatch for modality '{modality_name}' "
+                f"({prediction_key}={preds.shape}, true_values={tgts.shape}, "
+                f"variance_predictions={variances.shape})"
+            )
+        sample_error = np.mean(np.square(preds - tgts), axis=1).astype(np.float32)
+        sample_uncertainty = np.mean(np.clip(variances, a_min=0.0, a_max=None), axis=1).astype(
+            np.float32
+        )
+        calibration = float(
+            np.mean(sample_error / (sample_uncertainty + float(epsilon)))
+        )
+        avg_uncertainty = float(np.mean(sample_uncertainty))
+        avg_error = float(np.mean(sample_error))
+        rank_weight_raw = float(1.0 / (calibration * avg_uncertainty + float(epsilon)))
+        fitted[modality_name] = {
+            "calibration": calibration,
+            "avg_uncertainty": avg_uncertainty,
+            "avg_error": avg_error,
+            "rank_weight_raw": rank_weight_raw,
+        }
+        raw_rank_weights[modality_name] = rank_weight_raw
+
+    if not raw_rank_weights:
+        return fitted
+    norm = float(sum(raw_rank_weights.values()))
+    if norm <= 0:
+        uniform = 1.0 / float(len(raw_rank_weights))
+        for modality_name in raw_rank_weights:
+            fitted[modality_name]["rank_weight"] = uniform
+        return fitted
+    for modality_name, raw_w in raw_rank_weights.items():
+        fitted[modality_name]["rank_weight"] = float(raw_w / norm)
+    return fitted
+
+
+def _fuse_uncertainty_weighted_split(
     per_modality: Mapping[str, dict[str, Any]],
     split_name: str,
     gene_index: Mapping[str, int],
     gene_matrix: np.ndarray,
+    prediction_key: str,
+    calibration: Mapping[str, Mapping[str, float]],
+    epsilon: float,
+    weighting_mode: str,
 ) -> dict[str, Any]:
-    """Fuse per-modality point predictions by uniform averaging over available views."""
+    """Fuse per-modality predictions with uncertainty-aware weights."""
     split_union = sorted(
         {
             pert
@@ -89,18 +158,17 @@ def _fuse_uniform_split(
         return {
             "perturbations": [],
             "predictions": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
+            "variance_predictions": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
             "true_values": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
-            "quantiles": np.zeros((0, 0, gene_matrix.shape[1]), dtype=np.float32),
             "coverage": {},
             "n_modalities_used": np.zeros((0,), dtype=np.int64),
         }
 
     first_modality = next(iter(per_modality.values()))
-    n_genes = np.asarray(first_modality[split_name]["predictions"]).shape[1]
-    n_quantiles = np.asarray(first_modality[split_name]["quantiles"]).shape[1]
+    n_genes = np.asarray(first_modality[split_name][prediction_key]).shape[1]
 
     predictions = np.zeros((len(split_union), n_genes), dtype=np.float32)
-    quantiles = np.zeros((len(split_union), n_quantiles, n_genes), dtype=np.float32)
+    variances = np.zeros((len(split_union), n_genes), dtype=np.float32)
     true_values = np.zeros((len(split_union), n_genes), dtype=np.float32)
     n_modalities_used = np.zeros((len(split_union),), dtype=np.int64)
     coverage: dict[str, dict[str, Any]] = {}
@@ -111,34 +179,68 @@ def _fuse_uniform_split(
         per_modality_index[modality_name] = {p: i for i, p in enumerate(perts)}
 
     for row_idx, pert in enumerate(split_union):
-        available = []
+        available: list[str] = []
         pred_stack: list[np.ndarray] = []
-        quant_stack: list[np.ndarray] = []
+        var_stack: list[np.ndarray] = []
+        sample_weights: list[float] = []
         for modality_name, modality_result in per_modality.items():
             idx = per_modality_index[modality_name].get(pert)
             if idx is None:
                 continue
-            pred_stack.append(np.asarray(modality_result[split_name]["predictions"])[idx])
-            quant_stack.append(np.asarray(modality_result[split_name]["quantiles"])[idx])
+            pred = np.asarray(modality_result[split_name][prediction_key], dtype=np.float32)[idx]
+            var = np.asarray(
+                modality_result[split_name]["variance_predictions"], dtype=np.float32
+            )[idx]
+            pred_stack.append(pred)
+            var_stack.append(var)
             available.append(modality_name)
+            rank_weight = float(calibration.get(modality_name, {}).get("rank_weight", 1.0))
+            if weighting_mode == "global":
+                sample_weight = rank_weight
+            elif weighting_mode == "variance_modulated":
+                cal = float(calibration.get(modality_name, {}).get("calibration", 1.0))
+                scalar_uncertainty = float(np.mean(np.clip(var, a_min=0.0, a_max=None)))
+                sample_weight = rank_weight * (1.0 / (cal * scalar_uncertainty + float(epsilon)))
+            else:
+                raise ValueError(
+                    "weighting_mode must be one of {'global', 'variance_modulated'}."
+                )
+            sample_weights.append(sample_weight)
 
         if not pred_stack:
             continue
-        predictions[row_idx] = np.mean(np.vstack(pred_stack), axis=0).astype(np.float32)
-        quantiles[row_idx] = np.mean(np.stack(quant_stack, axis=0), axis=0).astype(np.float32)
+        weight_vec = np.asarray(sample_weights, dtype=np.float32)
+        if float(np.sum(weight_vec)) <= 0:
+            weight_vec = np.ones_like(weight_vec)
+        weight_vec = weight_vec / np.sum(weight_vec)
+        pred_arr = np.stack(pred_stack, axis=0).astype(np.float32)
+        var_arr = np.stack(var_stack, axis=0).astype(np.float32)
+        predictions[row_idx] = np.sum(
+            pred_arr * weight_vec[:, None],
+            axis=0,
+            dtype=np.float32,
+        ).astype(np.float32)
+        variances[row_idx] = np.sum(
+            var_arr * weight_vec[:, None],
+            axis=0,
+            dtype=np.float32,
+        ).astype(np.float32)
         n_modalities_used[row_idx] = len(available)
         true_values[row_idx] = gene_matrix[gene_index[pert]].astype(np.float32)
         coverage[pert] = {
             "available_modalities": available,
             "n_available": len(available),
+            "weights": {
+                modality: float(weight_vec[i]) for i, modality in enumerate(available)
+            },
         }
 
     valid = n_modalities_used > 0
     return {
         "perturbations": [split_union[i] for i in np.flatnonzero(valid)],
         "predictions": predictions[valid].astype(np.float32),
+        "variance_predictions": variances[valid].astype(np.float32),
         "true_values": true_values[valid].astype(np.float32),
-        "quantiles": quantiles[valid].astype(np.float32),
         "coverage": {k: coverage[k] for k in split_union if k in coverage},
         "n_modalities_used": n_modalities_used[valid].astype(np.int64),
     }
@@ -356,11 +458,15 @@ class TabICLMultiviewModel(BaseModel):
         control_label: str = "NTC",
         perturbation_key: str = "perturbation",
         batch_key: str | None = "Batch",
-        pca_n_components: int = 128,
+        x_pca_n_components: int = 128,
+        y_pca_n_components: int = 128,
         scale_representation: bool = True,
         scale_genes: bool = True,
-        quantile_alphas: list[float] | None = None,
+        prediction_mode: str = "both",
+        fusion_weighting_mode: str = "global",
+        uncertainty_weight_epsilon: float = 1e-8,
         modality_pickle_paths: Mapping[str, Any] | None = None,
+        tabicl_regressor: Mapping[str, Any] | DictConfig | None = None,
         presage_data_root: str | None = "/hpc/projects/icd.fast.ops/multpert/presage/data",
         degs_cache_dir: str | None = None,
         batch_size: int = 128,
@@ -383,13 +489,43 @@ class TabICLMultiviewModel(BaseModel):
         self.batch_key = (
             str(batch_key) if batch_key not in (None, "", "None") else None
         )
-        self.pca_n_components = int(pca_n_components)
+        self.x_pca_n_components = int(x_pca_n_components)
+        self.y_pca_n_components = int(y_pca_n_components)
         self.scale_representation = bool(scale_representation)
         self.scale_genes = bool(scale_genes)
-        self.quantile_alphas = (
-            [0.1, 0.5, 0.9] if quantile_alphas is None else [float(a) for a in quantile_alphas]
-        )
+        prediction_mode = str(prediction_mode).lower()
+        if prediction_mode not in {"mean", "median", "both"}:
+            raise ValueError("prediction_mode must be one of {'mean', 'median', 'both'}.")
+        self.prediction_mode = prediction_mode
+        fusion_weighting_mode = str(fusion_weighting_mode).lower()
+        if fusion_weighting_mode not in {"global", "variance_modulated"}:
+            raise ValueError(
+                "fusion_weighting_mode must be one of {'global', 'variance_modulated'}."
+            )
+        self.fusion_weighting_mode = fusion_weighting_mode
+        self.uncertainty_weight_epsilon = float(uncertainty_weight_epsilon)
         self.modality_pickle_paths = self._coerce_modality_mapping(modality_pickle_paths)
+        self.batch_size = int(batch_size)
+        self._tabicl_regressor_config = self._coerce_tabicl_regressor_config(
+            tabicl_regressor
+        )
+        self.n_estimators = int(self._tabicl_regressor_config["n_estimators"])
+        self.norm_methods = self._tabicl_regressor_config["norm_methods"]
+        self.feat_shuffle_method = str(self._tabicl_regressor_config["feat_shuffle_method"])
+        self.outlier_threshold = float(self._tabicl_regressor_config["outlier_threshold"])
+        self.tabicl_batch_size = self._tabicl_regressor_config["batch_size"]
+        self.model_path = self._tabicl_regressor_config["model_path"]
+        self.allow_auto_download = bool(self._tabicl_regressor_config["allow_auto_download"])
+        self.checkpoint_version = str(self._tabicl_regressor_config["checkpoint_version"])
+        self.device = self._tabicl_regressor_config["device"]
+        self.use_amp = self._tabicl_regressor_config["use_amp"]
+        self.use_fa3 = self._tabicl_regressor_config["use_fa3"]
+        self.offload_mode = self._tabicl_regressor_config["offload_mode"]
+        self.disk_offload_dir = self._tabicl_regressor_config["disk_offload_dir"]
+        self.random_state = self._tabicl_regressor_config["random_state"]
+        self.n_jobs = self._tabicl_regressor_config["n_jobs"]
+        self.verbose = bool(self._tabicl_regressor_config["verbose"])
+        self.inference_config = self._tabicl_regressor_config["inference_config"]
         self.presage_data_root = (
             Path(str(presage_data_root))
             if presage_data_root not in (None, "None", "")
@@ -398,7 +534,6 @@ class TabICLMultiviewModel(BaseModel):
         self.degs_cache_dir = (
             Path(str(degs_cache_dir)) if degs_cache_dir not in (None, "None", "") else None
         )
-        self.batch_size = int(batch_size)
         self.max_epochs = int(max_epochs)
         self.accelerator = accelerator
         self.devices = devices
@@ -423,6 +558,82 @@ class TabICLMultiviewModel(BaseModel):
         for key, value in resolved.items():
             out[str(key)] = str(value)
         return out
+
+    @classmethod
+    def _coerce_tabicl_regressor_config(
+        cls,
+        config: Mapping[str, Any] | DictConfig | None,
+    ) -> dict[str, Any]:
+        if config is None:
+            resolved: dict[str, Any] = {}
+        elif isinstance(config, DictConfig):
+            container = OmegaConf.to_container(config, resolve=True)
+            if not isinstance(container, dict):
+                raise TypeError("tabicl_regressor must resolve to a mapping.")
+            resolved = dict(container)
+        else:
+            resolved = dict(config)
+
+        unknown = sorted(set(resolved) - set(TABICL_REGRESSOR_DEFAULTS))
+        if unknown:
+            raise ValueError(f"Unknown tabicl_regressor keys: {unknown}")
+
+        merged = {**TABICL_REGRESSOR_DEFAULTS, **resolved}
+        merged["n_estimators"] = int(merged["n_estimators"])
+        merged["norm_methods"] = cls._coerce_norm_methods(merged["norm_methods"])
+        merged["feat_shuffle_method"] = str(merged["feat_shuffle_method"])
+        merged["outlier_threshold"] = float(merged["outlier_threshold"])
+        merged["batch_size"] = (
+            None if merged["batch_size"] is None else int(merged["batch_size"])
+        )
+        merged["model_path"] = (
+            str(merged["model_path"])
+            if merged["model_path"] not in (None, "", "None")
+            else None
+        )
+        merged["allow_auto_download"] = bool(merged["allow_auto_download"])
+        merged["checkpoint_version"] = str(merged["checkpoint_version"])
+        merged["disk_offload_dir"] = (
+            str(merged["disk_offload_dir"])
+            if merged["disk_offload_dir"] not in (None, "", "None")
+            else None
+        )
+        merged["random_state"] = (
+            None if merged["random_state"] is None else int(merged["random_state"])
+        )
+        merged["n_jobs"] = None if merged["n_jobs"] is None else int(merged["n_jobs"])
+        merged["verbose"] = bool(merged["verbose"])
+        merged["inference_config"] = cls._coerce_inference_config(
+            merged["inference_config"]
+        )
+        return merged
+
+    @staticmethod
+    def _coerce_norm_methods(
+        norm_methods: str | list[str] | None,
+    ) -> str | list[str] | None:
+        if norm_methods is None:
+            return None
+        if isinstance(norm_methods, str):
+            return norm_methods
+        return [str(x) for x in norm_methods]
+
+    @staticmethod
+    def _coerce_inference_config(
+        inference_config: Mapping[str, Any] | DictConfig | None,
+    ) -> dict[str, Any] | None:
+        if inference_config is None:
+            return None
+        if isinstance(inference_config, DictConfig):
+            resolved = OmegaConf.to_container(inference_config, resolve=True)
+        else:
+            resolved = dict(inference_config)
+        if not isinstance(resolved, dict):
+            raise TypeError("inference_config must resolve to a mapping.")
+        return {str(k): v for k, v in resolved.items()}
+
+    def _tabicl_regressor_kwargs(self) -> dict[str, Any]:
+        return dict(self._tabicl_regressor_config)
 
     @staticmethod
     def _log_metrics(logger: Any | None, metrics: dict[str, float], step: int) -> None:
@@ -509,16 +720,23 @@ class TabICLMultiviewModel(BaseModel):
         x_train = np.vstack([feature_map[p] for p in train_labels]).astype(np.float32)
         y_train = np.vstack([gene_matrix[gene_index[p]] for p in train_labels]).astype(np.float32)
 
-        max_valid = min(x_train.shape[0], x_train.shape[1], y_train.shape[0], y_train.shape[1])
-        if max_valid <= 1:
+        max_valid_x = min(x_train.shape[0], x_train.shape[1])
+        max_valid_y = min(y_train.shape[0], y_train.shape[1])
+        if max_valid_x <= 1 or max_valid_y <= 1:
             raise ValueError("Insufficient train samples/features for PCA + TabICL.")
-        pca_n_components = min(int(self.pca_n_components), int(max_valid))
+        x_effective_components = min(int(self.x_pca_n_components), int(max_valid_x))
+        y_effective_components = min(int(self.y_pca_n_components), int(max_valid_y))
+        x_padding_applied = x_effective_components < int(self.x_pca_n_components)
         log.info(
-            "[TabICL][%s] feature_dim=%d train_n=%d pca_components=%d",
+            "[TabICL][%s] feature_dim=%d train_n=%d x_pca(requested=%d,effective=%d,padded=%s) y_pca(requested=%d,effective=%d)",
             modality_name,
             x_train.shape[1],
             x_train.shape[0],
-            pca_n_components,
+            int(self.x_pca_n_components),
+            x_effective_components,
+            x_padding_applied,
+            int(self.y_pca_n_components),
+            y_effective_components,
         )
 
         rep_scaler = StandardScaler() if self.scale_representation else None
@@ -527,12 +745,27 @@ class TabICLMultiviewModel(BaseModel):
         x_train_scaled = rep_scaler.fit_transform(x_train) if rep_scaler is not None else x_train
         y_train_scaled = gene_scaler.fit_transform(y_train) if gene_scaler is not None else y_train
 
-        rep_pca = PCA(n_components=pca_n_components)
-        gene_pca = PCA(n_components=pca_n_components)
-        x_train_pca = rep_pca.fit_transform(x_train_scaled)
+        rep_pca = PCA(n_components=x_effective_components)
+        gene_pca = PCA(n_components=y_effective_components)
+        x_train_pca_raw = rep_pca.fit_transform(x_train_scaled)
         y_train_pca = gene_pca.fit_transform(y_train_scaled)
-        regressor_cls = TabICLRegressor
+        x_requested_components = int(self.x_pca_n_components)
 
+        # Keep X embedding width consistent across modalities by zero-padding
+        # when effective PCA dimensionality is below the requested size.
+        def _pad_x_pca(x_pca: np.ndarray) -> np.ndarray:
+            if x_pca.shape[1] == x_requested_components:
+                return x_pca.astype(np.float32)
+            if x_pca.shape[1] > x_requested_components:
+                return x_pca[:, :x_requested_components].astype(np.float32)
+            return np.pad(
+                x_pca,
+                ((0, 0), (0, x_requested_components - x_pca.shape[1])),
+                mode="constant",
+                constant_values=0.0,
+            ).astype(np.float32)
+
+        x_train_pca = _pad_x_pca(x_train_pca_raw)
         # Train perturbations are context only for TabICL ICL.
         # We only produce predictions for held-out query splits.
         split_tables: dict[str, dict[str, Any]] = {}
@@ -543,10 +776,10 @@ class TabICLMultiviewModel(BaseModel):
                 split_tables[split_name] = {
                     "perturbations": [],
                     "predictions": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
+                    "mean_predictions": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
+                    "median_predictions": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
+                    "variance_predictions": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
                     "true_values": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
-                    "quantiles": np.zeros(
-                        (0, len(self.quantile_alphas), gene_matrix.shape[1]), dtype=np.float32
-                    ),
                 }
                 continue
 
@@ -554,78 +787,79 @@ class TabICLMultiviewModel(BaseModel):
             x_query = np.vstack([feature_map[p] for p in labels]).astype(np.float32)
             y_true = np.vstack([gene_matrix[gene_index[p]] for p in labels]).astype(np.float32)
             x_query_scaled = rep_scaler.transform(x_query) if rep_scaler is not None else x_query
-            x_query_pca = rep_pca.transform(x_query_scaled)
+            x_query_pca = _pad_x_pca(rep_pca.transform(x_query_scaled))
             split_payloads[split_name] = {
                 "labels": labels,
                 "y_true": y_true,
                 "x_query_pca": x_query_pca,
-                "point_pca": np.zeros((len(labels), pca_n_components), dtype=np.float32),
-                "quant_pca": np.zeros(
-                    (len(labels), len(self.quantile_alphas), pca_n_components),
-                    dtype=np.float32,
-                ),
+                "mean_pca": np.zeros((len(labels), y_effective_components), dtype=np.float32),
+                "median_pca": np.zeros((len(labels), y_effective_components), dtype=np.float32),
+                "variance_pca": np.zeros((len(labels), y_effective_components), dtype=np.float32),
             }
 
         # Fit one regressor per target PCA component once on train context,
         # then reuse it for val/test query predictions.
-        for target_idx in range(pca_n_components):
-            reg = regressor_cls()
-            reg.fit(x_train_pca, y_train_pca[:, target_idx].ravel())
+        reg = TabICLRegressor(**self._tabicl_regressor_kwargs())
+        for target_idx in range(y_effective_components):
+            reg.fit(x_train_pca, y_train_pca[:, target_idx].ravel(), kv_cache=True)
             for payload in split_payloads.values():
-                mean_pred = np.asarray(
-                    reg.predict(payload["x_query_pca"], output_type="mean"),
-                    dtype=np.float32,
-                ).reshape(-1)
-                quant_pred = np.asarray(
-                    reg.predict(
-                        payload["x_query_pca"],
-                        output_type="quantiles",
-                        alphas=self.quantile_alphas,
-                    ),
-                    dtype=np.float32,
+                bundled = reg.predict(
+                    payload["x_query_pca"],
+                    output_type=["mean", "median", "variance"],
                 )
-                if quant_pred.ndim != 2 or quant_pred.shape[1] != len(self.quantile_alphas):
-                    raise ValueError("Unexpected quantile output shape from TabICL.")
-                payload["point_pca"][:, target_idx] = mean_pred
-                payload["quant_pca"][:, :, target_idx] = quant_pred
+                mean_pred = np.asarray(bundled["mean"], dtype=np.float32).reshape(-1)
+                median_pred = np.asarray(bundled["median"], dtype=np.float32).reshape(-1)
+                variance_pred = np.asarray(bundled["variance"], dtype=np.float32).reshape(-1)
+                payload["mean_pca"][:, target_idx] = mean_pred
+                payload["median_pca"][:, target_idx] = median_pred
+                payload["variance_pca"][:, target_idx] = np.clip(
+                    variance_pred, a_min=0.0, a_max=None
+                )
 
             done = target_idx + 1
-            if done % self.log_progress_every_components == 0 or done == pca_n_components:
+            if done % self.log_progress_every_components == 0 or done == y_effective_components:
                 log.info(
                     "[TabICL][%s] fitted context %d/%d PCA components; predicted val/test queries",
                     modality_name,
                     done,
-                    pca_n_components,
+                    y_effective_components,
                 )
 
         for split_name, payload in split_payloads.items():
             # Inverse project PCA-space predictions back to gene-expression space.
-            point_gene_scaled = gene_pca.inverse_transform(payload["point_pca"])
-            point_gene = (
-                gene_scaler.inverse_transform(point_gene_scaled)
+            mean_gene_scaled = gene_pca.inverse_transform(payload["mean_pca"])
+            mean_gene = (
+                gene_scaler.inverse_transform(mean_gene_scaled)
                 if gene_scaler is not None
-                else point_gene_scaled
+                else mean_gene_scaled
+            )
+            median_gene_scaled = gene_pca.inverse_transform(payload["median_pca"])
+            median_gene = (
+                gene_scaler.inverse_transform(median_gene_scaled)
+                if gene_scaler is not None
+                else median_gene_scaled
             )
 
-            n_rows = len(payload["labels"])
-            quant_gene = np.zeros(
-                (n_rows, len(self.quantile_alphas), gene_matrix.shape[1]),
-                dtype=np.float32,
-            )
-            for alpha_idx in range(len(self.quantile_alphas)):
-                q_gene_scaled = gene_pca.inverse_transform(payload["quant_pca"][:, alpha_idx, :])
-                q_gene = (
-                    gene_scaler.inverse_transform(q_gene_scaled)
-                    if gene_scaler is not None
-                    else q_gene_scaled
-                )
-                quant_gene[:, alpha_idx, :] = q_gene.astype(np.float32)
+            # Approximate gene-level predictive variance from component-wise variances.
+            components_sq = np.square(np.asarray(gene_pca.components_, dtype=np.float32))
+            variance_gene_scaled = np.asarray(
+                payload["variance_pca"], dtype=np.float32
+            ) @ components_sq
+            if gene_scaler is not None and hasattr(gene_scaler, "scale_"):
+                scale_sq = np.square(np.asarray(gene_scaler.scale_, dtype=np.float32))
+                variance_gene = variance_gene_scaled * scale_sq[None, :]
+            else:
+                variance_gene = variance_gene_scaled
 
             split_tables[split_name] = {
                 "perturbations": payload["labels"],
-                "predictions": point_gene.astype(np.float32),
+                "predictions": mean_gene.astype(np.float32),
+                "mean_predictions": mean_gene.astype(np.float32),
+                "median_predictions": median_gene.astype(np.float32),
+                "variance_predictions": np.clip(
+                    variance_gene.astype(np.float32), a_min=0.0, a_max=None
+                ),
                 "true_values": payload["y_true"].astype(np.float32),
-                "quantiles": quant_gene.astype(np.float32),
             }
             log.info(
                 "[TabICL][%s][%s] complete: n_perturbations=%d",
@@ -642,7 +876,11 @@ class TabICLMultiviewModel(BaseModel):
             "available_perturbations": sorted(available),
             "split_tables": split_tables,
             "split_counts": {k: len(v) for k, v in split_labels.items()},
-            "pca_n_components": int(pca_n_components),
+            "x_pca_requested_components": int(self.x_pca_n_components),
+            "x_pca_effective_components": int(x_effective_components),
+            "x_pca_padding_applied": bool(x_padding_applied),
+            "y_pca_requested_components": int(self.y_pca_n_components),
+            "y_pca_effective_components": int(y_effective_components),
         }
 
     def fit(
@@ -691,12 +929,13 @@ class TabICLMultiviewModel(BaseModel):
             strict=self.strict_split_checks,
         )
         log.info(
-            "[TabICL] Starting fit: fold=%d, modalities=%d, quantiles=%s, pca_n_components=%d, batch_key=%s",
+            "[TabICL] Starting fit: fold=%d, modalities=%d, x_pca_n_components=%d, y_pca_n_components=%d, batch_key=%s, fusion_weighting_mode=%s",
             fold_id,
             len(self.modality_pickle_paths),
-            self.quantile_alphas,
-            self.pca_n_components,
+            self.x_pca_n_components,
+            self.y_pca_n_components,
             self.batch_key,
+            self.fusion_weighting_mode,
         )
         if self.log_device_info:
             cuda_available = torch.cuda.is_available()
@@ -757,7 +996,11 @@ class TabICLMultiviewModel(BaseModel):
                     "path": str(pkl_path),
                     "available_perturbations": fit_out["available_perturbations"],
                     "split_counts": fit_out["split_counts"],
-                    "pca_n_components": fit_out["pca_n_components"],
+                    "x_pca_requested_components": fit_out["x_pca_requested_components"],
+                    "x_pca_effective_components": fit_out["x_pca_effective_components"],
+                    "x_pca_padding_applied": fit_out["x_pca_padding_applied"],
+                    "y_pca_requested_components": fit_out["y_pca_requested_components"],
+                    "y_pca_effective_components": fit_out["y_pca_effective_components"],
                     "val": fit_out["split_tables"]["val"],
                     "test": fit_out["split_tables"]["test"],
                 }
@@ -773,35 +1016,72 @@ class TabICLMultiviewModel(BaseModel):
             log.warning("[TabICL] Dropped modalities: %s", dropped_modalities)
         log.info("[TabICL] Completed modality fitting for %d modalities", len(modality_results))
 
-        fused = {
-            split_name: _fuse_uniform_split(
+        modality_weights = {
+            "mean": _learn_modality_uncertainty_calibration(
                 per_modality=modality_results,
-                split_name=split_name,
-                gene_index=gene_index,
-                gene_matrix=gene_matrix,
-            )
-            for split_name in ("val", "test")
+                prediction_key="mean_predictions",
+                epsilon=self.uncertainty_weight_epsilon,
+            ),
+            "median": _learn_modality_uncertainty_calibration(
+                per_modality=modality_results,
+                prediction_key="median_predictions",
+                epsilon=self.uncertainty_weight_epsilon,
+            ),
+        }
+        fused = {
+            "mean": {
+                split_name: _fuse_uncertainty_weighted_split(
+                    per_modality=modality_results,
+                    split_name=split_name,
+                    gene_index=gene_index,
+                    gene_matrix=gene_matrix,
+                    prediction_key="mean_predictions",
+                    calibration=modality_weights["mean"],
+                    epsilon=self.uncertainty_weight_epsilon,
+                    weighting_mode=self.fusion_weighting_mode,
+                )
+                for split_name in ("val", "test")
+            },
+            "median": {
+                split_name: _fuse_uncertainty_weighted_split(
+                    per_modality=modality_results,
+                    split_name=split_name,
+                    gene_index=gene_index,
+                    gene_matrix=gene_matrix,
+                    prediction_key="median_predictions",
+                    calibration=modality_weights["median"],
+                    epsilon=self.uncertainty_weight_epsilon,
+                    weighting_mode=self.fusion_weighting_mode,
+                )
+                for split_name in ("val", "test")
+            },
         }
         log.info(
-            "[TabICL] Fused predictions: val=%d test=%d",
-            len(fused["val"]["perturbations"]),
-            len(fused["test"]["perturbations"]),
+            "[TabICL] Fused predictions (mean): val=%d test=%d",
+            len(fused["mean"]["val"]["perturbations"]),
+            len(fused["mean"]["test"]["perturbations"]),
+        )
+        log.info(
+            "[TabICL] Fused predictions (median): val=%d test=%d",
+            len(fused["median"]["val"]["perturbations"]),
+            len(fused["median"]["test"]["perturbations"]),
         )
         train_split_labels = set(fold_splits["train"])
-        _validate_eval_payload(
-            split_name="val",
-            split_payload=fused["val"],
-            fold_split_labels=set(fold_splits["val"]),
-            train_labels=train_split_labels,
-            strict=self.strict_split_checks,
-        )
-        _validate_eval_payload(
-            split_name="test",
-            split_payload=fused["test"],
-            fold_split_labels=set(fold_splits["test"]),
-            train_labels=train_split_labels,
-            strict=self.strict_split_checks,
-        )
+        for pred_type in ("mean", "median"):
+            _validate_eval_payload(
+                split_name=f"val_{pred_type}",
+                split_payload=fused[pred_type]["val"],
+                fold_split_labels=set(fold_splits["val"]),
+                train_labels=train_split_labels,
+                strict=self.strict_split_checks,
+            )
+            _validate_eval_payload(
+                split_name=f"test_{pred_type}",
+                split_payload=fused[pred_type]["test"],
+                fold_split_labels=set(fold_splits["test"]),
+                train_labels=train_split_labels,
+                strict=self.strict_split_checks,
+            )
 
         dataset_name = str(getattr(datamodule, "dataset", "presage"))
         deg_cache_dir = self.degs_cache_dir or (logs_dir / "tabicl_multiview_degs")
@@ -837,46 +1117,151 @@ class TabICLMultiviewModel(BaseModel):
         )
         log.info("[TabICL] Running PRESAGE-style evaluation on fused val/test predictions...")
 
-        val_raw, val_summary = evaluator.evaluate_split(
-            pert_keys=np.asarray(fused["val"]["perturbations"], dtype=object),
-            tgts=np.asarray(fused["val"]["true_values"], dtype=np.float32),
-            preds=np.asarray(fused["val"]["predictions"], dtype=np.float32),
-            test=False,
-        )
-        test_raw, test_summary = evaluator.evaluate_split(
-            pert_keys=np.asarray(fused["test"]["perturbations"], dtype=object),
-            tgts=np.asarray(fused["test"]["true_values"], dtype=np.float32),
-            preds=np.asarray(fused["test"]["predictions"], dtype=np.float32),
-            test=True,
-        )
-        log.info("[TabICL] Validation summary metrics: %s", val_summary)
-        log.info("[TabICL] Test summary metrics: %s", test_summary)
+        eval_out: dict[str, dict[str, dict[str, float | None] | dict[str, float]]] = {}
+        for pred_type in ("mean", "median"):
+            val_raw, val_summary = evaluator.evaluate_split(
+                pert_keys=np.asarray(fused[pred_type]["val"]["perturbations"], dtype=object),
+                tgts=np.asarray(fused[pred_type]["val"]["true_values"], dtype=np.float32),
+                preds=np.asarray(fused[pred_type]["val"]["predictions"], dtype=np.float32),
+                test=False,
+            )
+            test_raw, test_summary = evaluator.evaluate_split(
+                pert_keys=np.asarray(fused[pred_type]["test"]["perturbations"], dtype=object),
+                tgts=np.asarray(fused[pred_type]["test"]["true_values"], dtype=np.float32),
+                preds=np.asarray(fused[pred_type]["test"]["predictions"], dtype=np.float32),
+                test=True,
+            )
+            eval_out[pred_type] = {
+                "val_raw": val_raw,
+                "val_summary": val_summary,
+                "test_raw": test_raw,
+                "test_summary": test_summary,
+            }
+            log.info(
+                "[TabICL] %s validation summary metrics: %s",
+                pred_type,
+                val_summary,
+            )
+            log.info("[TabICL] %s test summary metrics: %s", pred_type, test_summary)
+
+        primary_mode = "mean" if self.prediction_mode == "both" else self.prediction_mode
+        val_raw = eval_out[primary_mode]["val_raw"]
+        val_summary = eval_out[primary_mode]["val_summary"]
+        test_raw = eval_out[primary_mode]["test_raw"]
+        test_summary = eval_out[primary_mode]["test_summary"]
 
         val_log = {}
         val_log.update(self._build_metric_log_payload(prefix="val", metrics=val_summary))
+        val_log.update(
+            self._build_metric_log_payload(
+                prefix="val_mean", metrics=eval_out["mean"]["val_summary"]
+            )
+        )
+        val_log.update(
+            self._build_metric_log_payload(
+                prefix="val_median", metrics=eval_out["median"]["val_summary"]
+            )
+        )
         if self.log_raw_eval_metrics:
             val_log.update(self._build_metric_log_payload(prefix="val_raw", metrics=val_raw))
+            val_log.update(
+                self._build_metric_log_payload(
+                    prefix="val_mean_raw", metrics=eval_out["mean"]["val_raw"]
+                )
+            )
+            val_log.update(
+                self._build_metric_log_payload(
+                    prefix="val_median_raw", metrics=eval_out["median"]["val_raw"]
+                )
+            )
         test_log = {}
         test_log.update(self._build_metric_log_payload(prefix="test", metrics=test_summary))
+        test_log.update(
+            self._build_metric_log_payload(
+                prefix="test_mean", metrics=eval_out["mean"]["test_summary"]
+            )
+        )
+        test_log.update(
+            self._build_metric_log_payload(
+                prefix="test_median", metrics=eval_out["median"]["test_summary"]
+            )
+        )
         if self.log_raw_eval_metrics:
             test_log.update(self._build_metric_log_payload(prefix="test_raw", metrics=test_raw))
+            test_log.update(
+                self._build_metric_log_payload(
+                    prefix="test_mean_raw", metrics=eval_out["mean"]["test_raw"]
+                )
+            )
+            test_log.update(
+                self._build_metric_log_payload(
+                    prefix="test_median_raw", metrics=eval_out["median"]["test_raw"]
+                )
+            )
+
+        weight_log: dict[str, float] = {}
+        for pred_type, stats in modality_weights.items():
+            for modality_name, modality_stats in stats.items():
+                metric_key = self._sanitize_metric_key(modality_name)
+                rank_weight = modality_stats.get("rank_weight")
+                if isinstance(rank_weight, (int, float)):
+                    weight_log[f"weights_{pred_type}/{metric_key}"] = float(rank_weight)
         if val_log:
             self._log_metrics(logger, val_log, step=0)
         if test_log:
             self._log_metrics(logger, test_log, step=0)
+        if weight_log:
+            self._log_metrics(logger, weight_log, step=0)
 
         val_metrics_path = logs_dir / "tabicl_multiview_val_metrics.json"
         test_metrics_path = logs_dir / "tabicl_multiview_test_metrics.json"
+        weights_path = logs_dir / "tabicl_multiview_modality_weights.json"
         val_metrics_path.write_text(
             json.dumps(
-                _to_json_safe({"summary": val_summary, "raw": val_raw}),
+                _to_json_safe(
+                    {
+                        "primary_prediction_mode": primary_mode,
+                        "summary": val_summary,
+                        "raw": val_raw,
+                        "mean_summary": eval_out["mean"]["val_summary"],
+                        "mean_raw": eval_out["mean"]["val_raw"],
+                        "median_summary": eval_out["median"]["val_summary"],
+                        "median_raw": eval_out["median"]["val_raw"],
+                    }
+                ),
                 indent=2,
             ),
             encoding="utf-8",
         )
         test_metrics_path.write_text(
             json.dumps(
-                _to_json_safe({"summary": test_summary, "raw": test_raw}),
+                _to_json_safe(
+                    {
+                        "primary_prediction_mode": primary_mode,
+                        "summary": test_summary,
+                        "raw": test_raw,
+                        "mean_summary": eval_out["mean"]["test_summary"],
+                        "mean_raw": eval_out["mean"]["test_raw"],
+                        "median_summary": eval_out["median"]["test_summary"],
+                        "median_raw": eval_out["median"]["test_raw"],
+                    }
+                ),
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+        weights_path.write_text(
+            json.dumps(
+                _to_json_safe(
+                    {
+                        "prediction_mode": self.prediction_mode,
+                        "primary_prediction_mode": primary_mode,
+                        "fusion_weighting_mode": self.fusion_weighting_mode,
+                        "uncertainty_weight_epsilon": self.uncertainty_weight_epsilon,
+                        "mean": modality_weights["mean"],
+                        "median": modality_weights["median"],
+                    }
+                ),
                 indent=2,
             ),
             encoding="utf-8",
@@ -892,21 +1277,53 @@ class TabICLMultiviewModel(BaseModel):
             "split_json_path": str(split_json_path),
             "modality_pickle_paths": self.modality_pickle_paths,
             "dropped_modalities": dropped_modalities,
-            "quantile_alphas": self.quantile_alphas,
+            "prediction_mode": self.prediction_mode,
+            "primary_prediction_mode": primary_mode,
+            "fusion_weighting_mode": self.fusion_weighting_mode,
+            "uncertainty_weight_epsilon": self.uncertainty_weight_epsilon,
+            "x_pca_n_components": int(self.x_pca_n_components),
+            "y_pca_n_components": int(self.y_pca_n_components),
             "n_genes": int(gene_matrix.shape[1]),
             "gene_names": gene_names,
             "fused_counts": {
-                split: int(len(fused[split]["perturbations"]))
-                for split in ("val", "test")
+                pred_type: {
+                    split: int(len(fused[pred_type][split]["perturbations"]))
+                    for split in ("val", "test")
+                }
+                for pred_type in ("mean", "median")
             },
         }
         payload = {
             "metadata": metadata,
             "modalities": modality_results,
             "fused": fused,
+            "uncertainty_weights": modality_weights,
             "evaluation": {
-                "val": {"summary": val_summary, "raw": val_raw},
-                "test": {"summary": test_summary, "raw": test_raw},
+                "primary": {
+                    "prediction_mode": primary_mode,
+                    "val": {"summary": val_summary, "raw": val_raw},
+                    "test": {"summary": test_summary, "raw": test_raw},
+                },
+                "mean": {
+                    "val": {
+                        "summary": eval_out["mean"]["val_summary"],
+                        "raw": eval_out["mean"]["val_raw"],
+                    },
+                    "test": {
+                        "summary": eval_out["mean"]["test_summary"],
+                        "raw": eval_out["mean"]["test_raw"],
+                    },
+                },
+                "median": {
+                    "val": {
+                        "summary": eval_out["median"]["val_summary"],
+                        "raw": eval_out["median"]["val_raw"],
+                    },
+                    "test": {
+                        "summary": eval_out["median"]["test_summary"],
+                        "raw": eval_out["median"]["test_raw"],
+                    },
+                },
             },
         }
         with artifact_path.open("wb") as f:
@@ -917,8 +1334,16 @@ class TabICLMultiviewModel(BaseModel):
             "artifact_path": str(artifact_path),
             "val_metrics_path": str(val_metrics_path),
             "test_metrics_path": str(test_metrics_path),
+            "weights_path": str(weights_path),
+            "prediction_mode": self.prediction_mode,
+            "primary_prediction_mode": primary_mode,
+            "fusion_weighting_mode": self.fusion_weighting_mode,
             "val_summary": val_summary,
             "test_summary": test_summary,
+            "val_summary_mean": eval_out["mean"]["val_summary"],
+            "test_summary_mean": eval_out["mean"]["test_summary"],
+            "val_summary_median": eval_out["median"]["val_summary"],
+            "test_summary_median": eval_out["median"]["test_summary"],
         }
         if self.log_timing:
             total_elapsed = time.perf_counter() - fit_start
@@ -930,6 +1355,8 @@ class TabICLMultiviewModel(BaseModel):
             "presage_test_metrics": test_summary,
             "presage_val_metrics_file": str(val_metrics_path),
             "presage_test_metrics_file": str(test_metrics_path),
+            "tabicl_weights_file": str(weights_path),
+            "fusion_weighting_mode": self.fusion_weighting_mode,
         }
 
     def forward(self, x: torch.Tensor, **kwargs: Any) -> dict[str, torch.Tensor]:

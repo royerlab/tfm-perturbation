@@ -3,7 +3,7 @@
 # Models handle their own data loading and preprocessing
 
 # Data paths (to be specified in specific configs)
-data_path: /hpc/projects/icd.omics/CropSeq_June2025/sequencing/Processed_Data_FULL/DataObjects/CropSeq_June2025_dimensionalReduction.h5ad
+data_path: null
 
 # Output directory base path
 base_output_dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results

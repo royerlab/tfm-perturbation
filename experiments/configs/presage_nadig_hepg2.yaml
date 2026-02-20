@@ -3,9 +3,8 @@
 
 defaults:
   - data: transcriptomics/presage/nadig_hepg2
-  - model: transcriptomics/presage
+  - model: transcriptomics/presage/nadig_hepg2
   - datamodule: presage
-  - presage_hparams: nadig_hepg2
   - logger: presage_wandb
   - launcher: default
   - _self_

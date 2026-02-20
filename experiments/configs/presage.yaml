@@ -4,9 +4,8 @@
 
 defaults:
   - data: transcriptomics/presage/replogle_k562_gw
-  - model: transcriptomics/presage
+  - model: transcriptomics/presage/replogle_k562_gw
   - datamodule: presage
-  - presage_hparams: replogle_k562_gw
   - logger: presage_wandb
   - launcher: default
   - _self_

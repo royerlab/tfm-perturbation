@@ -3,9 +3,8 @@
 
 defaults:
   - data: transcriptomics/presage/replogle_rpe1_essential
-  - model: transcriptomics/presage
+  - model: transcriptomics/presage/replogle_rpe1_essential
   - datamodule: presage
-  - presage_hparams: replogle_rpe1_essential
   - logger: presage_wandb
   - launcher: default
   - _self_

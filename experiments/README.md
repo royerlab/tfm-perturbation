@@ -83,7 +83,12 @@ Slurm Submitit multirun across Jurkat folds:
 
 Notes:
 - Jurkat currently uses the same top-level config name (`tabicl_multiview_cellxstate`) with a `data=transcriptomics/presage/nadig_jurkat` override.
-- Do not pass `model.max_components`; TabICL multiview now regresses all available PCA components used by `model.pca_n_components`.
+- Use `model.x_pca_n_components` and `model.y_pca_n_components` to control TabICL PCA dimensions.
+- Fusion weighting is controlled by `model.fusion_weighting_mode`:
+  - `global` (default): fixed modality weights are learned on validation and reused on test.
+  - `variance_modulated`: val-learned calibration is combined with test-time predicted variance per perturbation.
+- Example override for variance-aware modulation:
+  - `model.fusion_weighting_mode=variance_modulated`
 
 Enable W&B logging with:
 
@@ -114,3 +119,30 @@ Run across all Jurkat folds with:
   `data.output_dir/representations/latent_representations.h5ad`
 - Vision model configs under `experiments/configs/model/vision/` are placeholders and
   currently reference unimplemented classes.
+
+## PRESAGE Evaluation Metrics (Brief)
+
+PRESAGE evaluator computes many metrics and writes all of them to:
+- `logs/presage_val_metrics.json` (`summary` + `raw`)
+- `logs/presage_test_metrics.json` (`summary` + `raw`)
+
+Key naming conventions:
+- `..._de`: metric on top-k DE genes per perturbation.
+- `..._unionde`: metric on the union of top-k DE genes across perturbations.
+- `..._ntcmean`: cosine computed without training-mean perturbation subtraction
+  (control-centered baseline variant).
+
+Paper-style metrics used in main W&B `val/*` / `test/*` now include:
+- `paper_relative_mse_top20_de`
+- `paper_relative_mse_top20_unionde`
+- `paper_relative_mse_top200_de`
+- `paper_relative_mse_top200_unionde`
+- `paper_cosine_top20_de`
+- `paper_cosine_top20_unionde`
+- `paper_cosine_top200_de`
+- `paper_cosine_top200_unionde`
+
+W&B logging behavior:
+- Main summary metrics are always logged under `val/*` and `test/*`.
+- Full evaluator metrics are also logged under `val_raw/*` and `test_raw/*`
+  when `model.log_raw_eval_metrics=true` (default is enabled in current PRESAGE config).

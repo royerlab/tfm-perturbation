@@ -4,9 +4,8 @@
 
 defaults:
   - data: transcriptomics/presage/cellxstate
-  - model: transcriptomics/presage
+  - model: transcriptomics/presage/cellxstate
   - datamodule: presage
-  - presage_hparams: cellxstate
   - logger: presage_wandb
   - launcher: default
   - _self_
