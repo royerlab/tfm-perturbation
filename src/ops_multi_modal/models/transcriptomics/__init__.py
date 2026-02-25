@@ -46,3 +46,12 @@ try:
     __all__.append("TabICLMultiviewModel")
 except ImportError:
     pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.catboost_multiview import (  # noqa: F401
+        CatBoostMultiviewModel,
+    )
+
+    __all__.append("CatBoostMultiviewModel")
+except ImportError:
+    pass

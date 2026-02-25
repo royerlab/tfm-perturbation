@@ -7,12 +7,24 @@ defaults:
   - data: transcriptomics/presage/cellxstate
   - model: transcriptomics/tabicl_multiview
   - datamodule: presage
-  - logger: presage_wandb
+  - logger: default
   - launcher: default
   - _self_
 
 seed: 42
 mode: train_and_eval
+
+logger:
+  enabled: true
+  project: cellxstate_comparison
+  entity: gpalla
+  job_type: tabicl_train
+
+model:
+  modality_pickle_paths:
+    ops_cellxstate_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_cellprofiler_pseudoguide_mean_phase.pkl
+    # ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_dinov3_pseudoguide_mean_phase.pkl
+    # ops_dinov3_allmarkers: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_dinov3_allmarkers_pseudoguide_mean.pkl
 
 hydra:
   run:

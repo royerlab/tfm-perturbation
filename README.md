@@ -32,3 +32,9 @@ Precompute persistent CellxState PRESAGE DEGs:
 /hpc/mydata/giovanni.palla/venv/py312/bin/python scripts/precompute_cellxstate_presage_degs.py \
   --degs-dir /hpc/projects/icd.fast.ops/multpert/cellxstate/degs
 ```
+
+Precompute perturb_multimodal pseudobulk PRESAGE DEGs:
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python scripts/precompute_perturb_multimodal_presage_degs.py \
+  --degs-dir /hpc/projects/icd.fast.ops/multpert/perturb_multimodal/processed/degs
+```

@@ -213,3 +213,4 @@ experiments/outputs/
 experiments/multirun/
 outputs/
 multirun/
+catboost_info/*

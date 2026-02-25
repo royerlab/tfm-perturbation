@@ -7,8 +7,12 @@ import json
 import logging
 import os
 import random
+import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Optional
+
+from omegaconf import DictConfig, OmegaConf
 import scanpy as sc
 import anndata as ad  # type: ignore[import-untyped]
 import numpy as np
@@ -291,6 +295,7 @@ class PRESAGEModel(BaseModel):
         weight_decay: float = 1e-15,
         pathway_files: str = "",
         embedding_files: str = "None",
+        modality_pickle_paths: Mapping[str, Any] | None = None,
         n_nmf_embedding: int = 128,
         node2vec_walk_length: int = 100,
         node2vec_context_size: int = 5,
@@ -336,6 +341,9 @@ class PRESAGEModel(BaseModel):
         self.weight_decay = weight_decay
         self.pathway_files = pathway_files
         self.embedding_files = embedding_files
+        self.modality_pickle_paths = self._coerce_modality_mapping(
+            modality_pickle_paths
+        )
         self.n_nmf_embedding = n_nmf_embedding
         self.node2vec_walk_length = node2vec_walk_length
         self.node2vec_context_size = node2vec_context_size
@@ -368,6 +376,22 @@ class PRESAGEModel(BaseModel):
         self._local_dm: _LocalPresageDataModule | None = None
 
     @staticmethod
+    def _coerce_modality_mapping(
+        mapping: Mapping[str, Any] | DictConfig | None,
+    ) -> dict[str, str]:
+        if mapping is None:
+            return {}
+        if isinstance(mapping, DictConfig):
+            resolved = OmegaConf.to_container(mapping, resolve=True)
+        else:
+            resolved = dict(mapping)
+        if not isinstance(resolved, dict):
+            raise TypeError(
+                "modality_pickle_paths must resolve to a mapping."
+            )
+        return {str(k): str(v) for k, v in resolved.items()}
+
+    @staticmethod
     def _load_module(module_path: Path, module_name: str) -> Any:
         spec = importlib.util.spec_from_file_location(module_name, str(module_path))
         if spec is None or spec.loader is None:
@@ -386,6 +410,17 @@ class PRESAGEModel(BaseModel):
             raise FileNotFoundError(f"PRESAGE repo not found: {self.presage_repo_path}")
 
     def _resolve_pathway_file(self) -> str:
+        if self.modality_pickle_paths:
+            tmp = tempfile.NamedTemporaryFile(
+                mode="w",
+                suffix=".txt",
+                delete=False,
+                prefix="presage_pathways_",
+            )
+            for path in self.modality_pickle_paths.values():
+                tmp.write(path + "\n")
+            tmp.close()
+            return tmp.name
         if self.pathway_files:
             return self.pathway_files
         default_path = (

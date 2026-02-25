@@ -211,13 +211,13 @@ class EvaluationSuite:
         deg_union = np.unique(deg_union)
 
         self.ranked_truth_union, self.ranked_pred_union = [], []
-        for result in self.results:
-            result = result.loc[:, ~result.columns.duplicated()]
-            tgt_union = result.loc["tgt"].reindex(deg_union, fill_value=0.0).values
-            pred_union = result.loc["pred"].reindex(deg_union, fill_value=0.0).values
+        for uf_result in self.unfiltered_results:
+            uf_result = uf_result.loc[:, ~uf_result.columns.duplicated()]
+            tgt_union = uf_result.loc["tgt"].reindex(deg_union, fill_value=0.0).values
+            pred_union = uf_result.loc["pred"].reindex(deg_union, fill_value=0.0).values
             self.ranked_truth_union.append(tgt_union)
             self.ranked_pred_union.append(pred_union)
-            self.perts_order_union.append(result.index.name)
+            self.perts_order_union.append(uf_result.index.name)
         self.deg_union = deg_union
         self.ranked_truth_union = np.vstack(self.ranked_truth_union)
         self.ranked_pred_union = np.vstack(self.ranked_pred_union)
@@ -321,7 +321,7 @@ class EvaluationSuite:
             tgt_norm = np.linalg.norm(tgt)
             pred_norm = np.linalg.norm(pred)
             abs_error = abs(tgt_norm - pred_norm)
-            if pred_norm > 0:
+            if tgt_norm > 0:
                 abs_error /= tgt_norm
             all_errors.append(abs_error)
             p = self.perts_order_union[counter]
@@ -405,8 +405,7 @@ class EvaluationSuite:
         for tgt, pred in zip(self.ranked_truth, self.ranked_pred):
             p = self.perts_order[counter]
             deg = self.feature_genes[counter]
-            # Robust to target genes that are absent from the perturbation-mean index.
-            mean_vec_deg = mean_vec.reindex(deg, fill_value=0.0).values
+            mean_vec_deg = mean_vec[deg].values
             tgt = tgt - mean_vec_deg
             pred = pred - mean_vec_deg
             single_cos = 1 - cosine(tgt, pred)
@@ -420,7 +419,7 @@ class EvaluationSuite:
         counter = 0
         mean_vec = self.pert_mean.mean(0)
         for tgt, pred in zip(self.ranked_truth_union, self.ranked_pred_union):
-            mean_vec_deg = mean_vec.reindex(self.deg_union, fill_value=0.0).values
+            mean_vec_deg = mean_vec.loc[self.deg_union].values
             tgt = tgt - mean_vec_deg
             pred = pred - mean_vec_deg
             single_cos = 1 - cosine(tgt, pred)

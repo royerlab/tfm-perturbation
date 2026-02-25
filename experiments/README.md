@@ -17,6 +17,7 @@ Use:
 - PRESAGE presets:
   - `--config-name presage`
   - `--config-name presage_cellxstate`
+  - `--config-name presage_perturb_multimodal`
   - `--config-name presage_replogle_k562_essential`
   - `--config-name presage_replogle_k562_essential_unfiltered`
   - `--config-name presage_replogle_rpe1_essential`
@@ -44,6 +45,12 @@ Use:
 /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_cellxstate model.max_epochs=1
 ```
 
+### PRESAGE perturb_multimodal variant
+
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_perturb_multimodal model.max_epochs=1
+```
+
 ### PRESAGE paper datasets
 
 ```bash
@@ -69,6 +76,18 @@ Single-fold local run on Jurkat:
 /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate data=transcriptomics/presage/nadig_jurkat data.split_id=0
 ```
 
+Single-fold local run on perturb_multimodal:
+
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_perturb_multimodal data.split_id=0
+```
+
+Equivalent data override using the Cellxstate top-level TabICL config:
+
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate data=transcriptomics/perturb_multimodal data.split_id=0
+```
+
 Slurm Submitit multirun across Cellxstate folds:
 
 ```bash
@@ -83,6 +102,8 @@ Slurm Submitit multirun across Jurkat folds:
 
 Notes:
 - Jurkat currently uses the same top-level config name (`tabicl_multiview_cellxstate`) with a `data=transcriptomics/presage/nadig_jurkat` override.
+- perturb_multimodal data config path is `transcriptomics/perturb_multimodal` (not under `transcriptomics/presage/`).
+- perturb_multimodal also has its own top-level TabICL config: `tabicl_multiview_perturb_multimodal`.
 - Use `model.x_pca_n_components` and `model.y_pca_n_components` to control TabICL PCA dimensions.
 - Fusion weighting is controlled by `model.fusion_weighting_mode`:
   - `global` (default): fixed modality weights are learned on validation and reused on test.

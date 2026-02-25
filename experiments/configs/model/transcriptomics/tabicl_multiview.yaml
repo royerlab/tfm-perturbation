@@ -14,11 +14,11 @@ x_pca_n_components: 128
 y_pca_n_components: 128
 scale_representation: true
 scale_genes: true
-prediction_mode: both
 # Fusion behavior:
+# - none: equal-average fusion across available modalities
 # - global: fixed modality weights learned on val, applied to val/test
 # - variance_modulated: val-learned calibration further modulates per-sample by predicted variance
-fusion_weighting_mode: global
+fusion_weighting_mode: none
 uncertainty_weight_epsilon: 1.0e-8
 
 # TabICLRegressor constructor arguments (exposed for experimentation)
@@ -44,7 +44,9 @@ tabicl_regressor:
 # Selected PRESAGE-compatible embedding tables
 modality_pickle_paths:
   hela_dmem: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/HeLa_DMEM.pkl
-  ops_cellxstate: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_cellprofiler_pseudoguide_mean.pkl
+  ops_cellxstate_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_cellprofiler_pseudoguide_mean_phase.pkl
+  ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_dinov3_pseudoguide_mean_phase.pkl
+  ops_dinov3_allmarkers: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_dinov3_allmarkers_pseudoguide_mean.pkl
   a549_cp186: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/A549_CP186.pkl
   hela_hplm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/HeLa_HPLM.pkl
   crispr_gene_effect_depmap: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl
