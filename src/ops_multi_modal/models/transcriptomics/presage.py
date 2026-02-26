@@ -800,11 +800,23 @@ class PRESAGEModel(BaseModel):
             test_preds = self._predict_matrix(local_dm.test_dataset, device=device)
             test_tgts = np.asarray(local_dm.test_dataset.X, dtype=np.float32)
             test_keys = np.asarray(local_dm.test_dataset.perturb_keys, dtype=object)
+            # Training ground truth for phenocopy evaluation.
+            _train_eval_keys = np.asarray(
+                local_dm.train_dataset.perturb_keys, dtype=object
+            )
+            _train_eval_tgts = np.asarray(
+                local_dm.train_dataset.X, dtype=np.float32
+            )
+            if _train_eval_keys.size == 0:
+                _train_eval_keys = None
+                _train_eval_tgts = None
             test_raw, test_summary = evaluator.evaluate_split(
                 pert_keys=test_keys,
                 tgts=test_tgts,
                 preds=test_preds,
                 test=True,
+                train_pert_keys=_train_eval_keys,
+                train_tgts=_train_eval_tgts,
             )
 
             presage_val_metrics = val_summary

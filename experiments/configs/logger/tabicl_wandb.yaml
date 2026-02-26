@@ -1,0 +1,12 @@
+enabled: true
+_target_: pytorch_lightning.loggers.wandb.WandbLogger
+_partial_: true
+base_url: https://czi.wandb.io
+save_dir: ${hydra:runtime.output_dir}/wandb_logger
+project: tabicl_frozen
+entity: gpalla
+name: null
+job_type: tabicl_train
+id: null
+resume: allow
+resume_from: null

@@ -134,6 +134,68 @@ Run across all Jurkat folds with:
 /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_nadig_jurkat --multirun launcher=slurm data.split_id=0,1,2,3,4
 ```
 
+### Cellxstate single-view comparison (OPS embeddings, 3 models × 2 splits × 5 folds)
+
+Default splits (`fold_splits.json`):
+
+```bash
+# CatBoost — default splits
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name catboost_multiview_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
+
+# TabICL — default splits
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
+
+# PRESAGE — default splits
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
+```
+
+Random splits (`fold_splits_random.json`):
+
+```bash
+# CatBoost — random splits
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name catboost_multiview_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4 data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
+
+# TabICL — random splits
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4 data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
+
+# PRESAGE — random splits
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4 data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
+```
+
+```
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+  --config-name tabicl_multiview_cellxstate --multirun launcher=slurm \
+  modality=cellprofiler_phase,dinov3_phase,dinov3_allmarkers \
+  data.split_id=0,1,2,3,4 \
+  data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
+
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+  --config-name catboost_multiview_cellxstate --multirun launcher=slurm \
+  modality=cellprofiler_phase,dinov3_phase,dinov3_allmarkers \
+  data.split_id=0,1,2,3,4 \
+  data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
+
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+  --config-name presage_cellxstate --multirun launcher=slurm \
+  modality=cellprofiler_phase,dinov3_phase,dinov3_allmarkers \
+  data.split_id=0,1,2,3,4 \
+  data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
+
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+  --config-name presage_cellxstate --multirun launcher=slurm \
+  modality=all_embeddings \
+  data.split_id=0,1,2,3,4 \
+  logger.project=cellxstate_comparison_presage_all \
+  data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
+
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+  --config-name tabicl_multiview_cellxstate --multirun launcher=slurm \
+  modality=all_embeddings \
+  data.split_id=0,1,2,3,4 \
+  logger.project=cellxstate_comparison_tabicl_all \
+  data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
+```
+
 ## Notes
 
 - `eval_only` classifier evaluation expects precomputed representations at:

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import math
+
 import anndata as ad  # type: ignore[import-untyped]
 import numpy as np
 
@@ -17,11 +19,15 @@ def _pick_metric(
 ) -> float | None:
     for candidate in exact_candidates:
         if candidate in metrics:
-            return float(metrics[candidate])
+            val = float(metrics[candidate])
+            if not math.isnan(val):
+                return val
     for prefix in prefix_candidates:
         prefixed = sorted(k for k in metrics if k.startswith(prefix))
-        if prefixed:
-            return float(metrics[prefixed[0]])
+        for k in prefixed:
+            val = float(metrics[k])
+            if not math.isnan(val):
+                return val
     return None
 
 
@@ -60,8 +66,30 @@ class PresageEvaluatorWrapper:
         tgts: np.ndarray,
         preds: np.ndarray,
         test: bool,
+        train_pert_keys: np.ndarray | None = None,
+        train_tgts: np.ndarray | None = None,
     ) -> tuple[dict[str, float], dict[str, float | None]]:
-        """Run evaluator for one split and derive stable summary metrics."""
+        """Run evaluator for one split and derive stable summary metrics.
+
+        Parameters
+        ----------
+        train_pert_keys, train_tgts
+            Optional training perturbation ground truth.  When provided and
+            ``test=True``, the training data is concatenated (using ground
+            truth as both target and prediction) so that phenocopy metrics
+            can access training perturbations in the geometric space.
+        """
+        # Clear cached results so each call gets fresh data.
+        for attr in ("results", "unfiltered_results"):
+            if hasattr(self._evaluator, attr):
+                delattr(self._evaluator, attr)
+
+        # Concatenate training ground truth for phenocopy evaluation.
+        if test and train_pert_keys is not None and train_tgts is not None:
+            pert_keys = np.concatenate([pert_keys, train_pert_keys])
+            tgts = np.vstack([tgts, train_tgts])
+            preds = np.vstack([preds, train_tgts])  # GT as "prediction"
+
         raw_metrics = self._evaluator(
             pert_keys=pert_keys,
             tgts=tgts,
@@ -157,6 +185,28 @@ class PresageEvaluatorWrapper:
                 raw_metrics,
                 exact_candidates=["avg_normalized_mse_top200_unionde"],
                 prefix_candidates=[],
+            ),
+            # Paper-style phenocopy metrics.
+            "paper_phenocopy_recall_at_10": _pick_metric(
+                raw_metrics,
+                exact_candidates=["phenocopy_recall_10"],
+                prefix_candidates=[],
+            ),
+            "paper_phenocopy_auroc": _pick_metric(
+                raw_metrics,
+                exact_candidates=["phenocopy_auroc_local_mad_4"],
+                prefix_candidates=["phenocopy_auroc_local_mad"],
+            ),
+            # Paper-style geometric kNN metrics.
+            "paper_geom_knn_recall_at_10": _pick_metric(
+                raw_metrics,
+                exact_candidates=["geom_similarity_knn_recall"],
+                prefix_candidates=["geom_similarity_knn_recall"],
+            ),
+            "paper_geom_knn_auroc": _pick_metric(
+                raw_metrics,
+                exact_candidates=["geom_similarity_knn_auroc"],
+                prefix_candidates=["geom_similarity_knn_auroc"],
             ),
         }
         return raw_metrics, summary

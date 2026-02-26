@@ -6,6 +6,7 @@ from pathlib import Path
 
 import hydra
 import pytorch_lightning as pl
+from hydra.core.hydra_config import HydraConfig
 from hydra.utils import instantiate
 from omegaconf import DictConfig, OmegaConf
 
@@ -40,21 +41,46 @@ def _upload_resolved_hydra_config_to_wandb(
         log.warning("Failed to upload resolved Hydra config to WandB: %s", exc)
 
 
-def _derive_wandb_run_name(cfg: DictConfig) -> str:
-    model_target = str(cfg.model.get("_target_", "model"))
-    model_name = model_target.split(".")[-1].replace("Model", "").lower() or "model"
-    dataset_name = str(cfg.data.get("dataset", "dataset"))
-    split_id = str(cfg.data.get("split_id", "na"))
-    return f"{model_name}_{dataset_name}_fold{split_id}"
+_EXCLUDE_PREFIXES = ("launcher", "logger.", "hydra.", "~")
 
 
-def _resolve_run_name(cfg: DictConfig) -> str:
-    logger_cfg = cfg.get("logger")
-    if logger_cfg:
-        configured_name = logger_cfg.get("name")
-        if configured_name not in {None, "", "gpalla"}:
-            return str(configured_name)
-    return _derive_wandb_run_name(cfg)
+def _build_sweep_folder_name() -> str:
+    """Build a deterministic folder name from config_name + CLI override values.
+
+    Values are cropped to last 10 chars, '/' replaced with '_', joined by ','.
+    Infrastructure overrides (launcher, logger, hydra, deletions) are excluded.
+    """
+    hc = HydraConfig.get()
+    parts: list[str] = []
+
+    # config_name first
+    cn = hc.job.config_name.replace("/", "_")
+    parts.append(cn[-10:] if len(cn) > 10 else cn)
+
+    for override in hc.overrides.task:
+        if any(override.startswith(p) for p in _EXCLUDE_PREFIXES):
+            continue
+        if "=" not in override:
+            continue
+        value = override.split("=", 1)[1].replace("/", "_")
+        if len(value) > 10:
+            value = value[-10:]
+        parts.append(value)
+
+    return ",".join(parts) if parts else hc.job.config_name
+
+
+def _get_full_overrides_dict() -> dict[str, str]:
+    """Return all task overrides as a dict for wandb logging."""
+    hc = HydraConfig.get()
+    result: dict[str, str] = {"config_name": hc.job.config_name}
+    for override in hc.overrides.task:
+        if "=" in override:
+            key, value = override.split("=", 1)
+            result[key] = value
+        else:
+            result[override] = ""
+    return result
 
 
 @hydra.main(version_base=None, config_path="../configs", config_name="config")
@@ -80,18 +106,19 @@ def main(cfg: DictConfig) -> None:
     pl.seed_everything(cfg.seed, workers=True)
     log.info(f"Set random seed: {cfg.seed}")
 
-    # Setup output directories under a run-scoped path in checkpoints.
-    # Example: <data.output_dir>/checkpoints/presage_cellxstate_fold0/
-    run_name = _resolve_run_name(cfg)
-    output_root_dir = Path(cfg.data.output_dir)
-    output_root_dir.mkdir(parents=True, exist_ok=True)
-    output_dir = output_root_dir / "checkpoints" / run_name
+    # Build deterministic output path: {base_output_dir}/{project}/{sweep_values}/
+    sweep_folder = _build_sweep_folder_name()
+    project = (
+        cfg.logger.project
+        if cfg.get("logger") and cfg.logger.get("project")
+        else "default"
+    )
+    output_dir = Path(cfg.data.base_output_dir) / project / sweep_folder
     output_dir.mkdir(parents=True, exist_ok=True)
     checkpoint_dir = output_dir
-    checkpoint_dir.mkdir(parents=True, exist_ok=True)
 
-    log.info(f"\nBase output directory: {output_root_dir}")
-    log.info(f"Run output directory: {output_dir}")
+    log.info(f"\nSweep folder: {sweep_folder}")
+    log.info(f"Output directory: {output_dir}")
 
     wandb_logger = None
     if cfg.get("logger"):
@@ -102,14 +129,22 @@ def main(cfg: DictConfig) -> None:
             base_url = logger_cfg_dict.pop("base_url", None)
             if isinstance(base_url, str) and base_url:
                 os.environ["WANDB_BASE_URL"] = base_url
-            logger_name = logger_cfg_dict.get("name")
-            if logger_name in {None, "", "gpalla"}:
-                logger_cfg_dict["name"] = run_name
+            logger_cfg_dict["name"] = sweep_folder
             logger_cfg_dict.pop("enabled", None)
             logger_cfg = OmegaConf.create(logger_cfg_dict)
             wandb_logger = instantiate(logger_cfg)
             if callable(wandb_logger):
                 wandb_logger = wandb_logger()
+            # Log sweep overrides to wandb
+            try:
+                experiment = getattr(wandb_logger, "experiment", None)
+                if experiment and hasattr(experiment, "config"):
+                    experiment.config.update(
+                        {"sweeps": _get_full_overrides_dict()},
+                        allow_val_change=True,
+                    )
+            except Exception as exc:
+                log.warning("Failed to log sweep overrides to WandB: %s", exc)
     _upload_resolved_hydra_config_to_wandb(
         wandb_logger=wandb_logger,
         cfg=cfg,

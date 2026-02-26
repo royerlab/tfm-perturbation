@@ -10,6 +10,9 @@ defaults:
 
 # Global settings
 seed: 42
+
+logger:
+  project: gexp
 output_dir: ${hydra:runtime.output_dir}
 checkpoint_dir: ${output_dir}/checkpoints
 representation_dir: ${output_dir}/representations
@@ -21,7 +24,7 @@ mode: train_and_eval
 # Hydra configuration
 hydra:
   run:
-    dir: experiments/outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
   sweep:
-    dir: experiments/multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
     subdir: ${hydra.job.num}

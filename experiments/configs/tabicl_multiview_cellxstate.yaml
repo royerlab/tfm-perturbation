@@ -5,7 +5,8 @@
 
 defaults:
   - data: transcriptomics/presage/cellxstate
-  - model: transcriptomics/tabicl_multiview
+  - model: transcriptomics/tabicl_multiview_base
+  - modality: ???
   - datamodule: presage
   - logger: default
   - launcher: default
@@ -20,15 +21,9 @@ logger:
   entity: gpalla
   job_type: tabicl_train
 
-model:
-  modality_pickle_paths:
-    ops_cellxstate_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_cellprofiler_pseudoguide_mean_phase.pkl
-    # ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_dinov3_pseudoguide_mean_phase.pkl
-    # ops_dinov3_allmarkers: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_dinov3_allmarkers_pseudoguide_mean.pkl
-
 hydra:
   run:
-    dir: experiments/outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
   sweep:
-    dir: experiments/multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
     subdir: ${hydra.job.num}

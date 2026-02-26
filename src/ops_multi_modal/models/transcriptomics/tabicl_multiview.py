@@ -1597,6 +1597,18 @@ class TabICLMultiviewModel(BaseModel):
         log.info(
             "[TabICL] Running PRESAGE-style evaluation on fused val/test predictions..."
         )
+        # Training ground truth for phenocopy evaluation.
+        _train_eval_perts = [p for p in train_splits if p in degs and p in gene_index]
+        _train_eval_keys = (
+            np.asarray(_train_eval_perts, dtype=object) if _train_eval_perts else None
+        )
+        _train_eval_tgts = (
+            np.vstack([gene_matrix[gene_index[p]] for p in _train_eval_perts]).astype(
+                np.float32
+            )
+            if _train_eval_perts
+            else None
+        )
 
         val_raw, val_summary = evaluator.evaluate_split(
             pert_keys=np.asarray(fused["val"]["perturbations"], dtype=object),
@@ -1609,6 +1621,8 @@ class TabICLMultiviewModel(BaseModel):
             tgts=np.asarray(fused["test"]["true_values"], dtype=np.float32),
             preds=np.asarray(fused["test"]["predictions"], dtype=np.float32),
             test=True,
+            train_pert_keys=_train_eval_keys,
+            train_tgts=_train_eval_tgts,
         )
         log.info("[TabICL] Fused validation summary metrics: %s", val_summary)
         log.info("[TabICL] Fused test summary metrics: %s", test_summary)
@@ -1647,6 +1661,8 @@ class TabICLMultiviewModel(BaseModel):
                     tgts=np.asarray(mod_test["true_values"], dtype=np.float32),
                     preds=np.asarray(mod_test["mean_predictions"], dtype=np.float32),
                     test=True,
+                    train_pert_keys=_train_eval_keys,
+                    train_tgts=_train_eval_tgts,
                 )
                 mod_eval["test_raw"] = mod_test_raw
                 mod_eval["test_summary"] = mod_test_summary

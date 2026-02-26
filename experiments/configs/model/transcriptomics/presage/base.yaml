@@ -26,10 +26,9 @@ embedding_files: None
 # Knowledge / embedding pickle paths (replaces sample.knowledge_experimental.txt)
 modality_pickle_paths:
   hela_dmem: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/HeLa_DMEM.pkl
-  ops_cellxstate: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_cellprofiler_pseudoguide_mean.pkl
-  ops_cellxstate_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_cellprofiler_pseudoguide_mean_phase.pkl
-  ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_dinov3_pseudoguide_mean_phase.pkl
-  ops_dinov3_allmarkers: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_ops_dinov3_allmarkers_pseudoguide_mean.pkl
+  ops_cellxstate_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_cellprofiler_phase.pkl
+  ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl
+  ops_dinov3_allmarkers: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_allmarkers.pkl
   a549_cp186: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/A549_CP186.pkl
   hela_hplm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/HeLa_HPLM.pkl
   crispr_gene_effect_depmap: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl

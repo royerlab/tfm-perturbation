@@ -131,7 +131,7 @@ class EvaluationSuite:
                                 self.perturb_geometric_preprocess()
                                 self.done_geometric_preprocess = True
                             self.current_k = k
-                            if eval_name == "geom/phenocopy_virtual_screen":
+                            if eval_name == "phenocopy/phenocopy_virtual_screen":
                                 if k != k_geom[0]:
                                     continue
                                 geom_metric = self.nontopk_eval_function_suite[eval_name]()
