@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import logging
@@ -13,6 +14,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 from omegaconf import DictConfig, OmegaConf
+import pytorch_lightning as pl
+from pytorch_lightning.callbacks import ModelCheckpoint
 import scanpy as sc
 import anndata as ad  # type: ignore[import-untyped]
 import numpy as np
@@ -33,7 +36,7 @@ from ops_multi_modal.utils import (
 log = logging.getLogger(__name__)
 
 
-class _LocalPresageDataModule:
+class _LocalPresageDataModule(pl.LightningDataModule):
     """Minimal data container exposing attributes PRESAGE expects."""
 
     def __init__(
@@ -47,6 +50,7 @@ class _LocalPresageDataModule:
         control_key: str,
         seed: int,
     ) -> None:
+        super().__init__()
         self.train_dataset = train_dataset
         self.val_dataset = val_dataset
         self.test_dataset = test_dataset
@@ -56,6 +60,37 @@ class _LocalPresageDataModule:
         self.control_key = control_key
         self.seed = str(seed)
         self.X_train_pca = None
+
+    def train_dataloader(self) -> DataLoader:
+        return DataLoader(self.train_dataset, batch_size=self.batch_size, shuffle=True, drop_last=True)
+
+    def val_dataloader(self) -> DataLoader:
+        return DataLoader(self.val_dataset, batch_size=self.batch_size, shuffle=False, drop_last=False)
+
+
+class _PresageLitWrapper(pl.LightningModule):
+    """Thin Lightning wrapper around the PRESAGE nn.Module for Trainer integration."""
+
+    def __init__(self, presage_model: torch.nn.Module, learning_rate: float, weight_decay: float) -> None:
+        super().__init__()
+        self.model = presage_model
+        self.lr = learning_rate
+        self.wd = weight_decay
+
+    def training_step(self, batch: dict[str, torch.Tensor], batch_idx: int) -> torch.Tensor:
+        pred, tensor, _ = self.model(batch["inds"], batch["cov"])
+        loss = self.model.compute_loss(pred, batch["expr"], tensor)
+        self.log("train/loss", loss, on_step=True, on_epoch=True, prog_bar=True)
+        return loss
+
+    def validation_step(self, batch: dict[str, torch.Tensor], batch_idx: int) -> torch.Tensor:
+        pred, tensor, _ = self.model(batch["inds"], batch["cov"])
+        loss = self.model.compute_loss(pred, batch["expr"], tensor)
+        self.log("val/loss", loss, on_epoch=True, prog_bar=True)
+        return loss
+
+    def configure_optimizers(self) -> torch.optim.Optimizer:
+        return torch.optim.Adam(self.model.parameters(), lr=self.lr, weight_decay=self.wd)
 
 
 class _LocalScPerturbData(Dataset):
@@ -652,7 +687,6 @@ class PRESAGEModel(BaseModel):
         representation_dir.mkdir(parents=True, exist_ok=True)
         logs_dir = output_dir / "logs"
         logs_dir.mkdir(parents=True, exist_ok=True)
-        metrics_path = logs_dir / "presage_train_metrics.jsonl"
         summary_path = logs_dir / "presage_train_summary.json"
 
         if datamodule is None:
@@ -693,59 +727,42 @@ class PRESAGEModel(BaseModel):
 
             model = self._presage_model
             device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-            model.to(device)
-            model.train()
-            optimizer = torch.optim.Adam(
-                model.parameters(),
-                lr=self.learning_rate,
-                weight_decay=self.weight_decay,
-            )
-
-            train_loader = DataLoader(
-                local_dm.train_dataset,
-                batch_size=self.batch_size,
-                shuffle=True,
-                drop_last=True,
-            )
             n_epochs = int(max_epochs or self.max_epochs)
-            global_step = 0
-            for epoch_idx in range(n_epochs):
-                epoch_losses: list[float] = []
-                for batch in train_loader:
-                    src = batch["inds"].to(device)
-                    cov = batch["cov"].to(device)
-                    tgt = batch["expr"].to(device)
-                    optimizer.zero_grad()
-                    pred, tensor, _ = model(src, cov)
-                    loss = model.compute_loss(pred, tgt, tensor)
-                    loss.backward()
-                    optimizer.step()
-                    loss_value = float(loss.detach().cpu().item())
-                    epoch_losses.append(loss_value)
-                    global_step += 1
-                    if global_step % self.log_every_n_steps == 0:
-                        step_metrics = {"train/loss_step": loss_value}
-                        with metrics_path.open("a", encoding="utf-8") as f:
-                            f.write(
-                                json.dumps(
-                                    {"step": global_step, "epoch": epoch_idx, **step_metrics}
-                                )
-                                + "\n"
-                            )
-                        self._log_metrics(logger, step_metrics, step=global_step)
 
-                mean_loss = float(np.mean(epoch_losses)) if epoch_losses else float("nan")
-                epoch_metrics = {
-                    "train/loss_epoch": mean_loss,
-                    "train/epoch": float(epoch_idx),
-                    "train/steps_seen": float(global_step),
-                }
-                self._log_metrics(logger, epoch_metrics, step=global_step)
-                with metrics_path.open("a", encoding="utf-8") as f:
-                    f.write(
-                        json.dumps({"epoch": epoch_idx, "step": global_step, **epoch_metrics})
-                        + "\n"
-                    )
+            lit_model = _PresageLitWrapper(model, self.learning_rate, self.weight_decay)
+
+            checkpoint_cb = ModelCheckpoint(
+                monitor="val/loss",
+                mode="min",
+                save_top_k=1,
+                dirpath=str(logs_dir / "checkpoints"),
+                filename="best-{epoch}-{val/loss:.4f}",
+            )
+
+            trainer = pl.Trainer(
+                max_epochs=n_epochs,
+                callbacks=[checkpoint_cb],
+                accelerator="auto",
+                logger=logger if logger is not None else False,
+                log_every_n_steps=self.log_every_n_steps,
+                enable_progress_bar=True,
+            )
+            trainer.fit(lit_model, datamodule=local_dm)
+
+            # Restore best model weights (avoids using a spiked final epoch).
+            if checkpoint_cb.best_model_path:
+                best_ckpt = torch.load(checkpoint_cb.best_model_path, map_location=device)
+                lit_model.load_state_dict(best_ckpt["state_dict"])
+                log.info(
+                    "Restored best model from epoch %s (val/loss=%.6f, path=%s)",
+                    checkpoint_cb.best_model_score,
+                    checkpoint_cb.best_model_score,
+                    checkpoint_cb.best_model_path,
+                )
+            else:
+                log.warning("No best checkpoint found; using final epoch weights.")
+
+            global_step = trainer.global_step
         finally:
             os.chdir(original_cwd)
 
@@ -766,6 +783,8 @@ class PRESAGEModel(BaseModel):
             single_cells = adata.copy()
             single_cells.obs["gene"] = single_cells.obs[self.perturbation_key].astype(str)
             ctrl_cells = single_cells[single_cells.obs["gene"] == self.control_label].copy()
+            ctrl_mean = np.mean(to_dense_float32(ctrl_cells.X), axis=0)
+            single_cells.X = to_dense_float32(single_cells.X) - ctrl_mean
             train_splits = np.array(
                 [
                     self._normalize_perturbation(p)
@@ -856,9 +875,16 @@ class PRESAGEModel(BaseModel):
             adata_repr = self._export_representations(device=device)
             adata_repr.write_h5ad(repr_path)
 
+        best_val_loss = (
+            float(checkpoint_cb.best_model_score)
+            if checkpoint_cb.best_model_path
+            else None
+        )
         summary = {
             "final_epoch": n_epochs,
             "total_steps": global_step,
+            "best_val_loss": best_val_loss,
+            "best_checkpoint": checkpoint_cb.best_model_path or None,
             "fold_id": fold_id,
             "batch_size": self.batch_size,
             "presage_val_metrics_file": str(presage_val_metrics_file),
