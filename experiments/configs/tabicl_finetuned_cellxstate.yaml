@@ -5,7 +5,8 @@
 
 defaults:
   - data: transcriptomics/presage/cellxstate
-  - model: transcriptomics/tabicl_finetuned
+  - model: transcriptomics/tabicl_finetuned_base
+  - modality: ???
   - datamodule: presage
   - logger: tabicl_wandb_finetune
   - launcher: default

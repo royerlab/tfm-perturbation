@@ -6,7 +6,6 @@ from pathlib import Path
 from typing import Optional
 
 import anndata as ad  # type: ignore[import-untyped]
-import numpy as np
 import pytorch_lightning as pl
 
 from ops_multi_modal.utils import load_split_json, normalize_perturbation_label

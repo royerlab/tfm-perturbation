@@ -55,7 +55,7 @@ def _build_sweep_folder_name() -> str:
 
     # config_name first
     cn = hc.job.config_name.replace("/", "_")
-    parts.append(cn[-10:] if len(cn) > 10 else cn)
+    parts.append(cn[:20] if len(cn) > 20 else cn)
 
     for override in hc.overrides.task:
         if any(override.startswith(p) for p in _EXCLUDE_PREFIXES):
@@ -226,11 +226,8 @@ def main(cfg: DictConfig) -> None:
                 wandb_logger.finalize(finalize_status)
 
         # Save final checkpoint
-        if model.__class__.__name__ == "SCLDMModel":
-            checkpoint_name = "scldm_fm.ckpt"
-        else:
-            model_name = model.__class__.__name__.lower().replace("model", "")
-            checkpoint_name = f"{model_name}_model.ckpt"
+        model_name = model.__class__.__name__.lower().replace("model", "")
+        checkpoint_name = f"{model_name}_model.ckpt"
         model.save_checkpoint(checkpoint_dir / checkpoint_name)
         log.info(f"\nSaved final checkpoint to: {checkpoint_dir / checkpoint_name}")
 
@@ -242,31 +239,6 @@ def main(cfg: DictConfig) -> None:
         if isinstance(presage_test_metrics, dict):
             results["test"] = presage_test_metrics
             log.info("PRESAGE test metrics: %s", presage_test_metrics)
-
-    elif cfg.mode == "eval_only":
-        log.info("\n" + "=" * 80)
-        log.info("Running in eval_only mode")
-        log.info("=" * 80)
-        checkpoint_path_raw = cfg.get("checkpoint_path")
-        if checkpoint_path_raw:
-            checkpoint_path = Path(str(checkpoint_path_raw))
-            if checkpoint_path.exists():
-                log.warning(
-                    "Checkpoint loading is not implemented in this workflow yet; "
-                    "provided checkpoint will be ignored: %s",
-                    checkpoint_path,
-                )
-            else:
-                log.warning(
-                    "checkpoint_path was provided but not found (%s). "
-                    "Continuing because eval_only does not run checkpoint loading yet.",
-                    checkpoint_path,
-                )
-        else:
-            log.info(
-                "No checkpoint_path provided. "
-                "eval_only will perform configuration checks only."
-            )
 
     log.info("\n" + "=" * 80)
     log.info("Benchmark complete!")

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import argparse
 import logging
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import anndata as ad  # type: ignore[import-untyped]
 
@@ -17,8 +17,9 @@ if str(ROOT / "src") not in sys.path:
 from ops_multi_modal.evaluation.presage_degs import (  # type: ignore[import-untyped]
     compute_or_load_presage_degs,
 )
-from ops_multi_modal.utils import normalize_perturbation_label  # type: ignore[import-untyped]
-
+from ops_multi_modal.utils import (
+    normalize_perturbation_label,  # type: ignore[import-untyped]
+)
 
 DEFAULT_RNA_ZARR = "/hpc/projects/icd.fast.ops/multpert/cellxstate/adata_cropseq.zarr"
 DEFAULT_DEGS_DIR = "/hpc/projects/icd.fast.ops/multpert/cellxstate/degs"

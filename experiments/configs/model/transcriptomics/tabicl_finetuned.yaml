@@ -10,7 +10,7 @@ batch_key: Batch
 
 # PCA behavior
 x_pca_n_components: 128
-y_pca_n_components: 128
+y_pca_n_components: 32
 scale_representation: true
 scale_genes: true
 

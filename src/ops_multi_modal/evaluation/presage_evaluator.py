@@ -46,6 +46,7 @@ class PresageEvaluatorWrapper:
         geneset_file: str = "None",
         perturbation_cluster_file: str = "None",
         ncells_per_perturbation_file: str = "None",
+        ctrl_mean: np.ndarray | None = None,
     ) -> None:
         self._evaluator = PresagePaperEvaluator(
             var_names=var_names,
@@ -53,6 +54,7 @@ class PresageEvaluatorWrapper:
             ctrl_cells=ctrl_cells,
             train_splits=train_splits,
             single_cells=single_cells,
+            ctrl_mean=ctrl_mean,
             dataset=str(dataset),
             seed=str(seed),
             geneset_file=geneset_file,

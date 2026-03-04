@@ -1,11 +1,11 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+import json
+import os
 from typing import Iterable, Tuple
 
-import json
 import numpy as np
-import os
 import pandas as pd
 import scanpy as sc
 from scipy.spatial.distance import cosine
@@ -497,9 +497,11 @@ class EvaluationSuite:
     def phenocopy_virtual_screen(
         self,
         metric="cosine",
-        mads: [int] = list(np.arange(1, 10)),
+        mads: list[int] | None = None,
     ) -> float:
         del metric
+        if mads is None:
+            mads = list(range(1, 10))
         if not self.only_embedding:
             nperturbations_tested = len(self.unfiltered_results)
         else:
@@ -634,7 +636,7 @@ class EvaluationSuite:
     ):
         del n_pcs, n_neighbors, resolution
         if os.path.isfile(self.geneset_file):
-            with open(self.geneset_file, "r", encoding="utf-8") as f:
+            with open(self.geneset_file, encoding="utf-8") as f:
                 genesets = json.load(f)
         else:
             return {}

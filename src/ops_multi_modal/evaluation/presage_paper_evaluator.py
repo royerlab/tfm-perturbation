@@ -1,13 +1,13 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+import json
+import os
+import pickle as pkl
 from typing import Iterable, Mapping, Tuple
 
-import json
 import numpy as np
-import os
 import pandas as pd
-import pickle as pkl
 import scanpy as sc
 from numpy.typing import NDArray
 from scipy.stats import rankdata
@@ -45,6 +45,7 @@ class PresagePaperEvaluator:
         ncells_per_perturbation_file: str = "None",
         dataset: str = "None",
         seed: str = "None",
+        ctrl_mean: np.ndarray | None = None,
     ):
         self.var_names = var_names
         self.degs = degs
@@ -75,6 +76,8 @@ class PresagePaperEvaluator:
             index=perts,
             columns=feature_genes,
         )
+        if ctrl_mean is not None:
+            self.pert_mean -= ctrl_mean
         self.pert_mean = self.pert_mean.loc[
             self.pert_mean.index.isin(self.train_perturbation_labels), :
         ]
@@ -147,7 +150,7 @@ class PresagePaperEvaluator:
                 all_evals = evals
 
             if os.path.isfile(self.perturbation_cluster_file):
-                with open(self.perturbation_cluster_file, "r", encoding="utf-8") as f:
+                with open(self.perturbation_cluster_file, encoding="utf-8") as f:
                     perturbation_clusts = json.load(f)
                 for clust, perts in perturbation_clusts.items():
                     p_clusts[clust] = perts
@@ -244,11 +247,18 @@ class PresagePaperEvaluator:
         return auroc, avgp
 
     def compute_norms(self, pert_keys: Iterable[str], preds: NDArray, tgts: NDArray):
-        with open(self.ncells_per_perturbation_file, "r", encoding="utf-8") as f_in:
+        with open(self.ncells_per_perturbation_file, encoding="utf-8") as f_in:
             ncells_per_pert = json.load(f_in)
         ncells = np.array([ncells_per_pert[p] for p in ncells_per_pert])
-        single_cells = self.single_cells.X
-        covariance_matrix = np.cov(single_cells.T)
+        X = self.single_cells.X
+        if hasattr(X, "toarray"):
+            n = X.shape[0]
+            mean_vec = np.asarray(X.mean(axis=0)).ravel()
+            covariance_matrix = np.asarray((X.T @ X).todense()) / (n - 1) - (n / (n - 1)) * np.outer(mean_vec, mean_vec)
+            single_cells = X.toarray()
+        else:
+            single_cells = X
+            covariance_matrix = np.cov(single_cells.T)
         norm_tgt = compute_squared_l2_norm(tgts, covariance_matrix, ncells, unbiased=False)
         norm_pred = compute_squared_l2_norm(preds, covariance_matrix, ncells, unbiased=False)
         self.norm_tgt = norm_tgt
@@ -382,8 +392,8 @@ class PresagePaperEvaluator:
 Evaluator = PresagePaperEvaluator
 
 __all__ = [
-    "PresagePaperEvaluator",
     "Evaluator",
+    "PresagePaperEvaluator",
     "SpheringTransform",
     "_require_cupy",
     "compute_squared_l2_norm",

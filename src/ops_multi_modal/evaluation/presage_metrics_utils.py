@@ -1,13 +1,13 @@
 # mypy: ignore-errors
 from __future__ import annotations
 
+import json
+import os
 from functools import cache
 from typing import Iterable
 
 import anndata
-import json
 import numpy as np
-import os
 import pandas as pd
 import scanpy as sc
 
@@ -16,7 +16,7 @@ try:
 except ImportError:  # pragma: no cover - optional GPU dependency
     cp = None
 
-from scipy.stats import median_abs_deviation, rankdata, spearmanr
+from scipy.stats import median_abs_deviation, spearmanr
 from sklearn.metrics import (
     average_precision_score,
     roc_auc_score,
@@ -88,7 +88,7 @@ def oas_covariance(X, gpu=False, ddof=1.0):
     return loc, cov_ret
 
 
-class SpheringTransform(object):
+class SpheringTransform:
     def __init__(
         self,
         controls,

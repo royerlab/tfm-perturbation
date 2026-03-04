@@ -7,7 +7,7 @@ enabling treatment-matched benchmarks inspired by scGeneScope.
 ## Quick start
 ```bash
 pip install -e ".[dev]"
-python experiments/scripts/train.py model=transcriptomics/scvi
+python experiments/scripts/train.py --config-name presage
 ```
 
 ## Build CellxState PRESAGE embedding

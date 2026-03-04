@@ -294,7 +294,3 @@ class ClassifierEvaluator:
             )
 
         return metrics
-
-
-# Backward-compat alias for existing Hydra targets/imports.
-Evaluator = ClassifierEvaluator

@@ -32,8 +32,6 @@ logger = logging.getLogger(__name__)
 
 __all__ = [
     "get_perturbation_esm_embeddings",
-    "get_scldm_gene_embedding",
-    "prepare_scldm_class_embedding_payload",
 ]
 
 
@@ -634,62 +632,3 @@ def get_perturbation_esm_embeddings(
                 }
             )
     return label_embeddings, pd.DataFrame(rows), label_to_ensembl
-
-
-def prepare_scldm_class_embedding_payload(
-    labels: list[str],
-    label_embeddings: dict[str, torch.Tensor | None],
-    perturbation_key: str,
-    missing_embedding: float = 0.0,
-    include_cfg_row: bool = True,
-    cfg_row_value: float = 0.0,
-    metadata: pd.DataFrame | None = None,
-    label_to_ensembl: dict[str, str | None] | None = None,
-) -> tuple[dict[str, Any], int]:
-    """Create payload compatible with SCLDM pretrained class embedding loader."""
-    _ensure_dependencies()
-    first_emb = next(
-        (emb for emb in label_embeddings.values() if emb is not None),
-        None,
-    )
-    if first_emb is None:
-        raise ValueError("No valid embeddings were computed for perturbation labels.")
-    n_embed = int(first_emb.shape[-1])
-    n_rows = len(labels) + (1 if include_cfg_row else 0)
-    weight = torch.full(
-        (n_rows, n_embed),
-        float(missing_embedding),
-        dtype=first_emb.dtype,
-    )
-    for idx, label in enumerate(labels):
-        emb = label_embeddings.get(label)
-        if emb is not None:
-            weight[idx] = emb
-    if include_cfg_row:
-        weight[-1] = float(cfg_row_value)
-    payload: dict[str, Any] = {
-        "labels": {perturbation_key: [str(label) for label in labels]},
-        "state_dict": {f"class_embeddings.{perturbation_key}.weight": weight},
-    }
-    if metadata is not None:
-        payload["metadata"] = metadata
-    if label_to_ensembl is not None:
-        payload["label_to_ensembl"] = label_to_ensembl
-    return payload, n_embed
-
-
-def get_scldm_gene_embedding(
-    adata: ad.AnnData,
-    gene_emb_key: str = "gene_embedding",
-    mask_token_value: float = 0.0,
-) -> np.ndarray:
-    """Return SCLDM-compatible embedding matrix with mask row prepended."""
-    if gene_emb_key not in adata.varm:
-        raise KeyError(f"`adata.varm['{gene_emb_key}']` was not found.")
-    embeddings = np.asarray(adata.varm[gene_emb_key])
-    if embeddings.ndim != 2:
-        raise ValueError("Gene embeddings must be a 2D array.")
-    mask_row = np.full(
-        (1, embeddings.shape[1]), mask_token_value, dtype=embeddings.dtype
-    )
-    return np.vstack([mask_row, embeddings])

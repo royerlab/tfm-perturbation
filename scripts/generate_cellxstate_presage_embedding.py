@@ -11,7 +11,6 @@ import numpy as np
 import pandas as pd  # type: ignore[import-untyped]
 import scipy.sparse as sp  # type: ignore[import-untyped]
 
-
 DEFAULT_OUTPUT_PKL = (
     "/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/"
     "cellxstate_ops_cellprofiler_pseudoguide_mean.pkl"

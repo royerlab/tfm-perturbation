@@ -1,10 +1,6 @@
 """Evaluator classes."""
-# ruff: noqa: I001,RUF022,E501
 
-from ops_multi_modal.evaluation.evaluator import (
-    ClassifierEvaluator,
-    Evaluator,  # backward-compat alias
-)
+from ops_multi_modal.evaluation.evaluator import ClassifierEvaluator
 from ops_multi_modal.evaluation.presage_degs import compute_or_load_presage_degs
 from ops_multi_modal.evaluation.presage_evaluator import PresageEvaluatorWrapper
 from ops_multi_modal.evaluation.presage_paper_evaluator import (
@@ -13,8 +9,7 @@ from ops_multi_modal.evaluation.presage_paper_evaluator import (
 
 __all__ = [
     "ClassifierEvaluator",
-    "compute_or_load_presage_degs",
-    "Evaluator",
     "PresageEvaluatorWrapper",
     "PresagePaperEvaluator",
+    "compute_or_load_presage_degs",
 ]

@@ -11,6 +11,7 @@ from typing import Any, Mapping
 
 import anndata as ad  # type: ignore[import-untyped]
 import numpy as np
+import scanpy as sc  # type: ignore[import-untyped]
 import torch
 from catboost import CatBoostRegressor  # type: ignore[import-untyped]
 from omegaconf import DictConfig, OmegaConf
@@ -670,8 +671,12 @@ class CatBoostMultiviewModel(BaseModel):
             top_n_genes=2000,
         )
         single_cells = adata.copy()
+        sc.pp.normalize_total(single_cells, inplace=True)
+        sc.pp.log1p(single_cells)
         single_cells.obs["gene"] = single_cells.obs[self.perturbation_key].astype(str)
         ctrl_cells = single_cells[single_cells.obs["gene"] == self.control_label].copy()
+        ctrl_mean = np.mean(to_dense_float32(ctrl_cells.X), axis=0)
+        single_cells.X = to_dense_float32(single_cells.X) - ctrl_mean
         train_splits = np.array(
             [p for p in fold_splits["train"] if p != self.control_label], dtype=object
         )

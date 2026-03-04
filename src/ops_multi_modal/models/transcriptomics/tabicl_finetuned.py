@@ -11,6 +11,7 @@ from typing import Any, Mapping
 
 import anndata as ad  # type: ignore[import-untyped]
 import numpy as np
+import scanpy as sc  # type: ignore[import-untyped]
 import torch
 from omegaconf import DictConfig, OmegaConf
 from sklearn.decomposition import PCA  # type: ignore[import-untyped]
@@ -370,7 +371,7 @@ class TabICLFineTunedModel(BaseModel):
             model_path=self.model_path,
             device=device,
         )
-        tuner.train()
+        tuner.model.eval()
 
         # --- Training loop: batch all PCA components along B ---
         n_train = len(train_labels)
@@ -445,24 +446,43 @@ class TabICLFineTunedModel(BaseModel):
                     msg += f"  task={task_loss.item():.4f}  kl={kl.item():.4f}"
                 log.info(msg)
 
-        # --- Prediction for val/test ---
+        # --- Prediction for val/test (with latin-hypercube ensembling) ---
+        from tabicl.sklearn.preprocessing import Shuffler
+
         tuner.eval()
+        n_estimators = int(self._tabicl_regressor_config.get("n_estimators", 1))
+        feat_shuffle_method = str(
+            self._tabicl_regressor_config.get("feat_shuffle_method", "none")
+        )
+        shuffler = Shuffler(
+            n_elements=x_train_t.shape[1],
+            method=feat_shuffle_method,
+            random_state=int(self._tabicl_regressor_config.get("random_state", 42)),
+        )
+        patterns = shuffler.shuffle(n_estimators)
+
         for split_name, payload in split_payloads.items():
             x_query_t = torch.from_numpy(payload["x_query_pca"]).to(device)
-            n_query = x_query_t.shape[0]
-
-            # X_batch: (n_pcs, n_train + n_query, H)
-            x_combined = torch.cat([x_train_t, x_query_t], dim=0)
-            X_batch = x_combined.unsqueeze(0).expand(n_pcs, -1, -1)
-            # y_ctx: all training targets
             y_ctx = y_train_pca_t.T.contiguous()  # (n_pcs, n_train)
 
-            with torch.no_grad():
-                out = tuner(X_batch, y_train=y_ctx, use_context_only=self.use_context_only)
-                # out: (n_pcs, n_query, 999)
+            ensemble_means, ensemble_vars = [], []
+            for perm in patterns:
+                perm_t = torch.tensor(perm, device=device)
+                x_combined = torch.cat([x_train_t[:, perm_t], x_query_t[:, perm_t]], dim=0)
+                X_batch = x_combined.unsqueeze(0).expand(n_pcs, -1, -1)
+                with torch.no_grad():
+                    out = tuner(
+                        X_batch, y_train=y_ctx,
+                        use_context_only=self.use_context_only,
+                    )
+                ensemble_means.append(out.mean(dim=-1).cpu().numpy().T)
+                ensemble_vars.append(out.var(dim=-1).cpu().numpy().T)
 
-            mean_pca = out.mean(dim=-1).cpu().numpy().T  # (n_query, n_pcs)
-            variance_pca = out.var(dim=-1).cpu().numpy().T  # (n_query, n_pcs)
+            mean_pca = np.mean(ensemble_means, axis=0)  # (n_query, n_pcs)
+            variance_pca = (
+                np.mean(ensemble_vars, axis=0)
+                + np.var(ensemble_means, axis=0)
+            )
 
             # Inverse PCA + scaler to gene space
             mean_gene_s = gene_pca.inverse_transform(mean_pca)
@@ -689,8 +709,12 @@ class TabICLFineTunedModel(BaseModel):
             top_n_genes=2000,
         )
         single_cells = adata.copy()
+        sc.pp.normalize_total(single_cells, inplace=True)
+        sc.pp.log1p(single_cells)
         single_cells.obs["gene"] = single_cells.obs[self.perturbation_key].astype(str)
         ctrl_cells = single_cells[single_cells.obs["gene"] == self.control_label].copy()
+        ctrl_mean = np.mean(to_dense_float32(ctrl_cells.X), axis=0)
+        single_cells.X = to_dense_float32(single_cells.X) - ctrl_mean
         train_splits = np.array(
             [p for p in fold_splits["train"] if p != self.control_label], dtype=object
         )

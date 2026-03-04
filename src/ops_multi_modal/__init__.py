@@ -17,4 +17,4 @@ except PackageNotFoundError:
     __version__ = "uninstalled"
 
 
-__all__ = ["__version__", "CellxstateLightningDataModule", "CellxstatePairedDataset"]
+__all__ = ["CellxstateLightningDataModule", "CellxstatePairedDataset", "__version__"]
