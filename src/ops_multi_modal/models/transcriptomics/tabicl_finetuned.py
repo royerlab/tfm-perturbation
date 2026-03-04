@@ -96,11 +96,14 @@ class TabICLFineTunedModel(BaseModel):
         # Fine-tuning parameters
         n_context_tokens: int = 32,
         n_steps: int = 200,
-        tuning_lr: float = 0.01,
+        tuning_lr: float = 1e-3,
+        tuning_weight_decay: float = 1e-5,
         context_fraction: float = 0.8,
         kl_weight: float = 0.0,
         use_context_only: bool = False,
         tuning_device: str | None = None,
+        log_every_n_steps: int = 10,
+        eval_every_n_steps: int = 50,
         # train.py compatibility
         batch_size: int = 128,
         max_epochs: int = 1,
@@ -149,10 +152,13 @@ class TabICLFineTunedModel(BaseModel):
         self.n_context_tokens = int(n_context_tokens)
         self.n_steps = int(n_steps)
         self.tuning_lr = float(tuning_lr)
+        self.tuning_weight_decay = float(tuning_weight_decay)
         self.context_fraction = float(context_fraction)
         self.kl_weight = float(kl_weight)
         self.use_context_only = bool(use_context_only)
         self.tuning_device = tuning_device
+        self.log_every_n_steps = max(1, int(log_every_n_steps))
+        self.eval_every_n_steps = int(eval_every_n_steps)
         # train.py compat
         self.batch_size = int(batch_size)
         self.max_epochs = int(max_epochs)
@@ -268,6 +274,7 @@ class TabICLFineTunedModel(BaseModel):
         fold_splits: dict[str, list[str]],
         gene_index: Mapping[str, int],
         gene_matrix: np.ndarray,
+        logger: Any = None,
     ) -> dict[str, Any]:
         modality_start = time.perf_counter()
 
@@ -379,7 +386,7 @@ class TabICLFineTunedModel(BaseModel):
         x_train_t = torch.from_numpy(x_train_pca).to(device)  # (N_train, H)
         y_train_pca_t = torch.from_numpy(y_train_pca).to(device)  # (N_train, n_pcs)
 
-        optimizer = torch.optim.AdamW([tuner.context_tokens], lr=self.tuning_lr)
+        optimizer = torch.optim.AdamW([tuner.context_tokens], lr=self.tuning_lr, weight_decay=self.tuning_weight_decay)
         rng = torch.Generator(device="cpu")
         rng.manual_seed(42)
 
@@ -440,11 +447,49 @@ class TabICLFineTunedModel(BaseModel):
             loss.backward()
             optimizer.step()
 
-            if (step + 1) % 10 == 0 or step == 0:
-                msg = f"[FineTuned][{modality_name}] step {step + 1}/{self.n_steps}  loss={loss.item():.4f}"
+            if (step + 1) % self.log_every_n_steps == 0 or step == 0:
+                loss_val = loss.item()
+                msg = f"[FineTuned][{modality_name}] step {step + 1}/{self.n_steps}  loss={loss_val:.4f}"
+                loss_metrics: dict[str, float] = {f"train/{modality_name}/loss": loss_val}
                 if self.kl_weight > 0:
-                    msg += f"  task={task_loss.item():.4f}  kl={kl.item():.4f}"
+                    task_val = task_loss.item()
+                    kl_val = kl.item()
+                    msg += f"  task={task_val:.4f}  kl={kl_val:.4f}"
+                    loss_metrics[f"train/{modality_name}/task_loss"] = task_val
+                    loss_metrics[f"train/{modality_name}/kl_loss"] = kl_val
                 log.info(msg)
+                self._log_metrics(logger, loss_metrics, step=step + 1)
+
+            # Periodic validation in PCA space
+            if self.eval_every_n_steps > 0 and (step + 1) % self.eval_every_n_steps == 0:
+                val_payload = split_payloads.get("val")
+                if val_payload is not None:
+                    tuner.eval()
+                    x_val_t = torch.from_numpy(val_payload["x_query_pca"]).to(device)
+                    y_val_true_s = gene_scaler.transform(val_payload["y_true"]) if gene_scaler else val_payload["y_true"]
+                    y_val_pca = gene_pca.transform(y_val_true_s).astype(np.float32)
+                    y_val_pca_t = torch.from_numpy(y_val_pca).to(device)
+
+                    x_combined_val = torch.cat([x_train_t, x_val_t], dim=0)
+                    X_batch_val = x_combined_val.unsqueeze(0).expand(n_pcs, -1, -1)
+                    y_ctx_val = y_train_pca_t.T.contiguous()
+                    with torch.no_grad():
+                        out_val = tuner(X_batch_val, y_train=y_ctx_val, use_context_only=self.use_context_only)
+                    pred_mean = out_val.mean(dim=-1).T  # (n_query, n_pcs)
+                    val_mse = ((pred_mean - y_val_pca_t) ** 2).mean().item()
+                    val_loss = ContextTuner._pinball_loss(
+                        out_val.reshape(-1, out_val.shape[-1]),
+                        y_val_pca_t.T.contiguous().reshape(-1),
+                    ).item()
+                    self._log_metrics(logger, {
+                        f"val/{modality_name}/mse_pca": val_mse,
+                        f"val/{modality_name}/loss": val_loss,
+                    }, step=step + 1)
+                    log.info(
+                        "[FineTuned][%s] step %d val_mse_pca=%.4f val_loss=%.4f",
+                        modality_name, step + 1, val_mse, val_loss,
+                    )
+                    tuner.train()
 
         # --- Prediction for val/test (with latin-hypercube ensembling) ---
         from tabicl.sklearn.preprocessing import Shuffler
@@ -624,6 +669,7 @@ class TabICLFineTunedModel(BaseModel):
                     fold_splits=fold_splits,
                     gene_index=gene_index,
                     gene_matrix=gene_matrix,
+                    logger=logger,
                 )
                 modality_results[modality_name] = {
                     "path": str(pkl_path),

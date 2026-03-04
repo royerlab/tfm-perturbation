@@ -19,13 +19,16 @@ fusion_weighting_mode: none
 uncertainty_weight_epsilon: 1.0e-8
 
 # ContextTuner fine-tuning parameters
-n_context_tokens: 32
-n_steps: 200
-tuning_lr: 0.01
+n_context_tokens: 16
+n_steps: 1000
+tuning_lr: 1e-3
+tuning_weight_decay: 1e-5
 context_fraction: 0.8
 kl_weight: 0.0
 use_context_only: false
 tuning_device: null
+log_every_n_steps: 50
+eval_every_n_steps: 200
 
 # TabICL checkpoint config (used by ContextTuner.from_pretrained)
 tabicl_regressor:
