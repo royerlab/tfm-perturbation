@@ -4,7 +4,7 @@
 defaults:
   - data: transcriptomics/presage/nadig_jurkat
   - model: transcriptomics/tabicl_multiview_base
-  - modality: fine_tuning
+  - modality: top_modalities
   - datamodule: presage
   - logger: tabicl_wandb
   - launcher: default
@@ -13,7 +13,8 @@ defaults:
 seed: 42
 mode: train_and_eval
 
-logger.project: tabicl_finetune
+logger.project: tabicl_multiview_nadig_autoresearch
+
 
 hydra:
   run:

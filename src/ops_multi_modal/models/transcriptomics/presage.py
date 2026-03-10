@@ -738,7 +738,6 @@ class PRESAGEModel(BaseModel):
                 log.info("Found existing checkpoint, skipping training: %s", best_ckpt_path)
                 best_ckpt = torch.load(str(best_ckpt_path), map_location=device)
                 lit_model.load_state_dict(best_ckpt["state_dict"])
-                self._presage_model.to(device)
                 global_step = best_ckpt.get("global_step", 0)
                 cb_state = best_ckpt.get("callbacks", {}).get(
                     "ModelCheckpoint{'monitor': 'val/loss', 'mode': 'min', 'every_n_train_steps': 0, 'every_n_epochs': 1, 'train_time_interval': None}", {}
@@ -928,9 +927,30 @@ class PRESAGEModel(BaseModel):
             "presage_test_metrics_file": str(presage_test_metrics_file),
         }
 
+    @staticmethod
+    def _move_module_to_device(module: torch.nn.Module, device: torch.device) -> None:
+        """Move a module's parameters, buffers, AND plain tensor attributes to *device*.
+
+        ``nn.Module.to()`` only moves registered parameters and buffers.  The
+        upstream PRESAGE model stores ``gene_embeddings``, ``mask``, and
+        ``GATPool.edge_index`` as plain tensor attributes that are invisible to
+        ``.to()``.  This helper walks every sub-module and moves those tensors
+        as well.
+        """
+        module.to(device)
+        for mod in module.modules():
+            for attr, val in vars(mod).items():
+                if isinstance(val, torch.Tensor) and not isinstance(val, torch.nn.Parameter):
+                    setattr(mod, attr, val.to(device))
+                elif isinstance(val, dict):
+                    for k, v in val.items():
+                        if isinstance(v, torch.Tensor):
+                            val[k] = v.to(device)
+
     def _predict_matrix(self, dataset: Any, device: torch.device) -> np.ndarray:
         if self._presage_model is None:
             raise ValueError("Model not trained.")
+        self._move_module_to_device(self._presage_model, device)
         loader = DataLoader(dataset, batch_size=self.batch_size, shuffle=False, drop_last=False)
         preds: list[np.ndarray] = []
         self._presage_model.eval()

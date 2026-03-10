@@ -30,7 +30,7 @@ tabicl_regressor:
   feat_shuffle_method: latin
   outlier_threshold: 4.0
   batch_size: null
-  model_path: null
+  model_path: /hpc/projects/icd.fast.ops/multpert/presage/cache/tabicl-regressor-v2-20260212.ckpt
   allow_auto_download: true
   checkpoint_version: tabicl-regressor-v2-20260212.ckpt
   device: null

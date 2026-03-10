@@ -13,6 +13,8 @@ defaults:
 seed: 42
 mode: train_and_eval
 
+logger.project: tabicl_finetune
+
 hydra:
   run:
     dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}

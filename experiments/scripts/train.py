@@ -1,5 +1,6 @@
 """Main training/evaluation script for ops_multi_modal benchmark."""
 
+import hashlib
 import logging
 import os
 from pathlib import Path
@@ -45,17 +46,17 @@ _EXCLUDE_PREFIXES = ("launcher", "logger.", "hydra.", "~")
 
 
 def _build_sweep_folder_name() -> str:
-    """Build a deterministic folder name from config_name + CLI override values.
+    """Build a deterministic folder name from config_name + MD5 of CLI overrides.
 
-    Values are cropped to last 10 chars, '/' replaced with '_', joined by ','.
+    The full (untruncated) config_name and override values are concatenated and
+    hashed with MD5 so the folder name is always unique and deterministic.
     Infrastructure overrides (launcher, logger, hydra, deletions) are excluded.
     """
     hc = HydraConfig.get()
     parts: list[str] = []
 
-    # config_name first
     cn = hc.job.config_name.replace("/", "_")
-    parts.append(cn[:20] if len(cn) > 20 else cn)
+    parts.append(cn)
 
     for override in hc.overrides.task:
         if any(override.startswith(p) for p in _EXCLUDE_PREFIXES):
@@ -63,11 +64,11 @@ def _build_sweep_folder_name() -> str:
         if "=" not in override:
             continue
         value = override.split("=", 1)[1].replace("/", "_")
-        if len(value) > 10:
-            value = value[-10:]
         parts.append(value)
 
-    return ",".join(parts) if parts else hc.job.config_name
+    full = ",".join(parts) if parts else hc.job.config_name
+    md5 = hashlib.md5(full.encode()).hexdigest()
+    return f"{cn},{md5}"
 
 
 def _get_full_overrides_dict() -> dict[str, str]:
