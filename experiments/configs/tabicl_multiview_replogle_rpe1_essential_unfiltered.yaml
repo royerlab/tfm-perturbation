@@ -1,0 +1,23 @@
+# TabICL multiview (frozen) on replogle_rpe1_essential_unfiltered
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/replogle_rpe1_essential_unfiltered
+  - model: transcriptomics/tabicl_multiview_base
+  - modality: fine_tuning
+  - datamodule: presage
+  - logger: tabicl_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval
+
+logger.project: tabicl_reproducible
+
+hydra:
+  run:
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    subdir: ${hydra.job.num}
