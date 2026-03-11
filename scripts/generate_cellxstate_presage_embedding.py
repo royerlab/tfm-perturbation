@@ -20,15 +20,15 @@ DEFAULT_OUTPUT_PKL = (
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Convert pseudobulked AnnData (.h5ad or .zarr) to a "
-            "PRESAGE-compatible pickle DataFrame."
+            "Convert pseudobulked AnnData (.h5ad or .zarr) or a parquet "
+            "DataFrame to a PRESAGE-compatible pickle DataFrame."
         )
     )
     parser.add_argument(
         "--input-path",
         type=Path,
         required=True,
-        help="Input AnnData path (.h5ad or .zarr).",
+        help="Input path (.h5ad, .zarr, or .parquet).",
     )
     parser.add_argument(
         "--output-pkl",
@@ -61,22 +61,27 @@ def main() -> None:
         raise FileNotFoundError(f"Input not found: {path}")
 
     logging.info("Loading: %s", path)
-    if path.suffix == ".h5ad":
+    if path.suffix == ".parquet":
+        df = pd.read_parquet(path)
+    elif path.suffix == ".h5ad":
         adata = ad.read_h5ad(str(path))
     elif path.is_dir() or path.suffix == ".zarr":
         adata = ad.read_zarr(str(path))
     else:
-        raise ValueError(f"Unsupported input format: {path.suffix}. Use .h5ad or .zarr.")
+        raise ValueError(
+            f"Unsupported format: {path.suffix}. Use .h5ad, .zarr, or .parquet."
+        )
 
-    if args.perturbation_col not in adata.obs:
-        raise KeyError(f"Missing column '{args.perturbation_col}' in adata.obs.")
+    if path.suffix != ".parquet":
+        if args.perturbation_col not in adata.obs:
+            raise KeyError(f"Missing column '{args.perturbation_col}' in adata.obs.")
+        X = adata.X.toarray() if sp.issparse(adata.X) else np.asarray(adata.X)
+        index = adata.obs[args.perturbation_col].astype(str).to_numpy()
+        columns = adata.var_names.astype(str).to_numpy()
+        df = pd.DataFrame(X, index=index, columns=columns)
 
-    X = adata.X.toarray() if sp.issparse(adata.X) else np.asarray(adata.X)
     out_dtype = np.dtype(args.dtype)
-    index = adata.obs[args.perturbation_col].astype(str).to_numpy()
-    columns = adata.var_names.astype(str).to_numpy()
-
-    df = pd.DataFrame(X.astype(out_dtype, copy=False), index=index, columns=columns)
+    df = df.astype(out_dtype, copy=False)
     if not df.index.is_unique:
         raise ValueError("Index is not unique; check perturbation column.")
     df.sort_index(inplace=True)
