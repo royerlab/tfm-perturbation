@@ -1,0 +1,17 @@
+id	commit	val_mse_top20	val_cos_top20	val_mse_std	val_cos_std	status	description	code_changes
+0	a5b3b09	0.950470	0.491245	0.001291	0.003022	baseline	baseline run	none
+1	147ae24	0.951172	0.491543	0.001316	0.002625	discard	fusion_weighting_mode=global	config
+2	edd2990	0.952121	0.482156	0.000000	0.000000	discard	fusion_weighting_mode=ridge_stacking (fold0 only, worse)	config
+3	edd2990	0.000000	0.000000	0.000000	0.000000	crash	fusion_weighting_mode=lasso_stacking (killed)	config
+4	edd2990	0.953597	0.497219	0.001486	0.001814	discard	fusion_weighting_mode=variance_modulated	config
+5	edd2990	0.951034	0.493323	0.001472	0.003795	discard	y_pca_n_components=64	config
+6	edd2990	0.950535	0.485522	0.001386	0.003699	discard	y_pca_n_components=256	config
+7	edd2990	0.951209	0.494761	0.001194	0.005172	discard	x_pca_n_components=64	config
+8	edd2990	0.950284	0.481862	0.001373	0.001804	keep	x_pca_n_components=256	config
+9	edd2990	0.950189	0.482423	0.001369	0.001583	keep	x_pca=256 + n_estimators=16	config
+10	edd2990	0.950225	0.482239	0.001382	0.001439	discard	x_pca=256 + n_estimators=32	config
+11	edd2990	0.948297	0.483419	0.001191	0.002405	keep	ablate esm_gene2esm	config
+12	edd2990	0.949031	0.475489	0.001214	0.003150	keep	ablate biogpt_gene2biogpt	config
+13	edd2990	0.949885	0.478649	0.001115	0.001106	keep	ablate stringdb_human_medium	config
+14	edd2990	0.946563	0.475719	0.001262	0.003692	keep	ablate esm+biogpt	config
+15	edd2990	0.944975	0.467648	0.001293	0.003474	keep	ablate esm+biogpt+stringdb_med (BEST)	config
