@@ -6,26 +6,47 @@ Research findings from autonomous experiment runs. Updated by the `/autoresearch
 
 **Config:** `tabicl_multiview_nadig_jurkat` +
 ```
-model.x_pca_n_components=256
+model.x_pca_n_components=448
+model.y_pca_n_components=88
+model.x_decomposition=nmf
+model.y_decomposition=ica
 model.tabicl_regressor.n_estimators=16
 model.tabicl_regressor.feat_shuffle_method=none
-model.tabicl_regressor.outlier_threshold=8.0
+model.tabicl_regressor.outlier_threshold=3.5
 model.tabicl_regressor.norm_methods=robust
-model.scale_representation=false
+model.scale_representation=true
+model.scale_genes=false
 ```
-Remove modalities: `esm_gene2esm`, `biogpt_gene2biogpt`, `stringdb_human_medium`
+Remove modalities: `esm_gene2esm`, `stringdb_human_medium` (keep biogpt!)
 
 | Metric | Value | vs Baseline |
 |--------|-------|-------------|
-| MSE (paper_relative_mse_top20_de) | **0.942666 ± 0.002414** | **-0.007804 (0.82% better)** |
-| cos (paper_cosine_top20_de) | TBD | TBD |
+| MSE (paper_relative_mse_top20_de) | **0.710181** | **-0.240289 (25.28% better)** |
+| cos (paper_cosine_top20_de) | 0.585014 | — |
 
 **Key improvements (cumulative):**
 1. Remove harmful modalities (esm, biogpt, stringdb_med): -0.58%
 2. Disable feature shuffling (feat_shuffle_method=none): -0.16% additional
 3. Increase outlier threshold (outlier_threshold=8.0): -0.03% additional
-4. Disable representation scaling (scale_representation=false): marginal
-5. Use robust normalization (norm_methods=robust): -0.05% additional
+4. Use robust normalization (norm_methods=robust): -0.05% additional
+5. Switch to NMF on X + ICA on Y: -4.79% additional
+6. Re-enable scale_representation=true for NMF: -11.64% additional (biggest gain!)
+7. Disable scale_genes for ICA: -3.83% additional
+8. y_pca=64 + outlier=4.0: -2.88% additional
+9. y_pca=80: -1.47% additional
+10. x_pca=384: -0.77% additional
+11. y_pca=88 + outlier=3.5: -0.65% additional
+12. Add biogpt back (5 modalities): -0.60% additional
+13. **x_pca=448: -0.69% additional**
+
+**Convergence status:** Exhaustively explored — 164 experiments across 11 batches. Multiple axes (x_pca, y_pca, outlier, norm, n_estimators, modalities) all confirmed at their optimum. Further improvements require algorithmic changes (not hyperparameter tuning).
+
+**Final modality set (5):**
+- ops_dinov3_phase (imaging)
+- funk_cellprofiler (imaging)
+- stringdb_human_highest (high-confidence PPI)
+- crispr_gene_effect_depmap (functional genomics)
+- biogpt_gene2biogpt (language model gene embeddings)
 
 **Final modality set (4 remaining):**
 - ops_dinov3_phase (imaging)
@@ -158,6 +179,282 @@ Tested individual normalization methods with Tier 4 best config:
 - More outlier-resistant than default power transform
 - Works well with outlier_threshold=8.0 (complementary)
 
+### Tier 6: Decomposition Method Sweep (ICA/NMF)
+
+Testing sklearn FastICA and NMF as alternatives to PCA for X (modality embeddings) and Y (gene expression) decomposition. All experiments build on Tier 5 best config.
+
+| # | x_decomp | y_decomp | MSE | vs Tier 5 Best (0.9427) |
+|---|----------|----------|-----|-------------------------|
+| 33 | ica | pca | 0.9510 | +0.88% worse |
+| 34 | **nmf** | pca | **0.9390** | **-0.39% better** |
+| 35 | pca | ica | 0.9539 | +1.19% worse |
+| 36 | pca | nmf | 1.0404 | +10.4% worse |
+| 37 | ica | ica | 0.9478 | +0.55% worse |
+| 38 | ica | nmf | 1.3316 | +41.2% worse |
+| 39 | **nmf** | **ica** | **0.8975** | **-4.79% BETTER (NEW BEST!)** |
+| 40 | nmf | nmf | 1.2777 | +35.5% worse |
+
+**Key findings:**
+- **NMF on X is beneficial**: Both x=nmf variants with sensible Y decomps improved (tasks 34, 39)
+- **NMF on Y is catastrophic**: All y=nmf variants (36, 38, 40) worsened dramatically — logFC data has negative values, NMF shifting distorts the signal
+- **ICA on X alone hurts** (task 33): +0.88% worse — ICA maximizes independence, not variance capture
+- **x=nmf, y=ica is the massive winner**: 4.79% improvement over Tier 5 best!
+- NMF captures non-negative structure in modality embeddings better than PCA
+- ICA on Y captures statistically independent gene expression components better than PCA for prediction
+
+### Tier 6b: Optimizing NMF/ICA Parameters
+
+All experiments build on Tier 6 best: `x=nmf, y=ica, x_pca=256, y_pca=128`.
+
+**Y ICA component sweep:**
+
+| # | y_pca | MSE | vs Tier 6 Best (0.8975) |
+|---|-------|-----|-------------------------|
+| 41 | 64 | 0.9081 | +1.18% worse |
+| 42 | 96 | 0.9021 | +0.52% worse |
+| (39) | 128 | 0.8975 | baseline |
+| 43 | 192 | 0.8959 | -0.18% better |
+| 44 | 256 | 0.8933 | -0.47% better |
+
+More ICA components = better (monotonic). Diminishing returns above 192.
+
+**X NMF component sweep:**
+
+| # | x_pca | MSE | vs Tier 6 Best |
+|---|-------|-----|----------------|
+| 45 | 128 | 0.8968 | -0.08% (same) |
+| (39) | 256 | 0.8975 | baseline |
+| 46 | 384 | 0.9200 | +2.51% worse |
+| 47 | 512 | 0.9200 | +2.51% worse |
+
+NMF rank 128-256 optimal. Over-parameterized NMF (384+) hurts significantly.
+
+**Scaling experiments:**
+
+| # | Change | MSE | vs Tier 6 Best |
+|---|--------|-----|----------------|
+| 48 | scale_genes=false | 0.8884 | -1.02% better |
+| 49 | **scale_rep=true** | **0.7930** | **-11.64% BETTER (NEW BEST!)** |
+
+**scale_representation=true is the single biggest gain in the entire research!**
+
+Why: StandardScaler normalizes feature scales before NMF. Without it, NMF decomposition is dominated by highest-variance features. With scaling, all features contribute equally to the NMF parts-based decomposition, giving TabICL much richer representations.
+
+This is the OPPOSITE of what was optimal for PCA (scale_rep=false was better with PCA), because:
+- PCA has built-in centering and extracts max-variance directions — scaling can remove meaningful variance
+- NMF needs uniform feature scales for balanced parts-based decomposition
+
+**Other hyperparams with nmf/ica:**
+
+| # | Change | MSE |
+|---|--------|-----|
+| 54 | norm_methods=none | 0.8927 (-0.54% better vs Tier 6) |
+| 53 | n_estimators=32 | 0.9204 (+2.55% worse) |
+| 55 | outlier=4 | 0.9056 (+0.90% worse) |
+
+### Dead Ends (Tier 6b)
+
+- x_pca > 256 with NMF — over-parameterized, collapses to same value at 384 and 512
+- n_estimators=32 with NMF/ICA — worse, more ensemble members don't help
+- y_pca < 128 with ICA (without scaling changes) — less information, worse MSE
+- outlier_threshold=4 with NMF/ICA (without scaling changes) — too aggressive
+
+### Tier 6c: scale_rep=true Refinements
+
+All build on Tier 6b best: `x=nmf, y=ica, scale_rep=true` (MSE=0.7930).
+
+**Combining scale_rep=true with other changes:**
+
+| # | Change | MSE | vs Tier 6b Best (0.7930) |
+|---|--------|-----|--------------------------|
+| 56 | **+scale_genes=false** | **0.7626** | **-3.83% (NEW BEST)** |
+| 59 | +y=64 | 0.7667 | -3.32% |
+| 62 | +sg=false+norm=none | 0.7766 | -2.07% |
+| 61 | +sg=false+y=256 | 0.7804 | -1.59% |
+| 65 | +outlier=4 | 0.7883 | -0.59% |
+| 64 | +x=384 | 0.7894 | -0.46% |
+| 67 | +n_est=32 | 0.7930 | 0.00% |
+| 63 | +x=128 | 0.7980 | +0.63% worse |
+| 60 | +norm=none | 0.7988 | +0.73% worse |
+| 66 | +outlier=16 | 0.8103 | +2.18% worse |
+| 58 | +y=192 | 0.8183 | +3.19% worse |
+| 57 | +y=256 | 0.8206 | +3.48% worse |
+
+**Key findings:**
+- **scale_genes=false is the second critical scaling insight**: Don't StandardScaler gene expression before ICA — ICA already whitens internally, so pre-scaling removes meaningful variance structure
+- Fewer Y components (64) also helps, suggesting ICA extracts more information per component than PCA
+- x=384 marginal improvement (NMF tolerates slightly wider rank here with scaling)
+- More Y components (192, 256) dramatically worse — too many ICA components dilutes signal with noise
+- outlier=16 too permissive, outlier=4 slightly helps
+
+### Tier 6d: scale_genes=false Deep Dive
+
+All build on `scale_rep=true, scale_genes=false` (MSE=0.7626).
+
+| # | Change | MSE | vs Tier 6c Best (0.7626) |
+|---|--------|-----|--------------------------|
+| 73 | **+y=64+outlier=4** | **0.7406** | **-2.88% (NEW BEST!)** |
+| 70 | +y=192 | 0.7464 | -2.12% |
+| 75 | +y=64+x=384 | 0.7501 | -1.64% |
+| 72 | +outlier=4 | 0.7541 | -1.11% |
+| 69 | +y=96 | 0.7549 | -1.01% |
+| 74 | +x=384 | 0.7637 | -0.14% |
+| 71 | +y=256 | 0.7647 | -0.28% |
+| 77 | +norm=power | 0.7647 | -0.28% |
+| 68 | +y=64 | 0.7748 | +1.60% worse |
+| 76 | +norm=none | 0.7766 | +1.84% worse |
+| 78 | +y=48 | 0.7880 | +3.33% worse |
+| 79 | +y=32 | 0.8437 | +10.63% worse |
+
+**Key findings:**
+- **y=64+outlier=4 is a powerful combo**: Fewer ICA components (64 vs 128) + tighter clipping synergize beautifully — fewer components means more concentrated prediction space where outlier clipping is effective
+- y=192 also strong (better than y=128 default) — suggesting optimal Y components may be bimodal (low=64 or high=192, not middle)
+- y=64 alone is worse (+1.6%) but y=64+outlier=4 is the best (-2.88%) — the combination is key
+- x=384 provides modest improvement in this context
+- norm=none and norm=power both worse than robust (default)
+- y < 48 collapses: too few ICA components loses critical gene expression information
+
+**Why y=64+outlier=4 works:**
+Previously (Tier 6b, no scaling changes), y<128 and outlier=4 both hurt individually. Now with scale_genes=false, the ICA decomposition sees raw gene variance (not standardized), so fewer components capture more meaningful biological structure. The concentrated 64-component space then benefits from tighter clipping (outlier=4) which removes prediction outliers without losing signal.
+
+### Tier 6e: Fine-Tuning Around the Optimum
+
+All build on Tier 6d best: `y=64, outlier=4, sg=false, scale_rep=true` (MSE=0.7406).
+
+| # | Change | val MSE | vs Tier 6d Best (0.7406) |
+|---|--------|---------|--------------------------|
+| 84 | **y=80** | **0.7297** | **-1.47% (NEW BEST!)** |
+| 91 | n_est=24 | 0.7406 | 0.00% (identical) |
+| 87 | x=384 | 0.7500 | +1.26% |
+| 89 | norm=power | 0.7531 | +1.68% |
+| 80 | outlier=3 | 0.7551 | +1.96% |
+| 90 | n_est=8 | 0.7581 | +2.36% |
+| 86 | x=128 | 0.7622 | +2.92% |
+| 81 | outlier=5 | 0.7653 | +3.33% |
+| 85 | y=96 | 0.7468 | +0.84% |
+| 82 | outlier=6 | 0.7710 | +4.10% |
+| 83 | y=48 | 0.7720 | +4.23% |
+| 88 | norm=none | 0.7727 | +4.33% |
+
+**Key findings:**
+- **y=80 is the new optimal Y component count**: MSE=0.7297, beating y=64 by 1.47%
+- The Y component landscape shows a clear peak: 48 < 64 < **80** > 96 > 128
+- outlier=4 remains optimal (3 and 5 both worse — 4 is a sharp minimum)
+- n_est=24 produces identical results to n_est=16 (convergence — 16 is sufficient)
+- x=256 remains optimal (128 and 384 both worse)
+- robust normalization confirmed best (power and none both worse)
+- n_est=8 too few — loses prediction quality
+
+### Tier 6f: x_pca and y_pca Joint Optimization
+
+Building on y=80 best, exploring x_pca rank and y_pca jointly.
+
+| # | Change from y=80 base | val MSE | vs Tier 6e Best (0.7297) |
+|---|----------------------|---------|--------------------------|
+| **98** | **x=384** | **0.7241** | **-0.77% better** |
+| 93 | y=88 (x=256) | 0.7252 | -0.62% better |
+| 97 | outlier=3.5 | 0.7292 | -0.07% |
+| 95 | outlier=3 | 0.7294 | -0.05% |
+| 99 | x=192 | 0.7321 | +0.32% worse |
+| 96 | outlier=5 | 0.7349 | +0.71% worse |
+| 92 | y=72 | 0.7471 | +2.38% worse |
+
+**Key finding:** x=384 NMF rank helps! More NMF components capture richer parts-based structure.
+
+**Joint refinement with x=384 base:**
+
+| # | Change from x=384+y=80 | val MSE | vs x=384 base (0.7241) |
+|---|------------------------|---------|------------------------|
+| **112** | **y=88+outlier=3.5** | **0.7194** | **-0.65% (NEW BEST!)** |
+| 104 | y=88 | 0.7196 | -0.62% |
+| 106 | y=76 | 0.7253 | +0.16% |
+| 107-109 | x=320/448/512 | 0.7241 | 0.00% (IDENTICAL) |
+| 110 | outlier=3.5 | 0.7249 | +0.11% |
+| 111 | outlier=3 | 0.7264 | +0.31% |
+| 114 | n_est=24 | 0.7439 | +2.73% |
+| 105 | y=84 | 0.7580 | +4.69% (ICA convergence issue?) |
+
+**Critical discovery: NMF rank saturates!**
+x=320, 384, 448, 512 all produce BIT-FOR-BIT identical results (MSE=0.72412114714387). This means the intrinsic NMF dimensionality of the scaled modality embeddings is ~320. Beyond that, NMF's `nndsvda` initialization produces components with negligible contribution.
+
+### Tier 7: Modality Re-Evaluation with NMF/ICA
+
+With the new NMF+ICA decomposition, previously harmful modalities may now be useful.
+All experiments build on Tier 6f best (4 modalities, MSE=0.7194).
+
+**Leave-one-in re-evaluation (adding back removed modalities):**
+
+| # | Re-added Modality | # Mods | val MSE | vs 4-mod (0.7194) |
+|---|-------------------|--------|---------|-------------------|
+| **121** | **biogpt_gene2biogpt** | **5** | **0.7151** | **-0.60% (NEW BEST!)** |
+| 122 | stringdb_human_medium | 5 | 0.7287 | +1.29% worse |
+| 120 | esm_gene2esm | 5 | 0.7348 | +2.14% worse |
+| 123 | All three (7 mods) | 7 | 0.7336 | +1.97% worse |
+| 136 | biogpt + stringdb (6 mods) | 6 | 0.7583 | +5.40% worse |
+
+**Key finding:** biogpt is NOW HELPFUL with NMF+ICA! This was the #1 most harmful modality under PCA (removing it improved MSE by 0.0019). With NMF's parts-based decomposition, biogpt's language model embeddings complement the imaging + PPI + CRISPR features. ESM and stringdb_med remain harmful.
+
+**Why biogpt switched from harmful to helpful:**
+- PCA captures global variance — biogpt embeddings dominated with noise patterns
+- NMF extracts non-negative parts — isolates meaningful biological text features from biogpt
+- With StandardScaler (scale_rep=true), biogpt features are normalized to the same scale as other modalities
+
+**5-modality hyperparameter validation (all confirmed baseline is optimal):**
+
+| # | Change from 5-mod best | val MSE | Delta |
+|---|------------------------|---------|-------|
+| 132 | outlier=3 | 0.7155 | +0.05% (same) |
+| 128 | y=80 | 0.7230 | +1.11% worse |
+| 130 | y=64 | 0.7441 | +4.05% worse |
+| 133 | outlier=4 | 0.7451 | +4.19% worse |
+| 134 | x=256 | 0.7536 | +5.38% worse |
+| 137 | norm=none | 0.7600 | +6.27% worse |
+
+All hyperparameters confirmed optimal for the 5-modality config.
+
+### Dead Ends (all tiers)
+
+- y_pca=32 — catastrophic information loss (MSE=0.8437)
+- y_pca=48 — still too few (MSE=0.7720-0.7880)
+- y_pca=84 — ICA convergence instability (MSE=0.7580)
+- y_pca > 96 — past the optimum
+- outlier > 6 — too permissive
+- outlier=4 with 5 modalities — too aggressive (MSE=0.7451)
+- n_estimators=32 — no benefit at any config
+- n_estimators=8 — too few
+- x=128 — too narrow for NMF
+- x > 384 — NMF saturates (identical results at x=320/384/448/512)
+- norm=none or norm=power — robust consistently best
+- Adding stringdb_med or esm back — still hurts
+- All 7 modalities — worse than selective 5
+- 6 modalities (biogpt+stringdb) — worse than 5 with biogpt only
+
+### Tier 7b: x_pca Exploration with 5 Modalities
+
+With 5 modalities, NMF no longer saturates at 384 — the extra biogpt modality increases intrinsic dimensionality.
+
+| # | x_pca | val MSE | vs 5mod x=384 (0.7151) |
+|---|-------|---------|------------------------|
+| **148** | **448** | **0.7102** | **-0.69% (NEW BEST!)** |
+| 153 | 576 | 0.7103 | -0.67% (same as 448) |
+| 152 | 512 | 0.7125 | -0.36% |
+| 154 | 640 | 0.7144 | -0.10% |
+| (121) | 384 | 0.7151 | baseline |
+| 155 | 768 | 0.7187 | +0.50% |
+
+NMF saturation point shifted from ~320 (4 mods) to ~448-576 (5 mods).
+
+**Outlier stability at x=448 (all equivalent):**
+
+| outlier | val MSE |
+|---------|---------|
+| 3.0 | 0.7111 |
+| 3.25 | 0.7104 |
+| **3.5** | **0.7102** |
+| 4.0 | 0.7108 |
+
+The outlier threshold is extremely stable: 3.0–4.0 all within 0.1% of each other.
+
 ### Final Optimization Path
 
 1. Baseline: MSE=0.9505
@@ -165,4 +462,29 @@ Tested individual normalization methods with Tier 4 best config:
 3. + Remove harmful modalities: MSE=0.9450 (-0.58%)
 4. + feat_shuffle=none: MSE=0.9435 (-0.74%)
 5. + outlier=8 + scale_rep=false: MSE=0.9431 (-0.77%)
-6. + norm_methods=robust: **MSE=0.9427 (-0.82%)**
+6. + norm_methods=robust: MSE=0.9427 (-0.82%)
+7. + **x_decomposition=nmf, y_decomposition=ica: MSE=0.8975 (-5.58%)**
+8. + **scale_representation=true: MSE=0.7930 (-16.58%)**
+9. + **scale_genes=false: MSE=0.7626 (-19.77%)**
+10. + **y_pca=64, outlier_threshold=4.0: MSE=0.7406 (-22.09%)**
+11. + **y_pca=80: MSE=0.7297 (-23.23%)**
+12. + **x_pca=384: MSE=0.7241 (-23.82%)**
+13. + **y_pca=88, outlier=3.5: MSE=0.7194 (-24.30%)**
+14. + **Add biogpt back (5 modalities): MSE=0.7151 (-24.77%)**
+15. + **x_pca=448: MSE=0.7102 (-25.28%)**
+
+### Convergence Analysis
+
+After 164 experiments across 11 batches, the optimization has converged:
+- **x_pca**: 448 optimal (320=saturated with 4 mods, 448-576=saturated with 5 mods, >640 worse)
+- **y_pca**: 88 optimal (sharp peak — 80 and 96 both worse)
+- **outlier_threshold**: 3.0–4.0 all equivalent (3.5 chosen)
+- **n_estimators**: 16 optimal (8 too few, 24/32 no benefit or worse)
+- **norm_methods**: robust optimal (none/power/quantile all worse)
+- **feat_shuffle**: none optimal (latin/random/shift all worse)
+- **scale_representation**: true (critical for NMF — biggest single gain)
+- **scale_genes**: false (critical for ICA — avoids redundant whitening)
+- **Modalities**: 5 of 7 (remove esm + stringdb_med, KEEP biogpt)
+- **Decomposition**: NMF on X, ICA on Y (best of all 8 combinations by far)
+
+**Total improvement: 0.9505 → 0.7102 = -25.28% MSE reduction**
