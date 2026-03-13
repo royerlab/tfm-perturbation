@@ -14,4 +14,21 @@ id	commit	val_mse_top20	val_cos_top20	val_mse_std	val_cos_std	status	description
 12	edd2990	0.949031	0.475489	0.001214	0.003150	keep	ablate biogpt_gene2biogpt	config
 13	edd2990	0.949885	0.478649	0.001115	0.001106	keep	ablate stringdb_human_medium	config
 14	edd2990	0.946563	0.475719	0.001262	0.003692	keep	ablate esm+biogpt	config
-15	edd2990	0.944975	0.467648	0.001293	0.003474	keep	ablate esm+biogpt+stringdb_med (BEST)	config
+15	edd2990	0.944975	0.467648	0.001293	0.003474	keep	ablate esm+biogpt+stringdb_med	config
+16	949fa7a	0.943467	0.000000	0.002037	0.000000	keep	feat_shuffle_method=none	config
+17	949fa7a	0.943794	0.000000	0.002054	0.000000	discard	outlier_threshold=8.0	config
+18	949fa7a	0.943867	0.000000	0.001912	0.000000	discard	scale_representation=false	config
+19	949fa7a	0.943939	0.000000	0.002293	0.000000	discard	scale_genes=false	config
+20	949fa7a	0.943939	0.000000	0.002153	0.000000	discard	norm_methods=[none,power,quantile,robust]	config
+21	949fa7a	0.944065	0.000000	0.002125	0.000000	discard	norm_methods=none	config
+22	949fa7a	0.944180	0.000000	0.002108	0.000000	discard	feat_shuffle_method=random	config
+23	949fa7a	0.944746	0.000000	0.001999	0.000000	discard	outlier_threshold=2.0	config
+24	949fa7a	0.943140	0.000000	0.002238	0.000000	keep	shuffle=none+outlier=8+scale_rep=false (BEST)	config
+25	949fa7a	0.943197	0.000000	0.001985	0.000000	discard	shuffle=none+outlier=8	config
+26	949fa7a	0.943300	0.000000	0.002157	0.000000	discard	shuffle=none+scale_rep=false	config
+27	949fa7a	0.943541	0.000000	0.002531	0.000000	discard	shuffle=none+outlier=8+scale_rep=false+scale_genes=false	config
+28	949fa7a	0.942666	0.000000	0.002414	0.000000	keep	norm_methods=robust (BEST)	config
+29	949fa7a	0.943154	0.000000	0.002218	0.000000	discard	norm_methods=power	config
+30	949fa7a	0.943168	0.000000	0.002226	0.000000	discard	outlier_threshold=16	config
+31	949fa7a	0.943443	0.000000	0.002124	0.000000	discard	feat_shuffle_method=shift	config
+32	949fa7a	0.944470	0.000000	0.001795	0.000000	discard	norm_methods=quantile	config
