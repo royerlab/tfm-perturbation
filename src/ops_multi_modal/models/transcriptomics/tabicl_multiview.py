@@ -15,7 +15,7 @@ import pandas as pd  # type: ignore[import-untyped]
 import scanpy as sc  # type: ignore[import-untyped]
 import torch
 from omegaconf import DictConfig, OmegaConf
-from sklearn.decomposition import PCA  # type: ignore[import-untyped]
+from sklearn.decomposition import NMF, PCA, FastICA  # type: ignore[import-untyped]
 from sklearn.linear_model import Lasso, Ridge  # type: ignore[import-untyped]
 from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 from tabicl import TabICLRegressor  # type: ignore[import-untyped]
@@ -52,6 +52,48 @@ TABICL_REGRESSOR_DEFAULTS: dict[str, Any] = {
     "verbose": False,
     "inference_config": None,
 }
+
+
+_VALID_DECOMPOSITIONS = {"pca", "ica", "nmf"}
+
+
+def _make_decomposition(
+    method: str, n_components: int, random_state: int = 42
+) -> Any:
+    """Factory for decomposition objects (returns raw sklearn estimators)."""
+    method = method.lower()
+    if method == "pca":
+        return PCA(n_components=n_components)
+    if method == "ica":
+        return FastICA(
+            n_components=n_components,
+            random_state=random_state,
+            max_iter=1000,
+        )
+    if method == "nmf":
+        return NMF(
+            n_components=n_components,
+            random_state=random_state,
+            max_iter=500,
+            init="nndsvda",
+        )
+    raise ValueError(f"Unknown decomposition method '{method}'. Use: {_VALID_DECOMPOSITIONS}")
+
+
+def _shift_nonneg(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Shift data to non-negative per feature for NMF. Returns (X_shifted, shift)."""
+    shift = np.maximum(0.0, -X.min(axis=0) + 1e-8).astype(np.float32)
+    return (X + shift[None, :]).astype(np.float32), shift
+
+
+def _reconstruction_components(decomp: Any) -> np.ndarray:
+    """Get matrix M (n_components, n_features) for variance propagation.
+
+    inverse_transform(W) ≈ W @ M (ignoring mean/shift).
+    """
+    if isinstance(decomp, FastICA) and hasattr(decomp, "mixing_"):
+        return np.asarray(decomp.mixing_.T, dtype=np.float32)
+    return np.asarray(decomp.components_, dtype=np.float32)
 
 
 def _to_json_safe(value: Any) -> Any:
@@ -457,6 +499,7 @@ def _fuse_stacking_split(
     modality_order: list[str],
     reference_gene_pca: Any,
     reference_gene_scaler: Any | None,
+    reference_y_nmf_shift: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Fuse per-modality predictions using learned stacking weights.
 
@@ -583,17 +626,17 @@ def _fuse_stacking_split(
     fused_pca_valid = fused_pca[valid]
     fused_var_pca_valid = fused_var_pca[valid]
 
-    # Inverse PCA
+    # Inverse decomposition
     fused_gene_scaled = reference_gene_pca.inverse_transform(fused_pca_valid)
+    if reference_y_nmf_shift is not None:
+        fused_gene_scaled = fused_gene_scaled - reference_y_nmf_shift[None, :]
     if reference_gene_scaler is not None:
         fused_gene = reference_gene_scaler.inverse_transform(fused_gene_scaled)
     else:
         fused_gene = fused_gene_scaled
 
     # Approximate variance in gene space
-    components_sq = np.square(
-        np.asarray(reference_gene_pca.components_, dtype=np.float32)
-    )
+    components_sq = np.square(_reconstruction_components(reference_gene_pca))
     var_gene_scaled = fused_var_pca_valid @ components_sq
     if reference_gene_scaler is not None and hasattr(reference_gene_scaler, "scale_"):
         scale_sq = np.square(np.asarray(reference_gene_scaler.scale_, dtype=np.float32))
@@ -836,6 +879,8 @@ class TabICLMultiviewModel(BaseModel):
         batch_key: str | None = "Batch",
         x_pca_n_components: int = 128,
         y_pca_n_components: int = 128,
+        x_decomposition: str = "pca",
+        y_decomposition: str = "pca",
         scale_representation: bool = True,
         scale_genes: bool = True,
         fusion_weighting_mode: str = "none",
@@ -866,6 +911,14 @@ class TabICLMultiviewModel(BaseModel):
         self.batch_key = str(batch_key) if batch_key not in (None, "", "None") else None
         self.x_pca_n_components = int(x_pca_n_components)
         self.y_pca_n_components = int(y_pca_n_components)
+        x_decomposition = str(x_decomposition).lower()
+        y_decomposition = str(y_decomposition).lower()
+        if x_decomposition not in _VALID_DECOMPOSITIONS:
+            raise ValueError(f"x_decomposition must be one of {_VALID_DECOMPOSITIONS}")
+        if y_decomposition not in _VALID_DECOMPOSITIONS:
+            raise ValueError(f"y_decomposition must be one of {_VALID_DECOMPOSITIONS}")
+        self.x_decomposition = x_decomposition
+        self.y_decomposition = y_decomposition
         self.scale_representation = bool(scale_representation)
         self.scale_genes = bool(scale_genes)
         fusion_weighting_mode = str(fusion_weighting_mode).lower()
@@ -1135,13 +1188,15 @@ class TabICLMultiviewModel(BaseModel):
         y_effective_components = min(int(self.y_pca_n_components), int(max_valid_y))
         x_padding_applied = x_effective_components < int(self.x_pca_n_components)
         log.info(
-            "[TabICL][%s] feature_dim=%d train_n=%d x_pca(requested=%d,effective=%d,padded=%s) y_pca(requested=%d,effective=%d)",
+            "[TabICL][%s] feature_dim=%d train_n=%d x_%s(requested=%d,effective=%d,padded=%s) y_%s(requested=%d,effective=%d)",
             modality_name,
             x_train.shape[1],
             x_train.shape[0],
+            self.x_decomposition,
             int(self.x_pca_n_components),
             x_effective_components,
             x_padding_applied,
+            self.y_decomposition,
             int(self.y_pca_n_components),
             y_effective_components,
         )
@@ -1156,10 +1211,23 @@ class TabICLMultiviewModel(BaseModel):
             gene_scaler.fit_transform(y_train) if gene_scaler is not None else y_train
         )
 
-        rep_pca = PCA(n_components=x_effective_components)
-        gene_pca = PCA(n_components=y_effective_components)
-        x_train_pca_raw = rep_pca.fit_transform(x_train_scaled)
-        y_train_pca = gene_pca.fit_transform(y_train_scaled)
+        rep_pca = _make_decomposition(
+            self.x_decomposition, x_effective_components
+        )
+        gene_pca = _make_decomposition(
+            self.y_decomposition, y_effective_components
+        )
+        # NMF requires non-negative input; shift per-feature if needed.
+        x_nmf_shift: np.ndarray | None = None
+        y_nmf_shift: np.ndarray | None = None
+        x_for_decomp = x_train_scaled
+        y_for_decomp = y_train_scaled
+        if self.x_decomposition == "nmf":
+            x_for_decomp, x_nmf_shift = _shift_nonneg(x_train_scaled)
+        if self.y_decomposition == "nmf":
+            y_for_decomp, y_nmf_shift = _shift_nonneg(y_train_scaled)
+        x_train_pca_raw = rep_pca.fit_transform(x_for_decomp)
+        y_train_pca = gene_pca.fit_transform(y_for_decomp)
         x_requested_components = int(self.x_pca_n_components)
 
         # Keep X embedding width consistent across modalities by zero-padding
@@ -1215,11 +1283,19 @@ class TabICLMultiviewModel(BaseModel):
             x_query_scaled = (
                 rep_scaler.transform(x_query) if rep_scaler is not None else x_query
             )
+            if x_nmf_shift is not None:
+                x_query_scaled = np.maximum(
+                    x_query_scaled + x_nmf_shift[None, :], 0.0
+                ).astype(np.float32)
             x_query_pca = _pad_x_pca(rep_pca.transform(x_query_scaled))
-            # Also project true values to PCA space for stacking
+            # Also project true values to decomposition space for stacking
             y_true_scaled = (
                 gene_scaler.transform(y_true) if gene_scaler is not None else y_true
             )
+            if y_nmf_shift is not None:
+                y_true_scaled = np.maximum(
+                    y_true_scaled + y_nmf_shift[None, :], 0.0
+                ).astype(np.float32)
             y_true_pca = gene_pca.transform(y_true_scaled).astype(np.float32)
             split_payloads[split_name] = {
                 "labels": labels,
@@ -1266,8 +1342,10 @@ class TabICLMultiviewModel(BaseModel):
                 )
 
         for split_name, payload in split_payloads.items():
-            # Inverse project PCA-space predictions back to gene-expression space.
+            # Inverse project decomposition-space predictions back to gene-expression space.
             mean_gene_scaled = gene_pca.inverse_transform(payload["mean_pca"])
+            if y_nmf_shift is not None:
+                mean_gene_scaled = mean_gene_scaled - y_nmf_shift[None, :]
             mean_gene = (
                 gene_scaler.inverse_transform(mean_gene_scaled)
                 if gene_scaler is not None
@@ -1275,9 +1353,7 @@ class TabICLMultiviewModel(BaseModel):
             )
 
             # Approximate gene-level predictive variance from component-wise variances.
-            components_sq = np.square(
-                np.asarray(gene_pca.components_, dtype=np.float32)
-            )
+            components_sq = np.square(_reconstruction_components(gene_pca))
             variance_gene_scaled = (
                 np.asarray(payload["variance_pca"], dtype=np.float32) @ components_sq
             )
@@ -1320,9 +1396,10 @@ class TabICLMultiviewModel(BaseModel):
             "x_pca_padding_applied": bool(x_padding_applied),
             "y_pca_requested_components": int(self.y_pca_n_components),
             "y_pca_effective_components": int(y_effective_components),
-            # PCA transformers for stacking inverse transform
+            # Decomposition transformers for stacking inverse transform
             "gene_pca": gene_pca,
             "gene_scaler": gene_scaler,
+            "y_nmf_shift": y_nmf_shift,
         }
 
     def fit(
@@ -1374,10 +1451,12 @@ class TabICLMultiviewModel(BaseModel):
             strict=self.strict_split_checks,
         )
         log.info(
-            "[TabICL] Starting fit: fold=%d, modalities=%d, x_pca_n_components=%d, y_pca_n_components=%d, batch_key=%s, fusion_weighting_mode=%s",
+            "[TabICL] Starting fit: fold=%d, modalities=%d, x_%s=%d, y_%s=%d, batch_key=%s, fusion_weighting_mode=%s",
             fold_id,
             len(self.modality_pickle_paths),
+            self.x_decomposition,
             self.x_pca_n_components,
+            self.y_decomposition,
             self.y_pca_n_components,
             self.batch_key,
             self.fusion_weighting_mode,
@@ -1450,9 +1529,10 @@ class TabICLMultiviewModel(BaseModel):
                     "y_pca_effective_components": fit_out["y_pca_effective_components"],
                     "val": fit_out["split_tables"]["val"],
                     "test": fit_out["split_tables"]["test"],
-                    # PCA transformers for stacking inverse transform
+                    # Decomposition transformers for stacking inverse transform
                     "gene_pca": fit_out["gene_pca"],
                     "gene_scaler": fit_out["gene_scaler"],
+                    "y_nmf_shift": fit_out["y_nmf_shift"],
                 }
             except (ValueError, FileNotFoundError, KeyError, TypeError) as exc:
                 dropped_modalities[modality_name] = str(exc)
@@ -1497,10 +1577,11 @@ class TabICLMultiviewModel(BaseModel):
                 method=method,
             )
 
-            # Use first modality's PCA/scaler as reference
+            # Use first modality's decomposition/scaler as reference
             ref_modality = stacking_modality_order[0]
             reference_gene_pca = modality_results[ref_modality]["gene_pca"]
             reference_gene_scaler = modality_results[ref_modality]["gene_scaler"]
+            reference_y_nmf_shift = modality_results[ref_modality]["y_nmf_shift"]
 
             # Convert to modality_weights dict for logging/saving
             modality_weights = {
@@ -1518,6 +1599,7 @@ class TabICLMultiviewModel(BaseModel):
                     modality_order=stacking_modality_order,
                     reference_gene_pca=reference_gene_pca,
                     reference_gene_scaler=reference_gene_scaler,
+                    reference_y_nmf_shift=reference_y_nmf_shift,
                 )
                 for split_name in ("val", "test")
             }
