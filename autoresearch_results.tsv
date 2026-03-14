@@ -163,3 +163,67 @@ id	commit	val_mse_top20	val_cos_top20	val_mse_std	val_cos_std	status	description
 161	402a7f6	0.710760	0.584548	0.000000	0.000000	discard	5mod+x448+outlier=4	config+model
 162	402a7f6	0.756161	0.518008	0.000000	0.000000	discard	5mod+x512+y=96	config+model
 163	402a7f6	0.714129	0.580972	0.000000	0.000000	discard	5mod+x512+outlier=3	config+model
+164	643bb9e	0.705820	0.613373	0.000000	0.000000	discard	ICA deflation logcosh y=84	config+model
+165	643bb9e	0.710180	0.587539	0.000000	0.000000	discard	ICA deflation logcosh y=88	config+model
+166	643bb9e	0.784966	0.583764	0.000000	0.000000	discard	ICA deflation exp y=84	config+model
+167	643bb9e	0.831548	0.517413	0.000000	0.000000	discard	ICA deflation exp y=88	config+model
+168	643bb9e	0.710070	0.595877	0.000000	0.000000	discard	ICA deflation cube y=84	config+model
+169	643bb9e	0.689335	0.615466	0.000000	0.000000	keep	ICA deflation cube y=88	config+model
+170	643bb9e	0.750748	0.535964	0.000000	0.000000	discard	ICA parallel logcosh y=84	config+model
+171	643bb9e	0.710181	0.585014	0.000000	0.000000	discard	ICA parallel logcosh y=88	config+model
+172	643bb9e	0.750188	0.552493	0.000000	0.000000	discard	ICA parallel exp y=84	config+model
+173	643bb9e	0.749735	0.560954	0.000000	0.000000	discard	ICA parallel exp y=88	config+model
+174	643bb9e	0.736771	0.552308	0.000000	0.000000	discard	ICA parallel cube y=84	config+model
+175	643bb9e	0.740201	0.559955	0.000000	0.000000	discard	ICA parallel cube y=88	config+model
+176	643bb9e	0.947927	0.406672	0.000000	0.000000	discard	PLS cross-decomp y=40 sg=false	config+model
+177	643bb9e	0.947431	0.358765	0.000000	0.000000	discard	PLS cross-decomp y=120 sg=false	config+model
+178	643bb9e	0.961535	0.302508	0.000000	0.000000	discard	CCA cross-decomp y=40 sg=false	config+model
+179	643bb9e	0.956917	0.274506	0.000000	0.000000	discard	CCA cross-decomp y=120 sg=false	config+model
+180	643bb9e	0.713829	0.614845	0.000000	0.000000	discard	ICA defl logcosh y=72	config+model
+181	643bb9e	0.722514	0.627489	0.000000	0.000000	discard	ICA defl logcosh y=76	config+model
+182	643bb9e	0.707860	0.618521	0.000000	0.000000	discard	ICA defl logcosh y=80	config+model
+183	643bb9e	0.705820	0.613373	0.000000	0.000000	discard	ICA defl logcosh y=84	config+model
+184	643bb9e	0.710180	0.587539	0.000000	0.000000	discard	ICA defl logcosh y=88	config+model
+185	643bb9e	0.686143	0.630013	0.000000	0.000000	keep	ICA defl logcosh y=92 (2nd peak)	config+model
+186	643bb9e	0.690665	0.608165	0.000000	0.000000	discard	ICA defl logcosh y=96	config+model
+187	643bb9e	0.707428	0.613548	0.000000	0.000000	discard	ICA logcosh y=84 outlier=3.0 n_est=16	config+model
+188	643bb9e	0.704482	0.622838	0.000000	0.000000	discard	ICA logcosh y=84 outlier=3.0 n_est=24	config+model
+189	643bb9e	0.703713	0.622567	0.000000	0.000000	discard	ICA logcosh y=84 outlier=3.25	config+model
+190	643bb9e	0.703713	0.622567	0.000000	0.000000	discard	ICA logcosh y=84 outlier=3.25 n_est=24	config+model
+191	643bb9e	0.703767	0.615558	0.000000	0.000000	discard	ICA logcosh y=84 outlier=4.0	config+model
+192	643bb9e	0.703767	0.615558	0.000000	0.000000	discard	ICA logcosh y=84 outlier=4.0 n_est=24	config+model
+193	643bb9e	0.695672	0.629644	0.000000	0.000000	discard	ICA defl cube y=80 outlier=3.5	config+model
+194	643bb9e	0.707609	0.598608	0.000000	0.000000	discard	ICA defl cube y=84 outlier=3.5	config+model
+195	643bb9e	0.686472	0.618079	0.000000	0.000000	keep	ICA defl cube y=88 outlier=3.25	config+model
+196	643bb9e	0.697090	0.606877	0.000000	0.000000	discard	ICA defl cube y=92 outlier=3.5	config+model
+197	643bb9e	0.719909	0.572570	0.000000	0.000000	discard	ICA defl cube y=96 outlier=3.25	config+model
+198	643bb9e	0.693661	0.592934	0.000000	0.000000	discard	ICA defl cube y=100 outlier=3.5	config+model
+199	643bb9e	0.686143	0.630013	0.000000	0.000000	keep	ICA defl logcosh y=92 outlier=3.5	config+model
+200	643bb9e	0.690665	0.608165	0.000000	0.000000	discard	ICA defl logcosh y=96 outlier=3.5	config+model
+201	643bb9e	0.700247	0.601579	0.000000	0.000000	discard	ICA defl logcosh y=100 outlier=3.5	config+model
+202	643bb9e	0.702556	0.607981	0.000000	0.000000	discard	ICA defl logcosh y=104 outlier=3.5	config+model
+203	643bb9e	0.670590	0.637679	0.000000	0.000000	keep	ICA defl logcosh y=108 outlier=3.5 (BEST!)	config+model
+204	643bb9e	0.689630	0.617322	0.000000	0.000000	discard	ICA defl logcosh y=112 outlier=3.5	config+model
+205	643bb9e	0.689333	0.631411	0.000000	0.000000	discard	ICA logcosh y=92 x=320	config+model
+206	643bb9e	0.690953	0.629417	0.000000	0.000000	discard	ICA logcosh y=92 x=384	config+model
+207	643bb9e	0.688069	0.625820	0.000000	0.000000	discard	ICA logcosh y=92 x=448	config+model
+208	643bb9e	0.686851	0.632628	0.000000	0.000000	discard	ICA logcosh y=92 x=512	config+model
+209	643bb9e	0.696782	0.628427	0.000000	0.000000	discard	ICA logcosh y=92 x=640	config+model
+210	643bb9e	0.715430	0.582412	0.000000	0.000000	discard	ICA logcosh y=88 n_est=32	config+model
+211	643bb9e	0.715430	0.582412	0.000000	0.000000	discard	ICA logcosh y=88 n_est=48	config+model
+212	643bb9e	0.686143	0.630013	0.000000	0.000000	discard	ICA logcosh y=92 n_est=32	config+model
+213	643bb9e	0.686143	0.630013	0.000000	0.000000	discard	ICA logcosh y=92 n_est=48	config+model
+214	643bb9e	0.686614	0.617876	0.000000	0.000000	discard	ICA cube y=88 n_est=32	config+model
+215	643bb9e	0.686614	0.617876	0.000000	0.000000	discard	ICA cube y=88 n_est=48	config+model
+216	643bb9e	0.697090	0.606864	0.000000	0.000000	discard	ICA cube y=92 n_est=32	config+model
+217	643bb9e	0.697090	0.606864	0.000000	0.000000	discard	ICA cube y=92 n_est=48	config+model
+218	643bb9e	0.926449	0.467298	0.000000	0.000000	discard	ICA x-decomposition (terrible)	config+model
+219	643bb9e	0.687748	0.626602	0.000000	0.000000	discard	ICA defl logcosh y=104 outlier=3.0	config+model
+220	643bb9e	0.692044	0.597108	0.000000	0.000000	discard	ICA defl logcosh y=106 outlier=3.5	config+model
+221	643bb9e	0.670590	0.637479	0.000000	0.000000	keep	ICA defl logcosh y=108 outlier=3.5 (confirms)	config+model
+222	643bb9e	0.691325	0.605635	0.000000	0.000000	discard	ICA defl logcosh y=110 outlier=3.5	config+model
+223	643bb9e	0.689630	0.617470	0.000000	0.000000	discard	ICA defl logcosh y=112 outlier=3.5	config+model
+224	643bb9e	0.703805	0.589303	0.000000	0.000000	discard	ICA defl logcosh y=116 outlier=3.5	config+model
+225	643bb9e	0.705154	0.586942	0.000000	0.000000	discard	ICA defl logcosh y=120 outlier=3.5	config+model
+226	643bb9e	0.674779	0.611793	0.000000	0.000000	keep	ICA defl logcosh y=124 (4th peak)	config+model
+227	643bb9e	0.702266	0.578519	0.000000	0.000000	discard	ICA defl logcosh y=128 outlier=3.5	config+model

@@ -17,6 +17,12 @@ x_pca_n_components: 128
 y_pca_n_components: 128
 x_decomposition: pca
 y_decomposition: pca
+cross_decomposition: none
+cross_decomp_max_iter: 500
+cross_decomp_tol: 1.0e-6
+cross_decomp_scale: false
+ica_algorithm: parallel
+ica_fun: logcosh
 scale_representation: true
 scale_genes: true
 # Fusion behavior:
