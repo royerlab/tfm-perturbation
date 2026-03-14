@@ -15,6 +15,7 @@ import pandas as pd  # type: ignore[import-untyped]
 import scanpy as sc  # type: ignore[import-untyped]
 import torch
 from omegaconf import DictConfig, OmegaConf
+from sklearn.cross_decomposition import CCA, PLSRegression  # type: ignore[import-untyped]
 from sklearn.decomposition import NMF, PCA, FastICA  # type: ignore[import-untyped]
 from sklearn.linear_model import Lasso, Ridge  # type: ignore[import-untyped]
 from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
@@ -55,10 +56,17 @@ TABICL_REGRESSOR_DEFAULTS: dict[str, Any] = {
 
 
 _VALID_DECOMPOSITIONS = {"pca", "ica", "nmf"}
+_VALID_CROSS_DECOMPOSITIONS = {"none", "pls", "cca"}
+_VALID_ICA_ALGORITHMS = {"parallel", "deflation"}
+_VALID_ICA_FUNS = {"logcosh", "exp", "cube"}
 
 
 def _make_decomposition(
-    method: str, n_components: int, random_state: int = 42
+    method: str,
+    n_components: int,
+    random_state: int = 42,
+    ica_algorithm: str = "parallel",
+    ica_fun: str = "logcosh",
 ) -> Any:
     """Factory for decomposition objects (returns raw sklearn estimators)."""
     method = method.lower()
@@ -67,6 +75,8 @@ def _make_decomposition(
     if method == "ica":
         return FastICA(
             n_components=n_components,
+            algorithm=ica_algorithm,
+            fun=ica_fun,
             random_state=random_state,
             max_iter=1000,
         )
@@ -91,9 +101,19 @@ def _reconstruction_components(decomp: Any) -> np.ndarray:
 
     inverse_transform(W) ≈ W @ M (ignoring mean/shift).
     """
+    if isinstance(decomp, (PLSRegression, CCA)):
+        return np.asarray(decomp.y_loadings_.T, dtype=np.float32)
     if isinstance(decomp, FastICA) and hasattr(decomp, "mixing_"):
         return np.asarray(decomp.mixing_.T, dtype=np.float32)
     return np.asarray(decomp.components_, dtype=np.float32)
+
+
+def _cross_decomp_y_inverse_transform(model: Any, Y_scores: np.ndarray) -> np.ndarray:
+    """Reconstruct Y from cross-decomposition score space.
+
+    Works with both PLSRegression and CCA — both store y_loadings_ and _y_mean.
+    """
+    return (Y_scores @ model.y_loadings_.T + model._y_mean).astype(np.float32)
 
 
 def _to_json_safe(value: Any) -> Any:
@@ -881,6 +901,12 @@ class TabICLMultiviewModel(BaseModel):
         y_pca_n_components: int = 128,
         x_decomposition: str = "pca",
         y_decomposition: str = "pca",
+        cross_decomposition: str = "none",
+        cross_decomp_max_iter: int = 500,
+        cross_decomp_tol: float = 1e-6,
+        cross_decomp_scale: bool = False,
+        ica_algorithm: str = "parallel",
+        ica_fun: str = "logcosh",
         scale_representation: bool = True,
         scale_genes: bool = True,
         fusion_weighting_mode: str = "none",
@@ -919,6 +945,25 @@ class TabICLMultiviewModel(BaseModel):
             raise ValueError(f"y_decomposition must be one of {_VALID_DECOMPOSITIONS}")
         self.x_decomposition = x_decomposition
         self.y_decomposition = y_decomposition
+        cross_decomposition = str(cross_decomposition).lower()
+        if cross_decomposition not in _VALID_CROSS_DECOMPOSITIONS:
+            raise ValueError(
+                f"cross_decomposition must be one of {_VALID_CROSS_DECOMPOSITIONS}"
+            )
+        self.cross_decomposition = cross_decomposition
+        self.cross_decomp_max_iter = int(cross_decomp_max_iter)
+        self.cross_decomp_tol = float(cross_decomp_tol)
+        self.cross_decomp_scale = bool(cross_decomp_scale)
+        ica_algorithm = str(ica_algorithm).lower()
+        if ica_algorithm not in _VALID_ICA_ALGORITHMS:
+            raise ValueError(
+                f"ica_algorithm must be one of {_VALID_ICA_ALGORITHMS}"
+            )
+        self.ica_algorithm = ica_algorithm
+        ica_fun = str(ica_fun).lower()
+        if ica_fun not in _VALID_ICA_FUNS:
+            raise ValueError(f"ica_fun must be one of {_VALID_ICA_FUNS}")
+        self.ica_fun = ica_fun
         self.scale_representation = bool(scale_representation)
         self.scale_genes = bool(scale_genes)
         fusion_weighting_mode = str(fusion_weighting_mode).lower()
@@ -933,6 +978,16 @@ class TabICLMultiviewModel(BaseModel):
                 "fusion_weighting_mode must be one of "
                 "{'none', 'global', 'variance_modulated', 'ridge_stacking', 'lasso_stacking'}."
             )
+        if (
+            cross_decomposition in ("pls", "cca")
+            and fusion_weighting_mode in {"ridge_stacking", "lasso_stacking"}
+        ):
+            log.warning(
+                "[TabICL] %s cross-decomposition is incompatible with stacking fusion "
+                "(each modality has different Y-score basis). Falling back to equal-weight fusion.",
+                cross_decomposition.upper(),
+            )
+            fusion_weighting_mode = "none"
         self.fusion_weighting_mode = fusion_weighting_mode
         self.stacking_alpha = float(stacking_alpha)
         self.uncertainty_weight_epsilon = float(uncertainty_weight_epsilon)
@@ -1212,22 +1267,67 @@ class TabICLMultiviewModel(BaseModel):
         )
 
         rep_pca = _make_decomposition(
-            self.x_decomposition, x_effective_components
+            self.x_decomposition,
+            x_effective_components,
+            ica_algorithm=self.ica_algorithm,
+            ica_fun=self.ica_fun,
         )
-        gene_pca = _make_decomposition(
-            self.y_decomposition, y_effective_components
-        )
+
         # NMF requires non-negative input; shift per-feature if needed.
         x_nmf_shift: np.ndarray | None = None
         y_nmf_shift: np.ndarray | None = None
+        cross_decomp: PLSRegression | CCA | None = None
+
         x_for_decomp = x_train_scaled
-        y_for_decomp = y_train_scaled
         if self.x_decomposition == "nmf":
             x_for_decomp, x_nmf_shift = _shift_nonneg(x_train_scaled)
-        if self.y_decomposition == "nmf":
-            y_for_decomp, y_nmf_shift = _shift_nonneg(y_train_scaled)
-        x_train_pca_raw = rep_pca.fit_transform(x_for_decomp)
-        y_train_pca = gene_pca.fit_transform(y_for_decomp)
+
+        if self.cross_decomposition in ("pls", "cca"):
+            CrossDecompClass = PLSRegression if self.cross_decomposition == "pls" else CCA
+
+            # CCA constraint: n_components <= min(n_samples, n_features, n_targets)
+            if self.cross_decomposition == "cca":
+                cca_max = min(
+                    x_for_decomp.shape[0], x_for_decomp.shape[1], y_train_scaled.shape[1]
+                )
+                if y_effective_components > cca_max:
+                    log.warning(
+                        "[TabICL] CCA n_components capped from %d to %d "
+                        "(min of n_samples=%d, n_features=%d, n_targets=%d)",
+                        y_effective_components,
+                        cca_max,
+                        x_for_decomp.shape[0],
+                        x_for_decomp.shape[1],
+                        y_train_scaled.shape[1],
+                    )
+                    y_effective_components = cca_max
+
+            cross_decomp = CrossDecompClass(
+                n_components=y_effective_components,
+                scale=self.cross_decomp_scale,
+                max_iter=self.cross_decomp_max_iter,
+                tol=self.cross_decomp_tol,
+            )
+            cross_decomp.fit(x_for_decomp, y_train_scaled)
+
+            # Use sklearn's transform(X, Y) → (X_scores, Y_scores)
+            x_train_pca_raw, y_train_pca = cross_decomp.transform(
+                x_for_decomp, y_train_scaled
+            )
+            y_train_pca = y_train_pca.astype(np.float32)
+            gene_pca = cross_decomp  # unified reference for inverse transform
+        else:
+            gene_pca = _make_decomposition(
+                self.y_decomposition,
+                y_effective_components,
+                ica_algorithm=self.ica_algorithm,
+                ica_fun=self.ica_fun,
+            )
+            y_for_decomp = y_train_scaled
+            if self.y_decomposition == "nmf":
+                y_for_decomp, y_nmf_shift = _shift_nonneg(y_train_scaled)
+            x_train_pca_raw = rep_pca.fit_transform(x_for_decomp)
+            y_train_pca = gene_pca.fit_transform(y_for_decomp)
         x_requested_components = int(self.x_pca_n_components)
 
         # Keep X embedding width consistent across modalities by zero-padding
@@ -1287,16 +1387,24 @@ class TabICLMultiviewModel(BaseModel):
                 x_query_scaled = np.maximum(
                     x_query_scaled + x_nmf_shift[None, :], 0.0
                 ).astype(np.float32)
-            x_query_pca = _pad_x_pca(rep_pca.transform(x_query_scaled))
             # Also project true values to decomposition space for stacking
             y_true_scaled = (
                 gene_scaler.transform(y_true) if gene_scaler is not None else y_true
             )
-            if y_nmf_shift is not None:
-                y_true_scaled = np.maximum(
-                    y_true_scaled + y_nmf_shift[None, :], 0.0
-                ).astype(np.float32)
-            y_true_pca = gene_pca.transform(y_true_scaled).astype(np.float32)
+
+            if self.cross_decomposition in ("pls", "cca"):
+                x_scores, y_scores = cross_decomp.transform(
+                    x_query_scaled, y_true_scaled
+                )
+                x_query_pca = _pad_x_pca(x_scores)
+                y_true_pca = y_scores.astype(np.float32)
+            else:
+                x_query_pca = _pad_x_pca(rep_pca.transform(x_query_scaled))
+                if y_nmf_shift is not None:
+                    y_true_scaled = np.maximum(
+                        y_true_scaled + y_nmf_shift[None, :], 0.0
+                    ).astype(np.float32)
+                y_true_pca = gene_pca.transform(y_true_scaled).astype(np.float32)
             split_payloads[split_name] = {
                 "labels": labels,
                 "y_true": y_true,
@@ -1343,9 +1451,14 @@ class TabICLMultiviewModel(BaseModel):
 
         for split_name, payload in split_payloads.items():
             # Inverse project decomposition-space predictions back to gene-expression space.
-            mean_gene_scaled = gene_pca.inverse_transform(payload["mean_pca"])
-            if y_nmf_shift is not None:
-                mean_gene_scaled = mean_gene_scaled - y_nmf_shift[None, :]
+            if self.cross_decomposition in ("pls", "cca"):
+                mean_gene_scaled = _cross_decomp_y_inverse_transform(
+                    cross_decomp, payload["mean_pca"]
+                )
+            else:
+                mean_gene_scaled = gene_pca.inverse_transform(payload["mean_pca"])
+                if y_nmf_shift is not None:
+                    mean_gene_scaled = mean_gene_scaled - y_nmf_shift[None, :]
             mean_gene = (
                 gene_scaler.inverse_transform(mean_gene_scaled)
                 if gene_scaler is not None
@@ -1400,6 +1513,7 @@ class TabICLMultiviewModel(BaseModel):
             "gene_pca": gene_pca,
             "gene_scaler": gene_scaler,
             "y_nmf_shift": y_nmf_shift,
+            "cross_decomp": cross_decomp,
         }
 
     def fit(
@@ -1451,13 +1565,16 @@ class TabICLMultiviewModel(BaseModel):
             strict=self.strict_split_checks,
         )
         log.info(
-            "[TabICL] Starting fit: fold=%d, modalities=%d, x_%s=%d, y_%s=%d, batch_key=%s, fusion_weighting_mode=%s",
+            "[TabICL] Starting fit: fold=%d, modalities=%d, x_%s=%d, y_%s=%d, cross_decomp=%s, ica_algo=%s, ica_fun=%s, batch_key=%s, fusion_weighting_mode=%s",
             fold_id,
             len(self.modality_pickle_paths),
             self.x_decomposition,
             self.x_pca_n_components,
             self.y_decomposition,
             self.y_pca_n_components,
+            self.cross_decomposition,
+            self.ica_algorithm,
+            self.ica_fun,
             self.batch_key,
             self.fusion_weighting_mode,
         )
@@ -1533,6 +1650,7 @@ class TabICLMultiviewModel(BaseModel):
                     "gene_pca": fit_out["gene_pca"],
                     "gene_scaler": fit_out["gene_scaler"],
                     "y_nmf_shift": fit_out["y_nmf_shift"],
+                    "cross_decomp": fit_out["cross_decomp"],
                 }
             except (ValueError, FileNotFoundError, KeyError, TypeError) as exc:
                 dropped_modalities[modality_name] = str(exc)
@@ -1911,6 +2029,12 @@ class TabICLMultiviewModel(BaseModel):
             "fusion_weighting_mode": self.fusion_weighting_mode,
             "x_pca_n_components": int(self.x_pca_n_components),
             "y_pca_n_components": int(self.y_pca_n_components),
+            "cross_decomposition": self.cross_decomposition,
+            "cross_decomp_max_iter": self.cross_decomp_max_iter,
+            "cross_decomp_tol": self.cross_decomp_tol,
+            "cross_decomp_scale": self.cross_decomp_scale,
+            "ica_algorithm": self.ica_algorithm,
+            "ica_fun": self.ica_fun,
             "n_genes": int(gene_matrix.shape[1]),
             "gene_names": gene_names,
             "fused_counts": {

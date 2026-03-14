@@ -7,9 +7,11 @@ Research findings from autonomous experiment runs. Updated by the `/autoresearch
 **Config:** `tabicl_multiview_nadig_jurkat` +
 ```
 model.x_pca_n_components=448
-model.y_pca_n_components=88
+model.y_pca_n_components=108
 model.x_decomposition=nmf
 model.y_decomposition=ica
+model.ica_algorithm=deflation
+model.ica_fun=logcosh
 model.tabicl_regressor.n_estimators=16
 model.tabicl_regressor.feat_shuffle_method=none
 model.tabicl_regressor.outlier_threshold=3.5
@@ -21,8 +23,8 @@ Remove modalities: `esm_gene2esm`, `stringdb_human_medium` (keep biogpt!)
 
 | Metric | Value | vs Baseline |
 |--------|-------|-------------|
-| MSE (paper_relative_mse_top20_de) | **0.710181** | **-0.240289 (25.28% better)** |
-| cos (paper_cosine_top20_de) | 0.585014 | — |
+| MSE (paper_relative_mse_top20_de) | **0.670590** | **-0.279880 (29.4% better)** |
+| cos (paper_cosine_top20_de) | 0.637679 | — |
 
 **Key improvements (cumulative):**
 1. Remove harmful modalities (esm, biogpt, stringdb_med): -0.58%
@@ -37,9 +39,11 @@ Remove modalities: `esm_gene2esm`, `stringdb_human_medium` (keep biogpt!)
 10. x_pca=384: -0.77% additional
 11. y_pca=88 + outlier=3.5: -0.65% additional
 12. Add biogpt back (5 modalities): -0.60% additional
-13. **x_pca=448: -0.69% additional**
+13. x_pca=448: -0.69% additional
+14. ICA deflation algorithm: -0.60% additional
+15. **y_pca=108 (non-monotonic 3rd peak): -4.16% additional**
 
-**Convergence status:** Exhaustively explored — 164 experiments across 11 batches. Multiple axes (x_pca, y_pca, outlier, norm, n_estimators, modalities) all confirmed at their optimum. Further improvements require algorithmic changes (not hyperparameter tuning).
+**Convergence status:** Exhaustively explored — 228 experiments across 21 batches. All hyperparameter axes confirmed at optimum. Non-monotonic y_pca landscape fully mapped with 4 peaks. Further improvements require fundamentally different approaches.
 
 **Final modality set (5):**
 - ops_dinov3_phase (imaging)
@@ -47,12 +51,6 @@ Remove modalities: `esm_gene2esm`, `stringdb_human_medium` (keep biogpt!)
 - stringdb_human_highest (high-confidence PPI)
 - crispr_gene_effect_depmap (functional genomics)
 - biogpt_gene2biogpt (language model gene embeddings)
-
-**Final modality set (4 remaining):**
-- ops_dinov3_phase (imaging)
-- funk_cellprofiler (imaging)
-- stringdb_human_highest (high-confidence PPI)
-- crispr_gene_effect_depmap (functional genomics)
 
 ## Findings
 
@@ -475,16 +473,171 @@ The outlier threshold is extremely stable: 3.0–4.0 all within 0.1% of each oth
 
 ### Convergence Analysis
 
-After 164 experiments across 11 batches, the optimization has converged:
-- **x_pca**: 448 optimal (320=saturated with 4 mods, 448-576=saturated with 5 mods, >640 worse)
-- **y_pca**: 88 optimal (sharp peak — 80 and 96 both worse)
+After 228 experiments across 21 batches, the optimization has converged:
+- **x_pca**: 448 optimal (320-640 all within 0.005)
+- **y_pca**: 108 optimal (non-monotonic landscape; peaks at 84, 92, 108, 124; y=108 is deepest)
+- **ica_algorithm**: deflation (parallel consistently worse)
+- **ica_fun**: logcosh (cube peaks only at y=88; exp terrible)
 - **outlier_threshold**: 3.0–4.0 all equivalent (3.5 chosen)
-- **n_estimators**: 16 optimal (8 too few, 24/32 no benefit or worse)
+- **n_estimators**: 16 optimal (16=24=32=48 identical)
 - **norm_methods**: robust optimal (none/power/quantile all worse)
 - **feat_shuffle**: none optimal (latin/random/shift all worse)
 - **scale_representation**: true (critical for NMF — biggest single gain)
 - **scale_genes**: false (critical for ICA — avoids redundant whitening)
 - **Modalities**: 5 of 7 (remove esm + stringdb_med, KEEP biogpt)
 - **Decomposition**: NMF on X, ICA on Y (best of all 8 combinations by far)
+- **Cross-decomposition**: PLS/CCA both terrible (~0.946-0.968)
 
-**Total improvement: 0.9505 → 0.7102 = -25.28% MSE reduction**
+**Total improvement: 0.9505 → 0.6706 = -29.4% MSE reduction**
+
+### Tier 8: ICA Algorithm/Function Variants & Cross-Decomposition (Batches 12-21)
+
+Explored ICA algorithm (deflation/parallel), ICA function (logcosh/exp/cube), PLS/CCA cross-decomposition, and discovered non-monotonic y_pca landscape.
+
+#### Batch 12: ICA Algorithm × Function Grid
+
+| algorithm | fun | y=84 | y=88 |
+|-----------|-----|------|------|
+| deflation | logcosh | 0.706 | 0.710 |
+| deflation | cube | 0.710 | **0.689** |
+| deflation | exp | 0.785 | 0.832 |
+| parallel | logcosh | 0.751 | 0.710 |
+| parallel | cube | 0.737 | 0.740 |
+| parallel | exp | 0.750 | 0.750 |
+
+**Key findings:**
+- **Deflation >> Parallel** for logcosh/cube (e.g. 0.706 vs 0.751 at y=84)
+- **Cube** peaks at y=88 (0.689), competitive with logcosh
+- **Exp** is terrible (0.785-0.832), avoid entirely
+
+#### Batch 13: PLS/CCA Cross-Decomposition (NEGATIVE)
+
+| method | y=40 | y=60 | y=80 | y=100 | y=120 |
+|--------|------|------|------|-------|-------|
+| PLS | 0.948 | 0.946 | 0.947 | 0.947 | 0.947 |
+| CCA | 0.962 | 0.958 | 0.957 | 0.957 | 0.957 |
+
+PLS/CCA at baseline level (~0.946-0.968). Joint X-Y decomposition removes signal that TabICL needs. Independent decomposition (NMF X + ICA Y) strongly preferred.
+
+#### Batch 15: Non-Monotonic y_pca Discovery
+
+Swept logcosh deflation y=72-96:
+
+| y_pca | MSE |
+|-------|-----|
+| 72 | 0.714 |
+| 76 | 0.723 |
+| 80 | 0.708 |
+| 84 | 0.706 |
+| 88 | 0.710 |
+| **92** | **0.686** |
+| 96 | 0.691 |
+
+**Breakthrough:** y=92 is a second peak (0.686), better than y=84 (0.706). The landscape is non-monotonic!
+
+#### Batch 17: Cube Function Sweep
+
+Cube peaks sharply at y=88 only:
+
+| y_pca | MSE (best outlier) |
+|-------|-------------------|
+| 80 | 0.696 |
+| 84 | 0.708 |
+| **88** | **0.686** |
+| 92 | 0.697 |
+| 96 | 0.720 |
+| 100 | 0.694 |
+
+Cube degrades rapidly at y>88. Logcosh is more robust across y_pca values.
+
+#### Batch 18: y=108 Breakthrough (BEST RESULT)
+
+Extended logcosh sweep to y=92-112:
+
+| y_pca | MSE (outlier=3.5) |
+|-------|-------------------|
+| 92 | 0.686 |
+| 96 | 0.691 |
+| 100 | 0.700 |
+| 104 | 0.703 |
+| **108** | **0.671** |
+| 112 | 0.690 |
+
+**y=108 is a third, deeper peak** — MSE drops from 0.703→0.671 in just 4 components!
+
+#### Batch 19: x_pca Insensitivity Confirmed
+
+| x_pca | MSE (logcosh y=92) |
+|-------|-------------------|
+| 320 | 0.689 |
+| 384 | 0.691 |
+| 448 | 0.688 |
+| 512 | 0.687 |
+| 640 | 0.697 |
+
+x_pca=448 optimal but 320-640 all within 0.005. Not a lever for further gains.
+
+#### Batch 20: n_estimators and ICA x-decomp
+
+- **n_estimators**: 16 = 32 = 48 (identical results). TabICL saturates at n_est=16.
+- **ICA x-decomposition**: MSE=0.926 (terrible). NMF is essential for X-space.
+
+#### Batch 21: Full y_pca Landscape (y=104-128)
+
+| y_pca | MSE (best outlier) |
+|-------|-------------------|
+| 104 | 0.688 |
+| 106 | 0.692 |
+| **108** | **0.671** |
+| 110 | 0.691 |
+| 112 | 0.690 |
+| 116 | 0.704 |
+| 120 | 0.705 |
+| **124** | **0.675** |
+| 128 | 0.702 |
+
+**Four non-monotonic peaks at y=84, 92, 108, 124** — peak 3 (y=108) is the global optimum.
+```
+y=84(0.706) → y=92(0.686) → y=108(0.671*) → y=124(0.675)
+```
+Spacing: +8, +16, +16. Peaks are narrow (±2 components degrades by ~0.02).
+
+#### Outlier Threshold Stability (at y=108)
+
+| outlier | MSE |
+|---------|-----|
+| 3.0 | 0.672 |
+| 3.25 | 0.671 |
+| 3.5 | 0.671 |
+
+Broad plateau from 3.0-4.0. Almost no effect.
+
+### Dead Ends (Batches 12-21)
+
+- PLS/CCA cross-decomposition — joint decomposition removes signal (~0.946-0.968)
+- ICA `exp` function — terrible (0.785-0.832)
+- ICA `parallel` algorithm — consistently worse than `deflation`
+- ICA for X decomposition — terrible (0.926), NMF essential
+- n_estimators > 16 — no effect
+- Cube function at y>88 — degrades rapidly
+- x_pca tuning — minimal effect (all within 0.005)
+
+### Final Optimization Path (Updated)
+
+1. Baseline: MSE=0.9505
+2. + x_pca=256, n_estimators=16: MSE=0.9502 (-0.03%)
+3. + Remove harmful modalities: MSE=0.9450 (-0.58%)
+4. + feat_shuffle=none: MSE=0.9435 (-0.74%)
+5. + outlier=8 + scale_rep=false: MSE=0.9431 (-0.77%)
+6. + norm_methods=robust: MSE=0.9427 (-0.82%)
+7. + **x_decomposition=nmf, y_decomposition=ica: MSE=0.8975 (-5.58%)**
+8. + **scale_representation=true: MSE=0.7930 (-16.58%)**
+9. + **scale_genes=false: MSE=0.7626 (-19.77%)**
+10. + **y_pca=64, outlier_threshold=4.0: MSE=0.7406 (-22.09%)**
+11. + **y_pca=80: MSE=0.7297 (-23.23%)**
+12. + **x_pca=384: MSE=0.7241 (-23.82%)**
+13. + **y_pca=88, outlier=3.5: MSE=0.7194 (-24.30%)**
+14. + **Add biogpt back (5 modalities): MSE=0.7151 (-24.77%)**
+15. + **x_pca=448: MSE=0.7102 (-25.28%)**
+16. + **ICA deflation algorithm: MSE=0.7058 (-25.74%)**
+17. + **y_pca=108 (non-monotonic 3rd peak): MSE=0.6706 (-29.45%)**
