@@ -909,6 +909,7 @@ class TabICLMultiviewModel(BaseModel):
         ica_fun: str = "logcosh",
         ica_n_seeds: int = 1,
         ica_r2_threshold: float = 0.0,
+        ica_ensemble_y_values: list[int] | None = None,
         concat_modality_features: bool = False,
         scale_representation: bool = True,
         scale_genes: bool = True,
@@ -969,6 +970,10 @@ class TabICLMultiviewModel(BaseModel):
         self.ica_fun = ica_fun
         self.ica_n_seeds = max(1, int(ica_n_seeds))
         self.ica_r2_threshold = float(ica_r2_threshold)
+        if ica_ensemble_y_values is not None:
+            self.ica_ensemble_y_values = [int(v) for v in ica_ensemble_y_values]
+        else:
+            self.ica_ensemble_y_values = None
         self.concat_modality_features = bool(concat_modality_features)
         self.scale_representation = bool(scale_representation)
         self.scale_genes = bool(scale_genes)
@@ -1217,6 +1222,7 @@ class TabICLMultiviewModel(BaseModel):
         gene_index: Mapping[str, int],
         gene_matrix: np.ndarray,
         ica_random_state: int = 42,
+        y_pca_override: int | None = None,
     ) -> dict[str, Any]:
         modality_start = time.perf_counter()
         available = set(feature_map.keys()) & set(gene_index.keys())
@@ -1247,7 +1253,8 @@ class TabICLMultiviewModel(BaseModel):
         if max_valid_x <= 1 or max_valid_y <= 1:
             raise ValueError("Insufficient train samples/features for PCA + TabICL.")
         x_effective_components = min(int(self.x_pca_n_components), int(max_valid_x))
-        y_effective_components = min(int(self.y_pca_n_components), int(max_valid_y))
+        y_pca_target = int(y_pca_override) if y_pca_override is not None else int(self.y_pca_n_components)
+        y_effective_components = min(y_pca_target, int(max_valid_y))
         x_padding_applied = x_effective_components < int(self.x_pca_n_components)
         log.info(
             "[TabICL][%s] feature_dim=%d train_n=%d x_%s(requested=%d,effective=%d,padded=%s) y_%s(requested=%d,effective=%d)",
@@ -1259,7 +1266,7 @@ class TabICLMultiviewModel(BaseModel):
             x_effective_components,
             x_padding_applied,
             self.y_decomposition,
-            int(self.y_pca_n_components),
+            y_pca_target,
             y_effective_components,
         )
 
@@ -1544,7 +1551,7 @@ class TabICLMultiviewModel(BaseModel):
             "x_pca_requested_components": int(self.x_pca_n_components),
             "x_pca_effective_components": int(x_effective_components),
             "x_pca_padding_applied": bool(x_padding_applied),
-            "y_pca_requested_components": int(self.y_pca_n_components),
+            "y_pca_requested_components": y_pca_target,
             "y_pca_effective_components": int(y_effective_components),
             # Decomposition transformers for stacking inverse transform
             "gene_pca": gene_pca,
@@ -1946,12 +1953,67 @@ class TabICLMultiviewModel(BaseModel):
                     pkl_path=pkl_path,
                     control_label=self.control_label,
                 )
+                # Determine ensembling strategy
                 n_seeds = (
                     self.ica_n_seeds
                     if self.y_decomposition == "ica" and self.ica_n_seeds > 1
                     else 1
                 )
-                if n_seeds <= 1:
+                ensemble_y = (
+                    self.ica_ensemble_y_values
+                    if self.y_decomposition == "ica"
+                    and self.ica_ensemble_y_values is not None
+                    and len(self.ica_ensemble_y_values) > 1
+                    else None
+                )
+
+                if ensemble_y is not None:
+                    # Cross-peak ICA ensembling: run at each y_pca value,
+                    # average gene-space predictions
+                    peak_outs = []
+                    for y_val in ensemble_y:
+                        log.info(
+                            "[TabICL] Cross-peak y=%d (%d/%d) for '%s'",
+                            y_val,
+                            len(peak_outs) + 1,
+                            len(ensemble_y),
+                            modality_name,
+                        )
+                        peak_out = self._fit_single_modality(
+                            modality_name=modality_name,
+                            feature_map=feature_map,
+                            fold_splits=fold_splits,
+                            gene_index=gene_index,
+                            gene_matrix=gene_matrix,
+                            y_pca_override=y_val,
+                        )
+                        peak_outs.append(peak_out)
+                    fit_out = peak_outs[-1]
+                    for sn in ("val", "test"):
+                        st = fit_out["split_tables"][sn]
+                        preds = [
+                            po["split_tables"][sn]["predictions"]
+                            for po in peak_outs
+                        ]
+                        varis = [
+                            po["split_tables"][sn]["variance_predictions"]
+                            for po in peak_outs
+                        ]
+                        if preds and preds[0].shape[0] > 0:
+                            st["predictions"] = np.mean(
+                                preds, axis=0
+                            ).astype(np.float32)
+                            st["mean_predictions"] = st["predictions"]
+                            st["variance_predictions"] = np.mean(
+                                varis, axis=0
+                            ).astype(np.float32)
+                    log.info(
+                        "[TabICL] Ensembled %d cross-peak y values %s for '%s'",
+                        len(ensemble_y),
+                        ensemble_y,
+                        modality_name,
+                    )
+                elif n_seeds <= 1:
                     fit_out = self._fit_single_modality(
                         modality_name=modality_name,
                         feature_map=feature_map,
