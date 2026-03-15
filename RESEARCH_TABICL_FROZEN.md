@@ -612,7 +612,7 @@ Spacing: +8, +16, +16. Peaks are narrow (±2 components degrades by ~0.02).
 
 Broad plateau from 3.0-4.0. Almost no effect.
 
-### Dead Ends (Batches 12-21)
+### Dead Ends (Batches 12-24)
 
 - PLS/CCA cross-decomposition — joint decomposition removes signal (~0.946-0.968)
 - ICA `exp` function — terrible (0.785-0.832)
@@ -621,6 +621,9 @@ Broad plateau from 3.0-4.0. Almost no effect.
 - n_estimators > 16 — no effect
 - Cube function at y>88 — degrades rapidly
 - x_pca tuning — minimal effect (all within 0.005)
+- **R² component filtering (Batch 22)** — catastrophic at any threshold >0. Even r2=0.01 jumps from 0.667→0.968. All ICA components contribute useful signal after inverse transform; zeroing any destroys predictions.
+- **Multi-seed ICA ensembling (Batch 23)** — all seed counts worse than single-seed. At y=108: 3 seeds→0.692, 5→0.696, 10→0.696 (vs 0.667 single-seed). At other peaks: y=84 3-seeds→0.687 (vs 0.698 single — slight improvement), y=92→0.692 (vs 0.686 — worse), y=124→0.697 (vs 0.675 — worse). The y=108 peak is likely a "lucky" ICA initialization; averaging dilutes that signal.
+- **Concatenated modality features (Batch 24)** — dramatically worse (best 0.959 at x=64, all others >1.0). Per-modality TabICL + fusion far outperforms single TabICL on concatenated NMF scores. The heterogeneous feature space from mixed modalities is too hard for TabICL.
 
 ### Final Optimization Path (Updated)
 

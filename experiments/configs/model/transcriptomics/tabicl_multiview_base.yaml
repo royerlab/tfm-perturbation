@@ -23,6 +23,9 @@ cross_decomp_tol: 1.0e-6
 cross_decomp_scale: false
 ica_algorithm: parallel
 ica_fun: logcosh
+ica_n_seeds: 1
+ica_r2_threshold: 0.0
+concat_modality_features: false
 scale_representation: true
 scale_genes: true
 # Fusion behavior:
