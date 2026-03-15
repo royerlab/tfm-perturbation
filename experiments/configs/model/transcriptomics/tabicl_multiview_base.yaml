@@ -25,6 +25,7 @@ ica_algorithm: parallel
 ica_fun: logcosh
 ica_n_seeds: 1
 ica_r2_threshold: 0.0
+ica_ensemble_y_values: null
 concat_modality_features: false
 scale_representation: true
 scale_genes: true
