@@ -253,3 +253,7 @@ id	commit	val_mse_top20	val_cos_top20	val_mse_std	val_cos_std	status	description
 251	46a00ab	0.687241	0.570399	0.000000	0.000000	discard	multi-seed ICA n_seeds=3 y=84	config+model
 252	46a00ab	0.692434	0.562553	0.000000	0.000000	discard	multi-seed ICA n_seeds=3 y=92	config+model
 253	46a00ab	0.697375	0.542582	0.000000	0.000000	discard	multi-seed ICA n_seeds=3 y=124	config+model
+254	29f587e	0.679600	0.000000	0.000000	0.000000	discard	cross-peak ICA ensemble y=[84,92,108,124]	config+model
+255	29f587e	0.679000	0.000000	0.000000	0.000000	discard	cross-peak ICA ensemble y=[92,108]	config+model
+256	29f587e	0.671449	0.636059	0.000000	0.000000	discard	cross-peak ICA ensemble y=[92,108,124]	config+model
+257	29f587e	0.672950	0.640700	0.000000	0.000000	discard	cross-peak ICA ensemble y=[104,108,112]	config+model

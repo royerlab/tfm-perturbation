@@ -43,7 +43,7 @@ Remove modalities: `esm_gene2esm`, `stringdb_human_medium` (keep biogpt!)
 14. ICA deflation algorithm: -0.60% additional
 15. **y_pca=108 (non-monotonic 3rd peak): -4.16% additional**
 
-**Convergence status:** Exhaustively explored — 228 experiments across 21 batches. All hyperparameter axes confirmed at optimum. Non-monotonic y_pca landscape fully mapped with 4 peaks. Further improvements require fundamentally different approaches.
+**Convergence status:** Exhaustively explored — 257 experiments across 25 batches. All hyperparameter axes confirmed at optimum. Non-monotonic y_pca landscape fully mapped with 4 peaks. ICA ensembling (multi-seed and cross-peak) confirmed dead ends. Further improvements require fundamentally different approaches.
 
 **Final modality set (5):**
 - ops_dinov3_phase (imaging)
@@ -612,7 +612,24 @@ Spacing: +8, +16, +16. Peaks are narrow (±2 components degrades by ~0.02).
 
 Broad plateau from 3.0-4.0. Almost no effect.
 
-### Dead Ends (Batches 12-24)
+#### Batch 25: Cross-Peak ICA Ensembling
+
+Average gene-space predictions from ICA decompositions at different y_pca peak values.
+Unlike multi-seed (Batch 23) which varies random_state at fixed y, this runs ICA at
+fundamentally different y_pca peaks, each producing a different number of independent components.
+
+| Experiment | y_pca values | val MSE | vs Best (0.6706) |
+|-----------|-------------|---------|-----------------|
+| 25a | [84,92,108,124] | 0.6796 | +1.3% worse |
+| 25b | [92,108] | 0.6790 | +1.3% worse |
+| 25c | [92,108,124] | 0.6714 | +0.1% worse |
+| 25d | [104,108,112] | 0.6730 | +0.4% worse |
+
+**Conclusion:** All combinations worse than single-peak y=108 (0.6706). Closest was 25c
+([92,108,124]) at 0.6714. Pattern: fewer+closer peaks dilute less, but none improve.
+Cross-peak ensembling is a dead end — consistent with multi-seed results (Batch 23).
+
+### Dead Ends (Batches 12-25)
 
 - PLS/CCA cross-decomposition — joint decomposition removes signal (~0.946-0.968)
 - ICA `exp` function — terrible (0.785-0.832)
@@ -624,6 +641,7 @@ Broad plateau from 3.0-4.0. Almost no effect.
 - **R² component filtering (Batch 22)** — catastrophic at any threshold >0. Even r2=0.01 jumps from 0.667→0.968. All ICA components contribute useful signal after inverse transform; zeroing any destroys predictions.
 - **Multi-seed ICA ensembling (Batch 23)** — all seed counts worse than single-seed. At y=108: 3 seeds→0.692, 5→0.696, 10→0.696 (vs 0.667 single-seed). At other peaks: y=84 3-seeds→0.687 (vs 0.698 single — slight improvement), y=92→0.692 (vs 0.686 — worse), y=124→0.697 (vs 0.675 — worse). The y=108 peak is likely a "lucky" ICA initialization; averaging dilutes that signal.
 - **Concatenated modality features (Batch 24)** — dramatically worse (best 0.959 at x=64, all others >1.0). Per-modality TabICL + fusion far outperforms single TabICL on concatenated NMF scores. The heterogeneous feature space from mixed modalities is too hard for TabICL.
+- **Cross-peak ICA ensembling (Batch 25)** — averaging ICA predictions across different y_pca peaks. Best combo [92,108,124]→0.6714 (vs 0.6706 single y=108). All 4 combinations worse. Averaging across fundamentally different ICA decompositions dilutes the optimal y=108 signal, same conclusion as multi-seed.
 
 ### Final Optimization Path (Updated)
 
