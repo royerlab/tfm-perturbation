@@ -227,3 +227,29 @@ id	commit	val_mse_top20	val_cos_top20	val_mse_std	val_cos_std	status	description
 225	643bb9e	0.705154	0.586942	0.000000	0.000000	discard	ICA defl logcosh y=120 outlier=3.5	config+model
 226	643bb9e	0.674779	0.611793	0.000000	0.000000	keep	ICA defl logcosh y=124 (4th peak)	config+model
 227	643bb9e	0.702266	0.578519	0.000000	0.000000	discard	ICA defl logcosh y=128 outlier=3.5	config+model
+228	46a00ab	0.667066	0.581662	0.000000	0.000000	discard	R² filter r2=0.0 (ctrl, matches best)	config+model
+229	46a00ab	0.968141	0.386082	0.000000	0.000000	discard	R² filter r2=0.01 (catastrophic)	config+model
+230	46a00ab	0.968475	0.378507	0.000000	0.000000	discard	R² filter r2=0.05 (catastrophic)	config+model
+231	46a00ab	0.968399	0.399737	0.000000	0.000000	discard	R² filter r2=0.1 (catastrophic)	config+model
+232	46a00ab	0.968399	0.399737	0.000000	0.000000	discard	R² filter r2=0.2 (catastrophic)	config+model
+233	46a00ab	0.692017	0.555812	0.000000	0.000000	discard	multi-seed ICA n_seeds=3 y=108 (worse)	config+model
+234	46a00ab	0.959175	0.262392	0.000000	0.000000	discard	concat_features x=64 y=108	config+model
+235	46a00ab	1.551591	0.436120	0.000000	0.000000	discard	concat_features x=128 y=108	config+model
+236	46a00ab	1.946224	0.408370	0.000000	0.000000	discard	concat_features x=256 y=108	config+model
+237	46a00ab	1.867205	0.403999	0.000000	0.000000	discard	concat_features x=448 y=108	config+model
+238	46a00ab	1.137351	0.473494	0.000000	0.000000	discard	concat_features x=128 y=64	config+model
+239	46a00ab	1.192269	0.459877	0.000000	0.000000	discard	concat_features x=128 y=80	config+model
+240	46a00ab	1.633218	0.429947	0.000000	0.000000	discard	concat_features x=128 y=92	config+model
+241	46a00ab	1.562553	0.435729	0.000000	0.000000	discard	concat_features x=128 y=108 (dup)	config+model
+242	46a00ab	1.614757	0.458901	0.000000	0.000000	discard	concat_features x=128 y=128	config+model
+243	46a00ab	1.364965	0.437123	0.000000	0.000000	discard	concat_features x=256 y=64	config+model
+244	46a00ab	1.409890	0.429215	0.000000	0.000000	discard	concat_features x=256 y=80	config+model
+245	46a00ab	2.027771	0.408350	0.000000	0.000000	discard	concat_features x=256 y=92	config+model
+246	46a00ab	1.930551	0.409334	0.000000	0.000000	discard	concat_features x=256 y=108 (dup)	config+model
+247	46a00ab	2.141554	0.434321	0.000000	0.000000	discard	concat_features x=256 y=128	config+model
+248	46a00ab	0.968399	0.399737	0.000000	0.000000	discard	R² filter r2=0.3 (catastrophic)	config+model
+249	46a00ab	0.695702	0.552231	0.000000	0.000000	discard	multi-seed ICA n_seeds=5 y=108	config+model
+250	46a00ab	0.695837	0.552566	0.000000	0.000000	discard	multi-seed ICA n_seeds=10 y=108	config+model
+251	46a00ab	0.687241	0.570399	0.000000	0.000000	discard	multi-seed ICA n_seeds=3 y=84	config+model
+252	46a00ab	0.692434	0.562553	0.000000	0.000000	discard	multi-seed ICA n_seeds=3 y=92	config+model
+253	46a00ab	0.697375	0.542582	0.000000	0.000000	discard	multi-seed ICA n_seeds=3 y=124	config+model
