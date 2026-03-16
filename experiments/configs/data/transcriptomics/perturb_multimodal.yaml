@@ -1,0 +1,17 @@
+# @package data
+# perturb_multimodal transcriptomics data configuration
+defaults:
+  - /data/transcriptomics/default
+
+modality: transcriptomics
+dataset: perturb_multimodal
+split_id: 0
+
+data_file_path: /hpc/projects/icd.fast.ops/multpert/perturb_multimodal/processed/perturb_multi_rna_filtered.zarr
+split_json_path: /hpc/projects/icd.fast.ops/multpert/perturb_multimodal/processed/fold_splits_rna.json
+
+perturbation_key: target_gene
+control_label: control
+
+output_dir: ${data.base_output_dir}/${data.dataset}
+degs_cache_dir: /hpc/projects/icd.fast.ops/multpert/perturb_multimodal/processed/degs

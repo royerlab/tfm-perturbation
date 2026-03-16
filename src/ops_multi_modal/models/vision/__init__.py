@@ -2,5 +2,5 @@
 
 __all__ = []
 
-# Import models if available
-# Vision models will be added here as they're implemented
+# Vision model implementations are not part of this repository yet.
+# Config files under experiments/configs/model/vision/ are placeholders.

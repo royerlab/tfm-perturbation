@@ -1,0 +1,20 @@
+# @package datamodule
+_target_: ops_multi_modal.datamodules.cellxstate.CellxstateLightningDataModule
+
+rna_zarr_path: /hpc/projects/icd.fast.ops/multpert/cellxstate/adata_cropseq.zarr
+imaging_zarr_path: /hpc/projects/icd.fast.ops/multpert/cellxstate/adata_ops_cellprofiler_pseudoguide.zarr
+# Must be a directory containing seed_<split_id>.json files.
+split_dir: /hpc/projects/icd.fast.ops/multpert/cellxstate
+split_id: 0
+
+n_images: 3
+batch_size: 128
+num_workers: 4
+sample_genes: none
+genes_seq_len: null
+seed: ${seed}
+drop_last: false
+pin_memory: false
+rna_batch_col: Batch
+perturbation_col: perturbation
+perturbation_label_key: perturbation

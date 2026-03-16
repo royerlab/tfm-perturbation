@@ -1,4 +1,6 @@
 # Simple CNN model configuration (baseline)
+# NOTE: Placeholder config. `ops_multi_modal.models.vision.SimpleCNN`
+# is not implemented in this repository yet.
 _target_: ops_multi_modal.models.vision.SimpleCNN
 
 # Modality

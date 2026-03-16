@@ -1,0 +1,23 @@
+# TabICL fine-tuned (ContextTuner) on Cellxstate (train.py entrypoint)
+# Usage:
+# /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_finetuned_cellxstate
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/cellxstate
+  - model: transcriptomics/tabicl_finetuned_base
+  - modality: ???
+  - datamodule: presage
+  - logger: tabicl_wandb_finetune
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval
+
+hydra:
+  run:
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    subdir: ${hydra.job.num}

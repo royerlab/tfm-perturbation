@@ -1,0 +1,9 @@
+defaults:
+  - /model/transcriptomics/presage/base@_here_
+
+learning_rate: 1.35e-3
+weight_decay: 1.0e-15
+batch_size: 256
+item_hidden_size: 1024
+pathway_item_hidden_size: 256
+pathway_item_nlayers: 3

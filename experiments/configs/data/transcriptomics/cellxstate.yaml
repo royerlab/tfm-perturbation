@@ -1,0 +1,20 @@
+# @package data
+# Cellxstate transcriptomics data configuration - PATHS ONLY
+defaults:
+  - transcriptomics/default
+
+# Data paths
+data_path: /hpc/projects/icd.fast.ops/multpert/cellxstate/adata_cropseq.zarr
+
+# Modality
+modality: transcriptomics
+
+# Perturbation and context variables
+perturbation_key: perturbation  # Column in .obs to use as label (case-sensitive)
+context_key: null  # Optional column(s) in .obs for stratification context
+
+# Output directory
+output_dir: ${data.base_output_dir}/${hydra:runtime.choices.data}
+
+# Note: Gene selection, preprocessing (log_transform, scale, etc.) are model-specific
+# and should be specified in model configs, not here

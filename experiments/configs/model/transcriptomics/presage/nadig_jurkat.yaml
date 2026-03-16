@@ -1,0 +1,6 @@
+defaults:
+  - /model/transcriptomics/presage/base@_here_
+
+learning_rate: 1.46e-3
+weight_decay: 1.0e-15
+batch_size: 16

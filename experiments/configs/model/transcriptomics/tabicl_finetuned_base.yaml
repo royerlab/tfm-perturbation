@@ -1,0 +1,69 @@
+_target_: ops_multi_modal.models.transcriptomics.tabicl_finetuned.TabICLFineTunedModel
+modality: transcriptomics
+
+# Data/split wiring
+split_json_path: ${data.split_json_path}
+split_id: ${data.split_id}
+control_label: ${data.control_label}
+perturbation_key: perturbation
+batch_key: Batch
+
+# PCA behavior
+x_pca_n_components: 128
+y_pca_n_components: 32
+scale_representation: true
+scale_genes: true
+
+# Fusion behavior
+fusion_weighting_mode: none
+uncertainty_weight_epsilon: 1.0e-8
+
+# ContextTuner fine-tuning parameters
+n_context_tokens: 16
+n_steps: 1000
+tuning_lr: 1e-3
+tuning_weight_decay: 1e-5
+context_fraction: 0.8
+kl_weight: 0.0
+use_context_only: false
+tuning_device: null
+log_every_n_steps: 50
+eval_every_n_steps: 200
+
+# TabICL checkpoint config (used by ContextTuner.from_pretrained)
+tabicl_regressor:
+  n_estimators: 8
+  norm_methods: null
+  feat_shuffle_method: latin
+  outlier_threshold: 4.0
+  batch_size: null
+  model_path: /hpc/projects/icd.fast.ops/multpert/presage/cache/tabicl-regressor-v2-20260212.ckpt
+  allow_auto_download: true
+  checkpoint_version: tabicl-regressor-v2-20260212.ckpt
+  device: null
+  use_amp: false
+  use_fa3: false
+  offload_mode: auto
+  disk_offload_dir: null
+  random_state: 42
+  n_jobs: null
+  verbose: false
+  inference_config: null
+
+# Empty modality_pickle_paths - user MUST provide via modality config group
+modality_pickle_paths: {}
+
+# PRESAGE evaluator resources
+presage_data_root: /hpc/projects/icd.fast.ops/multpert/presage/data
+degs_cache_dir: ${data.degs_cache_dir}
+log_raw_eval_metrics: true
+log_progress_every_components: 10
+log_timing: true
+log_device_info: true
+strict_split_checks: true
+
+# train.py compatibility fields
+batch_size: 128
+max_epochs: 1
+accelerator: auto
+devices: auto
