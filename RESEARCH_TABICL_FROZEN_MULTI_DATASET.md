@@ -358,9 +358,90 @@ Root cause: 2-second stagger between Hydra --multirun submissions is insufficien
 Python startup takes 4-8 seconds. Future fix: increase to 5-10 second stagger or use
 unique `hydra.sweep.dir` overrides per experiment.
 
+## Phase 4: K562 Failure Mode Diagnostic
+
+Date: 2026-03-16. Systematic spectral/structural analysis of WHY K562 fails.
+
+Since all NMF+ICA runs on K562 produce MSE > 1.0 and no X-side or Y-side intervention helps,
+this phase characterizes the perturbation response matrix structure across all 4 datasets
+to identify the root cause. Script: `experiments/scripts/diagnose_k562.py`.
+
+### Phase 4a: Spectral Characterization (SVD)
+
+| Dataset | n_perts | n_genes | rank_50 | rank_80 | rank_90 | rank_95 | decay_rate | median_kurtosis |
+|---------|---------|---------|---------|---------|---------|---------|------------|-----------------|
+| K562 | 2057 | 8563 | 28 | 465 | 900 | 1270 | 0.00084 | 27.5 |
+| HepG2 | 2346 | 6332 | 58 | 676 | 1125 | 1492 | 0.00076 | 16.5 |
+| RPE1 | 2393 | 8749 | 2 | 177 | 612 | 1069 | 0.00082 | 26.6 |
+| Jurkat | 2353 | 6257 | 179 | 778 | 1203 | 1551 | 0.00080 | 28.2 |
+
+**Hypothesis 1 REJECTED: Flat spectrum.** K562 rank_90=900 is *lower* than HepG2 (1125) and Jurkat (1203).
+RPE1, which benefits MOST from NMF+ICA (-40%), has the LOWEST rank_90 (612). Effective dimensionality
+does not explain the failure.
+
+**Hypothesis 3 REJECTED: Gaussian components.** All datasets have high excess kurtosis (median 16–28)
+and ~100% supergaussian components. ICA converges for all. The ICA/PCA MSE ratio is ~0.999 for ALL
+datasets — ICA is essentially a rotation of PCA everywhere, not just K562.
+
+### Phase 4b: Perturbation Effect Sizes
+
+| Dataset | logFC std | median L2 effect | sparsity (|logFC|<0.01) | kurtosis |
+|---------|-----------|-------------------|------------------------|----------|
+| **K562** | **0.061** | **4.56** | **20.4%** | **21.95** |
+| HepG2 | 0.129 | 8.81 | 8.4% | 4.86 |
+| RPE1 | 0.111 | 8.86 | 14.6% | 19.59 |
+| Jurkat | 0.105 | 7.15 | 10.2% | 4.75 |
+
+**Hypothesis 2 CONFIRMED: Weak effects (PRIMARY CAUSE).** K562 logFC std is 0.061 — roughly **HALF**
+of the next-smallest dataset (Jurkat at 0.105). Median per-perturbation L2 effect size is 4.56 vs
+7.2–8.9 for others. K562 sparsity is 20.4% (2.4x HepG2). The high element-wise kurtosis (21.95)
+indicates heavy tails with many near-zero values — most perturbations produce negligible expression changes.
+
+### Phase 4c: Signal Capture & Decomposition Quality
+
+| Dataset | PCA signal capture @k=128 | PCA recon MSE | ICA recon MSE | NMF recon MSE |
+|---------|--------------------------|---------------|---------------|---------------|
+| K562 | **0.442** (best) | 0.00136 | 0.00136 | 0.00141 |
+| HepG2 | 0.270 | 0.00739 | 0.00737 | 0.00766 |
+| RPE1 | 0.403 | 0.00275 | 0.00275 | 0.00289 |
+| Jurkat | 0.246 | 0.00605 | 0.00604 | 0.00623 |
+
+Paradoxically, K562 has the BEST PCA signal capture of DE gene variance (44% vs 25–40%).
+PCA already extracts what signal exists efficiently — there's just not enough structured signal
+for basis rotation (ICA/NMF) to improve upon. NMF+ICA is rearranging mostly noise.
+
+**Hypothesis 4 INVERTED: NMF shift.** K562 has the SMALLEST NMF shift (L2=35.7 vs 46–51),
+because its logFC values are smaller in magnitude. NMF convergence fails (max_iter=500) for ALL
+datasets equally.
+
+### Root Cause Summary
+
+K562's NMF+ICA failure is caused by **weak perturbation effects**:
+- LogFC std ~2x smaller than other datasets
+- Effect sizes ~2x smaller
+- 2x more near-zero values
+- PCA already captures available signal efficiently
+
+NMF+ICA cannot help because there is insufficient structured signal to redistribute.
+The decomposition rearranges noise rather than meaningful biological variation.
+
+### Implications
+
+1. **NMF+ICA is not the right intervention for K562** — the bottleneck is signal magnitude, not basis choice
+2. Potential avenues: stronger normalization, cell-count weighting, filtering to perturbations with detectable effects, or alternative feature spaces
+3. The finding that RPE1 benefits most despite having the lowest effective rank is consistent: RPE1's signal is concentrated in few dimensions with decent magnitude, so basis rotation finds better structure
+
+### Diagnostic Outputs
+
+- Script: `experiments/scripts/diagnose_k562.py`
+- Results TSV: `k562_diagnostic_results.tsv`
+- Figures: `results/k562_diagnostic/phase{1,2,3}_*.png`
+- Full report: `results/k562_diagnostic/RESEARCH_K562_DIAGNOSTIC.md`
+
 ## Output Directories
 
 - nadig_hepg2: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/tabicl_frozen_nadig_hepg2_autoresearch/`
 - replogle_k562: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/tabicl_frozen_replogle_k562_autoresearch/`
 - replogle_rpe1: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/tabicl_frozen_replogle_rpe1_autoresearch/`
 - Results TSV: `multi_dataset_autoresearch_results.tsv` (100 experiments with status column)
+- K562 diagnostic TSV: `k562_diagnostic_results.tsv` (4-phase spectral/structural analysis)
