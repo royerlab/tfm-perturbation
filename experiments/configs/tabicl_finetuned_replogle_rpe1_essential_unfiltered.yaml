@@ -13,7 +13,7 @@ defaults:
 seed: 42
 mode: train_and_eval
 
-logger.project: tabicl_finetune
+logger.project: tabicl_finetune_test
 
 hydra:
   run:
