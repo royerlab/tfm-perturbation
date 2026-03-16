@@ -11,28 +11,60 @@ This skill runs an autonomous research loop, adapted from [Karpathy's autoresear
 
 Arguments: $ARGUMENTS
 
+## Folder Organization
+
+All autoresearch outputs live under `autoresearch/` at the repo root, organized by campaign:
+
+```
+autoresearch/
+├── plot_autoresearch.py              # Shared plotting script
+├── nadig_jurkat/                     # Single-dataset campaign
+│   ├── RESEARCH_TABICL_FROZEN.md
+│   ├── RESEARCH_TABICL_FROZEN_NADIG_JURKAT.md
+│   ├── autoresearch_results.tsv
+│   └── *.pdf, *.png                  # Plots
+├── multi_dataset/                    # Cross-dataset validation campaign
+│   ├── RESEARCH_TABICL_FROZEN_MULTI_DATASET.md
+│   ├── multi_dataset_autoresearch_results.tsv
+│   └── *.pdf, *.png
+├── k562_diagnostic/                  # Failure mode diagnostic
+│   ├── RESEARCH_K562_DIAGNOSTIC.md
+│   ├── k562_diagnostic_results.tsv
+│   └── k562_diagnostic_phase*.tsv
+└── <new_campaign>/                   # Future campaigns follow same pattern
+    ├── RESEARCH_<CAMPAIGN>.md
+    ├── <campaign>_results.tsv
+    └── *.pdf, *.png
+```
+
+Each campaign folder contains:
+- **`RESEARCH_*.md`** — Interpretive log with findings, tables, and conclusions
+- **`*_results.tsv`** — Machine-readable experiment results (TSV, not CSV)
+- **Plots** (PDF/PNG) — Visualizations of results
+
 ## Setup
 
 1. **Parse arguments**: The first token of `$ARGUMENTS` is `<config-name>` (e.g. `presage_cellxstate`). Remaining tokens are Hydra overrides (e.g. `modality=dinov3_phase data.split_id=0`). If no `data.split_id` override is provided, default to `data.split_id=0` for fast single-fold iteration.
 
 2. **Create the branch**: `git checkout -b autoresearch/<config-name>-$(date +%Y%m%d)` from the current branch. The branch must not already exist.
 
-3. **Read the in-scope files** for full context:
+3. **Create the campaign folder**: `mkdir -p autoresearch/<campaign-name>/` where `<campaign-name>` is a short descriptive slug (e.g. `nadig_jurkat`, `multi_dataset`, `k562_diagnostic`).
+
+4. **Read the in-scope files** for full context:
    - `experiments/configs/<config-name>.yaml` — the top-level experiment config.
    - Follow its `defaults` list to read the model config group (e.g. `experiments/configs/model/transcriptomics/presage/base.yaml`).
    - Follow the model config's `_target_` to read the model Python source (e.g. `src/ops_multi_modal/models/transcriptomics/presage.py`).
    - `experiments/scripts/train.py` — the training entry point.
    - `.claude/LEARNINGS.md` — critical project-specific knowledge.
 
-4. **Initialize `autoresearch_results.tsv`** in the repo root with the header row:
+5. **Initialize `autoresearch/<campaign>/results.tsv`** with the header row:
    ```
    id	commit	val_mse_top20	val_cos_top20	status	description	code_changes
    ```
-   This file is untracked by git (add to `.gitignore` if not already).
 
-5. **Run baseline**: Execute the experiment as-is to establish the starting metrics. Log as experiment 0 with status `baseline`.
+6. **Run baseline**: Execute the experiment as-is to establish the starting metrics. Log as experiment 0 with status `baseline`.
 
-6. **Confirm and go**: Print the baseline results and begin the experiment loop.
+7. **Confirm and go**: Print the baseline results and begin the experiment loop.
 
 ## Running Experiments
 
@@ -96,7 +128,7 @@ If the JSON file does not exist, the run crashed. Run `tail -50 run.log` to read
 
 ## Results TSV
 
-Log every experiment to `autoresearch_results.tsv` (tab-separated, NOT comma-separated).
+Log every experiment to `autoresearch/<campaign>/results.tsv` (tab-separated, NOT comma-separated).
 
 Columns:
 
@@ -126,7 +158,7 @@ id	commit	val_mse_top20	val_cos_top20	status	description	code_changes
 
 LOOP FOREVER:
 
-1. **Review state**: Read `autoresearch_results.tsv` to see what has been tried and what the current best is. Read the current model code/configs to identify opportunities.
+1. **Review state**: Read `autoresearch/<campaign>/results.tsv` to see what has been tried and what the current best is. Read the current model code/configs to identify opportunities.
 
 2. **Propose**: Come up with ONE specific, atomic experimental idea. Each experiment tests exactly one hypothesis. State it clearly in one sentence before implementing.
 
@@ -152,9 +184,9 @@ LOOP FOREVER:
    - **If equal or worse**: Status = `discard`. Revert: `git revert HEAD --no-edit`.
    - **If crashed**: Status = `crash`. Revert: `git revert HEAD --no-edit`.
 
-8. **Log**: Append a row to `autoresearch_results.tsv`.
+8. **Log**: Append a row to `autoresearch/<campaign>/results.tsv`.
 
-9. **Update RESEARCH.md**: After every 3 experiments (or after any `keep`), update `.claude/RESEARCH.md` with:
+9. **Update RESEARCH.md**: After every 3 experiments (or after any `keep`), update the campaign's `RESEARCH_*.md` in `autoresearch/<campaign>/` with:
    - Current best metric and what achieved it
    - High-level patterns observed (what kinds of changes help/hurt)
    - Emerging hypotheses for future experiments

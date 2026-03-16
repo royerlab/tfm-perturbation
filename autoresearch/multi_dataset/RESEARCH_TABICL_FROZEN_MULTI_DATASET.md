@@ -434,14 +434,14 @@ The decomposition rearranges noise rather than meaningful biological variation.
 ### Diagnostic Outputs
 
 - Script: `experiments/scripts/diagnose_k562.py`
-- Results TSV: `k562_diagnostic_results.tsv`
+- Results TSV: `autoresearch/k562_diagnostic/k562_diagnostic_results.tsv`
 - Figures: `results/k562_diagnostic/phase{1,2,3}_*.png`
-- Full report: `results/k562_diagnostic/RESEARCH_K562_DIAGNOSTIC.md`
+- Full report: `autoresearch/k562_diagnostic/RESEARCH_K562_DIAGNOSTIC.md`
 
 ## Output Directories
 
 - nadig_hepg2: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/tabicl_frozen_nadig_hepg2_autoresearch/`
 - replogle_k562: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/tabicl_frozen_replogle_k562_autoresearch/`
 - replogle_rpe1: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/tabicl_frozen_replogle_rpe1_autoresearch/`
-- Results TSV: `multi_dataset_autoresearch_results.tsv` (100 experiments with status column)
-- K562 diagnostic TSV: `k562_diagnostic_results.tsv` (4-phase spectral/structural analysis)
+- Results TSV: `autoresearch/multi_dataset/multi_dataset_autoresearch_results.tsv` (100 experiments with status column)
+- K562 diagnostic TSV: `autoresearch/k562_diagnostic/k562_diagnostic_results.tsv` (4-phase spectral/structural analysis)
