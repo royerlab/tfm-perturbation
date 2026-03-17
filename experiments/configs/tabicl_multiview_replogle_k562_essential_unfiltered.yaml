@@ -13,7 +13,7 @@ defaults:
 seed: 42
 mode: train_and_eval
 
-logger.project: tabicl_multiview_autoresearch
+logger.project: tabicl_reproducible
 
 hydra:
   run:
