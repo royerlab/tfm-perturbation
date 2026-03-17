@@ -43,3 +43,13 @@ try:
     __all__.append("CatBoostMultiviewModel")
 except ImportError:
     pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.nonparametric_baselines import (  # noqa: F401
+        BootstrapErrorModel,
+        MeanBaselineModel,
+    )
+
+    __all__.extend(["BootstrapErrorModel", "MeanBaselineModel"])
+except ImportError:
+    pass

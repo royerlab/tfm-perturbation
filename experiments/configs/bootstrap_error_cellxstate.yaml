@@ -1,0 +1,15 @@
+# Bootstrap experimental error on cellxstate
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/cellxstate
+  - model: transcriptomics/bootstrap_error
+  - datamodule: presage
+  - logger: presage_wandb
+  - launcher: default
+  - _self_
+
+logger.project: cellxstate_comparison_baseline_error
+
+seed: 42
+mode: train_and_eval

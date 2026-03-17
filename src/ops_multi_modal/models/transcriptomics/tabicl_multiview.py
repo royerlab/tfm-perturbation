@@ -413,12 +413,12 @@ def _learn_stacking_weights(
     alpha: float,
     method: str,
 ) -> tuple[np.ndarray, list[str]]:
-    """Fit Ridge or Lasso stacking weights on validation split PCA predictions.
+    """Fit Ridge or Lasso stacking weights on validation gene-space predictions.
 
     Parameters
     ----------
     per_modality
-        Per-modality results with PCA-space predictions.
+        Per-modality results with gene-space predictions.
     split_name
         Split to fit on (typically "val").
     alpha
@@ -439,17 +439,23 @@ def _learn_stacking_weights(
 
     # Find common perturbations across all modalities
     pert_sets = [
-        set(per_modality[m][split_name]["perturbations"]) for m in modality_names
+        set(per_modality[m][split_name]["perturbations"])
+        for m in modality_names
     ]
-    common_perts = sorted(set.intersection(*pert_sets)) if pert_sets else []
+    common_perts = (
+        sorted(set.intersection(*pert_sets)) if pert_sets else []
+    )
 
     n_mod = len(modality_names)
     if not common_perts:
-        # Fallback to uniform weights if no common perturbations
         log.warning(
-            "[TabICL] No common perturbations for stacking; using uniform weights."
+            "[TabICL] No common perturbations for stacking; "
+            "using uniform weights."
         )
-        return np.ones(n_mod, dtype=np.float32) / n_mod, modality_names
+        return (
+            np.ones(n_mod, dtype=np.float32) / n_mod,
+            modality_names,
+        )
 
     # Build index for each modality
     per_mod_idx: dict[str, dict[str, int]] = {}
@@ -457,29 +463,32 @@ def _learn_stacking_weights(
         perts = per_modality[m][split_name]["perturbations"]
         per_mod_idx[m] = {p: i for i, p in enumerate(perts)}
 
-    # Stack predictions and targets in PCA space
-    # X_stack: (n_perts * n_pca_components, n_modalities)
-    # y_stack: (n_perts * n_pca_components,)
+    # Stack predictions and targets in gene space.
+    # X_stack: (n_perts * n_genes, n_modalities)
+    # y_stack: (n_perts * n_genes,)
     X_rows: list[np.ndarray] = []
     y_rows: list[np.ndarray] = []
 
     for pert in common_perts:
-        # Stack predictions from all modalities for this perturbation
         pert_preds: list[np.ndarray] = []
         for m in modality_names:
             idx = per_mod_idx[m][pert]
-            pred_pca = np.asarray(
-                per_modality[m][split_name]["mean_pca"], dtype=np.float32
-            )[idx]  # (n_pca_components,)
-            pert_preds.append(pred_pca)
+            pred_gene = np.asarray(
+                per_modality[m][split_name]["mean_predictions"],
+                dtype=np.float32,
+            )[idx]  # (n_genes,)
+            pert_preds.append(pred_gene)
 
-        # X for this perturbation: (n_pca_components, n_modalities)
+        # X: (n_genes, n_modalities)
         X_pert = np.stack(pert_preds, axis=1).astype(np.float32)
 
-        # y for this perturbation: (n_pca_components,) - from first modality
+        # y: (n_genes,) — true values are shared across modalities
         idx = per_mod_idx[modality_names[0]][pert]
         y_pert = np.asarray(
-            per_modality[modality_names[0]][split_name]["true_pca"], dtype=np.float32
+            per_modality[modality_names[0]][split_name][
+                "true_values"
+            ],
+            dtype=np.float32,
         )[idx]
 
         X_rows.append(X_pert)
@@ -492,7 +501,9 @@ def _learn_stacking_weights(
     if method == "ridge":
         model = Ridge(alpha=alpha, fit_intercept=False)
     elif method == "lasso":
-        model = Lasso(alpha=alpha, fit_intercept=False, max_iter=10000)
+        model = Lasso(
+            alpha=alpha, fit_intercept=False, max_iter=10000
+        )
     else:
         raise ValueError(f"Unknown stacking method: {method}")
 
@@ -500,7 +511,8 @@ def _learn_stacking_weights(
     weights = np.asarray(model.coef_, dtype=np.float32)
 
     log.info(
-        "[TabICL] Learned %s stacking weights (alpha=%.4f, n_common_perts=%d): %s",
+        "[TabICL] Learned %s stacking weights "
+        "(alpha=%.4f, n_common_perts=%d): %s",
         method,
         alpha,
         len(common_perts),
@@ -517,18 +529,16 @@ def _fuse_stacking_split(
     gene_matrix: np.ndarray,
     weights: np.ndarray,
     modality_order: list[str],
-    reference_gene_pca: Any,
-    reference_gene_scaler: Any | None,
-    reference_y_nmf_shift: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Fuse per-modality predictions using learned stacking weights.
 
-    Operates in PCA space, then inverse-transforms to gene space.
+    Operates directly in gene space to avoid inconsistent-basis
+    issues when modalities have different PCA decompositions.
 
     Parameters
     ----------
     per_modality
-        Per-modality results.
+        Per-modality results with gene-space predictions.
     split_name
         Split to fuse ("val" or "test").
     gene_index
@@ -539,16 +549,11 @@ def _fuse_stacking_split(
         Stacking weights of shape (n_modalities,).
     modality_order
         List of modality names corresponding to weight indices.
-    reference_gene_pca
-        PCA object fitted on training data.
-    reference_gene_scaler
-        StandardScaler object or None.
 
     Returns
     -------
     Fused predictions dict.
     """
-    # Get union of all perturbations
     split_union = sorted(
         {
             pert
@@ -560,9 +565,15 @@ def _fuse_stacking_split(
     if not split_union:
         return {
             "perturbations": [],
-            "predictions": np.zeros((0, n_genes), dtype=np.float32),
-            "variance_predictions": np.zeros((0, n_genes), dtype=np.float32),
-            "true_values": np.zeros((0, n_genes), dtype=np.float32),
+            "predictions": np.zeros(
+                (0, n_genes), dtype=np.float32
+            ),
+            "variance_predictions": np.zeros(
+                (0, n_genes), dtype=np.float32
+            ),
+            "true_values": np.zeros(
+                (0, n_genes), dtype=np.float32
+            ),
             "coverage": {},
             "n_modalities_used": np.zeros((0,), dtype=np.int64),
         }
@@ -573,22 +584,26 @@ def _fuse_stacking_split(
         perts = per_modality[m][split_name]["perturbations"]
         per_mod_idx[m] = {p: i for i, p in enumerate(perts)}
 
-    # Get PCA dimension from first modality
-    first_mod = next(iter(per_modality.values()))
-    n_pca = np.asarray(first_mod[split_name]["mean_pca"]).shape[1]
-
-    # Allocate outputs
-    fused_pca = np.zeros((len(split_union), n_pca), dtype=np.float32)
-    fused_var_pca = np.zeros((len(split_union), n_pca), dtype=np.float32)
-    true_values = np.zeros((len(split_union), n_genes), dtype=np.float32)
-    n_modalities_used = np.zeros((len(split_union),), dtype=np.int64)
+    # Allocate outputs in gene space
+    predictions = np.zeros(
+        (len(split_union), n_genes), dtype=np.float32
+    )
+    variances = np.zeros(
+        (len(split_union), n_genes), dtype=np.float32
+    )
+    true_values = np.zeros(
+        (len(split_union), n_genes), dtype=np.float32
+    )
+    n_modalities_used = np.zeros(
+        (len(split_union),), dtype=np.int64
+    )
     coverage: dict[str, dict[str, Any]] = {}
 
-    # Build modality index mapping to weight indices
-    mod_to_weight_idx = {m: i for i, m in enumerate(modality_order)}
+    mod_to_weight_idx = {
+        m: i for i, m in enumerate(modality_order)
+    }
 
     for row_idx, pert in enumerate(split_union):
-        # Collect available modalities for this perturbation
         available: list[str] = []
         available_weight_indices: list[int] = []
         pred_stack: list[np.ndarray] = []
@@ -600,16 +615,24 @@ def _fuse_stacking_split(
             pert_idx = per_mod_idx.get(m, {}).get(pert)
             if pert_idx is None:
                 continue
-            pred_pca = np.asarray(
-                per_modality[m][split_name]["mean_pca"], dtype=np.float32
+            pred = np.asarray(
+                per_modality[m][split_name][
+                    "mean_predictions"
+                ],
+                dtype=np.float32,
             )[pert_idx]
-            var_pca = np.asarray(
-                per_modality[m][split_name]["variance_pca"], dtype=np.float32
+            var = np.asarray(
+                per_modality[m][split_name][
+                    "variance_predictions"
+                ],
+                dtype=np.float32,
             )[pert_idx]
             available.append(m)
-            available_weight_indices.append(mod_to_weight_idx[m])
-            pred_stack.append(pred_pca)
-            var_stack.append(var_pca)
+            available_weight_indices.append(
+                mod_to_weight_idx[m]
+            )
+            pred_stack.append(pred)
+            var_stack.append(var)
 
         if not pred_stack:
             continue
@@ -622,57 +645,53 @@ def _fuse_stacking_split(
             weight_sum = float(len(avail_weights))
         avail_weights = avail_weights / weight_sum
 
-        # Weighted sum in PCA space
-        pred_arr = np.stack(pred_stack, axis=0)  # (n_avail, n_pca)
+        pred_arr = np.stack(pred_stack, axis=0)
         var_arr = np.stack(var_stack, axis=0)
 
-        fused_pca[row_idx] = np.sum(
-            pred_arr * avail_weights[:, None], axis=0, dtype=np.float32
-        )
-        fused_var_pca[row_idx] = np.sum(
-            var_arr * avail_weights[:, None], axis=0, dtype=np.float32
-        )
+        predictions[row_idx] = np.sum(
+            pred_arr * avail_weights[:, None],
+            axis=0,
+            dtype=np.float32,
+        ).astype(np.float32)
+        variances[row_idx] = np.sum(
+            var_arr * avail_weights[:, None],
+            axis=0,
+            dtype=np.float32,
+        ).astype(np.float32)
 
         n_modalities_used[row_idx] = len(available)
-        true_values[row_idx] = gene_matrix[gene_index[pert]]
+        true_values[row_idx] = gene_matrix[
+            gene_index[pert]
+        ].astype(np.float32)
         coverage[pert] = {
             "available_modalities": available,
             "n_available": len(available),
-            "weights": {m: float(avail_weights[i]) for i, m in enumerate(available)},
+            "weights": {
+                m: float(avail_weights[i])
+                for i, m in enumerate(available)
+            },
         }
 
-    # Inverse transform PCA -> gene space
     valid = n_modalities_used > 0
-    fused_pca_valid = fused_pca[valid]
-    fused_var_pca_valid = fused_var_pca[valid]
-
-    # Inverse decomposition
-    fused_gene_scaled = reference_gene_pca.inverse_transform(fused_pca_valid)
-    if reference_y_nmf_shift is not None:
-        fused_gene_scaled = fused_gene_scaled - reference_y_nmf_shift[None, :]
-    if reference_gene_scaler is not None:
-        fused_gene = reference_gene_scaler.inverse_transform(fused_gene_scaled)
-    else:
-        fused_gene = fused_gene_scaled
-
-    # Approximate variance in gene space
-    components_sq = np.square(_reconstruction_components(reference_gene_pca))
-    var_gene_scaled = fused_var_pca_valid @ components_sq
-    if reference_gene_scaler is not None and hasattr(reference_gene_scaler, "scale_"):
-        scale_sq = np.square(np.asarray(reference_gene_scaler.scale_, dtype=np.float32))
-        var_gene = var_gene_scaled * scale_sq[None, :]
-    else:
-        var_gene = var_gene_scaled
-
     return {
-        "perturbations": [split_union[i] for i in np.flatnonzero(valid)],
-        "predictions": fused_gene.astype(np.float32),
+        "perturbations": [
+            split_union[i] for i in np.flatnonzero(valid)
+        ],
+        "predictions": predictions[valid].astype(np.float32),
         "variance_predictions": np.clip(
-            var_gene.astype(np.float32), a_min=0.0, a_max=None
+            variances[valid].astype(np.float32),
+            a_min=0.0,
+            a_max=None,
         ),
         "true_values": true_values[valid].astype(np.float32),
-        "coverage": {k: coverage[k] for k in split_union if k in coverage},
-        "n_modalities_used": n_modalities_used[valid].astype(np.int64),
+        "coverage": {
+            k: coverage[k]
+            for k in split_union
+            if k in coverage
+        },
+        "n_modalities_used": n_modalities_used[valid].astype(
+            np.int64
+        ),
     }
 
 
@@ -716,8 +735,9 @@ def _build_rna_logfc_adata(
             func=["sum", "count_nonzero"],
         )
     pseudobulk.X = pseudobulk.layers["sum"]
-    sc.pp.normalize_total(pseudobulk, inplace=True)
-    sc.pp.log1p(pseudobulk)
+    if pseudobulk.X.max() > 1000:
+        sc.pp.normalize_total(pseudobulk, inplace=True)
+        sc.pp.log1p(pseudobulk)
 
     perturb_labels = pseudobulk.obs[perturbation_key].astype(str).to_numpy()
     perturb_matrix = to_dense_float32(pseudobulk.X)
@@ -815,6 +835,111 @@ def _resolve_eval_aux_files(
         / f"ncells_per_perturbation_seed_{seed}.json",
     }
     return {key: str(path) if path.exists() else "None" for key, path in files.items()}
+
+
+def _build_presage_evaluator(
+    adata: ad.AnnData,
+    perturbation_key: str,
+    control_label: str,
+    gene_names: list[str],
+    fold_splits: Mapping[str, list[str]],
+    gene_index: Mapping[str, int],
+    gene_matrix: np.ndarray,
+    degs: dict[str, Any],
+    presage_data_root: Path | None,
+    dataset_name: str,
+    seed: int,
+    deg_cache_dir: Path | None = None,
+) -> tuple[
+    PresageEvaluatorWrapper,
+    np.ndarray | None,
+    np.ndarray | None,
+]:
+    """Build a :class:`PresageEvaluatorWrapper` and training GT.
+
+    Encapsulates the shared adata normalisation, ctrl_mean
+    computation, aux-file resolution, evaluator construction, and
+    training ground-truth preparation that is duplicated across
+    every model's ``fit()`` method.
+
+    Returns
+    -------
+    evaluator
+        Ready-to-use evaluator.
+    train_eval_keys
+        Perturbation keys for training GT (or *None*).
+    train_eval_tgts
+        Gene-space ground truth for training perts (or *None*).
+    """
+    single_cells = adata.copy()
+    if single_cells.X.max() > 1000:
+        sc.pp.normalize_total(single_cells, inplace=True)
+        sc.pp.log1p(single_cells)
+    single_cells.obs["gene"] = (
+        single_cells.obs[perturbation_key].astype(str)
+    )
+    ctrl_cells = single_cells[
+        single_cells.obs["gene"] == control_label
+    ].copy()
+    ctrl_mean = np.asarray(
+        ctrl_cells.X.mean(axis=0), dtype=np.float32
+    ).ravel()
+
+    train_splits = np.array(
+        [
+            p
+            for p in fold_splits["train"]
+            if p != control_label
+        ],
+        dtype=object,
+    )
+
+    aux_files = _resolve_eval_aux_files(
+        presage_data_root=presage_data_root,
+        dataset_name=dataset_name,
+        seed=seed,
+    )
+
+    evaluator = PresageEvaluatorWrapper(
+        var_names=gene_names,
+        degs=degs,
+        ctrl_cells=ctrl_cells,
+        train_splits=train_splits,
+        single_cells=single_cells,
+        ctrl_mean=ctrl_mean,
+        dataset=dataset_name,
+        seed=seed,
+        geneset_file=aux_files["geneset_file"],
+        perturbation_cluster_file=aux_files[
+            "perturbation_cluster_file"
+        ],
+        ncells_per_perturbation_file=aux_files[
+            "ncells_per_perturbation_file"
+        ],
+    )
+
+    _train_eval_perts = [
+        p
+        for p in train_splits
+        if p in degs and p in gene_index
+    ]
+    train_eval_keys: np.ndarray | None = (
+        np.asarray(_train_eval_perts, dtype=object)
+        if _train_eval_perts
+        else None
+    )
+    train_eval_tgts: np.ndarray | None = (
+        np.vstack(
+            [
+                gene_matrix[gene_index[p]]
+                for p in _train_eval_perts
+            ]
+        ).astype(np.float32)
+        if _train_eval_perts
+        else None
+    )
+
+    return evaluator, train_eval_keys, train_eval_tgts
 
 
 def _validate_split_disjointness(
@@ -2126,12 +2251,6 @@ class TabICLMultiviewModel(BaseModel):
                 method=method,
             )
 
-            # Use first modality's decomposition/scaler as reference
-            ref_modality = stacking_modality_order[0]
-            reference_gene_pca = modality_results[ref_modality]["gene_pca"]
-            reference_gene_scaler = modality_results[ref_modality]["gene_scaler"]
-            reference_y_nmf_shift = modality_results[ref_modality]["y_nmf_shift"]
-
             # Convert to modality_weights dict for logging/saving
             modality_weights = {
                 m: {"stacking_weight": float(stacking_weights[i])}
@@ -2146,9 +2265,6 @@ class TabICLMultiviewModel(BaseModel):
                     gene_matrix=gene_matrix,
                     weights=stacking_weights,
                     modality_order=stacking_modality_order,
-                    reference_gene_pca=reference_gene_pca,
-                    reference_gene_scaler=reference_gene_scaler,
-                    reference_y_nmf_shift=reference_y_nmf_shift,
                 )
                 for split_name in ("val", "test")
             }
@@ -2194,7 +2310,9 @@ class TabICLMultiviewModel(BaseModel):
         )
 
         dataset_name = str(getattr(datamodule, "dataset", "presage"))
-        deg_cache_dir = self.degs_cache_dir or (logs_dir / "tabicl_multiview_degs")
+        deg_cache_dir = self.degs_cache_dir or (
+            logs_dir / "tabicl_multiview_degs"
+        )
         degs = compute_or_load_presage_degs(
             adata=adata,
             perturbation_key=self.perturbation_key,
@@ -2202,47 +2320,24 @@ class TabICLMultiviewModel(BaseModel):
             cache_dir=deg_cache_dir,
             top_n_genes=2000,
         )
-        single_cells = adata.copy()
-        sc.pp.normalize_total(single_cells, inplace=True)
-        sc.pp.log1p(single_cells)
-        single_cells.obs["gene"] = single_cells.obs[self.perturbation_key].astype(str)
-        ctrl_cells = single_cells[single_cells.obs["gene"] == self.control_label].copy()
-        ctrl_mean = np.mean(to_dense_float32(ctrl_cells.X), axis=0)
-        single_cells.X = to_dense_float32(single_cells.X) - ctrl_mean
-        train_splits = np.array(
-            [p for p in fold_splits["train"] if p != self.control_label], dtype=object
-        )
-        aux_files = _resolve_eval_aux_files(
-            presage_data_root=self.presage_data_root,
-            dataset_name=dataset_name,
-            seed=seed,
-        )
-        evaluator = PresageEvaluatorWrapper(
-            var_names=gene_names,
-            degs=degs,
-            ctrl_cells=ctrl_cells,
-            train_splits=train_splits,
-            single_cells=single_cells,
-            dataset=dataset_name,
-            seed=seed,
-            geneset_file=aux_files["geneset_file"],
-            perturbation_cluster_file=aux_files["perturbation_cluster_file"],
-            ncells_per_perturbation_file=aux_files["ncells_per_perturbation_file"],
+        evaluator, _train_eval_keys, _train_eval_tgts = (
+            _build_presage_evaluator(
+                adata=adata,
+                perturbation_key=self.perturbation_key,
+                control_label=self.control_label,
+                gene_names=gene_names,
+                fold_splits=fold_splits,
+                gene_index=gene_index,
+                gene_matrix=gene_matrix,
+                degs=degs,
+                presage_data_root=self.presage_data_root,
+                dataset_name=dataset_name,
+                seed=seed,
+            )
         )
         log.info(
-            "[TabICL] Running PRESAGE-style evaluation on fused val/test predictions..."
-        )
-        # Training ground truth for phenocopy evaluation.
-        _train_eval_perts = [p for p in train_splits if p in degs and p in gene_index]
-        _train_eval_keys = (
-            np.asarray(_train_eval_perts, dtype=object) if _train_eval_perts else None
-        )
-        _train_eval_tgts = (
-            np.vstack([gene_matrix[gene_index[p]] for p in _train_eval_perts]).astype(
-                np.float32
-            )
-            if _train_eval_perts
-            else None
+            "[TabICL] Running PRESAGE-style evaluation "
+            "on fused val/test predictions..."
         )
 
         val_raw, val_summary = evaluator.evaluate_split(

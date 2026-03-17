@@ -1,0 +1,13 @@
+# Bootstrap experimental error on nadig_jurkat
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/nadig_jurkat
+  - model: transcriptomics/bootstrap_error
+  - datamodule: presage
+  - logger: presage_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval

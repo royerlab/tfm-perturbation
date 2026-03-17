@@ -415,16 +415,15 @@ def test_fit_single_modality_x_pca_padding_metadata() -> None:
 
 def test_learn_stacking_weights_ridge() -> None:
     mod = _load_tabicl_multiview_module()
-    n_pca = 4
+    n_genes = 4
     per_modality = {
         "m1": {
             "val": {
                 "perturbations": ["A", "B"],
-                "mean_pca": np.asarray(
+                "mean_predictions": np.asarray(
                     [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]], dtype=np.float32
                 ),
-                "variance_pca": np.ones((2, n_pca), dtype=np.float32) * 0.1,
-                "true_pca": np.asarray(
+                "true_values": np.asarray(
                     [[0.8, 0.2, 0.0, 0.0], [0.1, 0.9, 0.0, 0.0]], dtype=np.float32
                 ),
             }
@@ -432,11 +431,10 @@ def test_learn_stacking_weights_ridge() -> None:
         "m2": {
             "val": {
                 "perturbations": ["A", "B"],
-                "mean_pca": np.asarray(
+                "mean_predictions": np.asarray(
                     [[0.5, 0.5, 0.0, 0.0], [0.5, 0.5, 0.0, 0.0]], dtype=np.float32
                 ),
-                "variance_pca": np.ones((2, n_pca), dtype=np.float32) * 0.1,
-                "true_pca": np.asarray(
+                "true_values": np.asarray(
                     [[0.8, 0.2, 0.0, 0.0], [0.1, 0.9, 0.0, 0.0]], dtype=np.float32
                 ),
             }
@@ -455,16 +453,15 @@ def test_learn_stacking_weights_ridge() -> None:
 
 def test_learn_stacking_weights_lasso() -> None:
     mod = _load_tabicl_multiview_module()
-    n_pca = 4
+    n_genes = 4
     per_modality = {
         "m1": {
             "val": {
                 "perturbations": ["A", "B"],
-                "mean_pca": np.asarray(
+                "mean_predictions": np.asarray(
                     [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]], dtype=np.float32
                 ),
-                "variance_pca": np.ones((2, n_pca), dtype=np.float32) * 0.1,
-                "true_pca": np.asarray(
+                "true_values": np.asarray(
                     [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]], dtype=np.float32
                 ),
             }
@@ -472,11 +469,10 @@ def test_learn_stacking_weights_lasso() -> None:
         "m2": {
             "val": {
                 "perturbations": ["A", "B"],
-                "mean_pca": np.asarray(
+                "mean_predictions": np.asarray(
                     [[0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0]], dtype=np.float32
                 ),
-                "variance_pca": np.ones((2, n_pca), dtype=np.float32) * 0.1,
-                "true_pca": np.asarray(
+                "true_values": np.asarray(
                     [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]], dtype=np.float32
                 ),
             }
@@ -495,22 +491,20 @@ def test_learn_stacking_weights_lasso() -> None:
 
 def test_learn_stacking_weights_no_common_perts_returns_uniform() -> None:
     mod = _load_tabicl_multiview_module()
-    n_pca = 2
+    n_genes = 2
     per_modality = {
         "m1": {
             "val": {
                 "perturbations": ["A"],
-                "mean_pca": np.asarray([[1.0, 0.0]], dtype=np.float32),
-                "variance_pca": np.ones((1, n_pca), dtype=np.float32),
-                "true_pca": np.asarray([[1.0, 0.0]], dtype=np.float32),
+                "mean_predictions": np.asarray([[1.0, 0.0]], dtype=np.float32),
+                "true_values": np.asarray([[1.0, 0.0]], dtype=np.float32),
             }
         },
         "m2": {
             "val": {
                 "perturbations": ["B"],
-                "mean_pca": np.asarray([[0.0, 1.0]], dtype=np.float32),
-                "variance_pca": np.ones((1, n_pca), dtype=np.float32),
-                "true_pca": np.asarray([[0.0, 1.0]], dtype=np.float32),
+                "mean_predictions": np.asarray([[0.0, 1.0]], dtype=np.float32),
+                "true_values": np.asarray([[0.0, 1.0]], dtype=np.float32),
             }
         },
     }
@@ -526,20 +520,7 @@ def test_learn_stacking_weights_no_common_perts_returns_uniform() -> None:
 
 def test_fuse_stacking_split_applies_weights() -> None:
     mod = _load_tabicl_multiview_module()
-    from sklearn.decomposition import PCA
-    from sklearn.preprocessing import StandardScaler
-
-    n_pca = 2
     n_genes = 4
-
-    # Create mock PCA and scaler
-    gene_pca = PCA(n_components=n_pca)
-    gene_scaler = StandardScaler()
-    # Fit on dummy data
-    np.random.seed(42)
-    dummy_genes = np.random.randn(10, n_genes).astype(np.float32)
-    scaled = gene_scaler.fit_transform(dummy_genes)
-    gene_pca.fit(scaled)
 
     gene_index = {"A": 0, "B": 1}
     gene_matrix = np.asarray(
@@ -550,15 +531,19 @@ def test_fuse_stacking_split_applies_weights() -> None:
         "m1": {
             "val": {
                 "perturbations": ["A", "B"],
-                "mean_pca": np.asarray([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32),
-                "variance_pca": np.ones((2, n_pca), dtype=np.float32) * 0.1,
+                "mean_predictions": np.asarray(
+                    [[1.0, 0.0, 0.5, 0.5], [0.0, 1.0, 0.5, 0.5]], dtype=np.float32
+                ),
+                "variance_predictions": np.ones((2, n_genes), dtype=np.float32) * 0.1,
             }
         },
         "m2": {
             "val": {
                 "perturbations": ["A", "B"],
-                "mean_pca": np.asarray([[0.0, 1.0], [1.0, 0.0]], dtype=np.float32),
-                "variance_pca": np.ones((2, n_pca), dtype=np.float32) * 0.2,
+                "mean_predictions": np.asarray(
+                    [[0.0, 1.0, 0.5, 0.5], [1.0, 0.0, 0.5, 0.5]], dtype=np.float32
+                ),
+                "variance_predictions": np.ones((2, n_genes), dtype=np.float32) * 0.2,
             }
         },
     }
@@ -573,8 +558,6 @@ def test_fuse_stacking_split_applies_weights() -> None:
         gene_matrix=gene_matrix,
         weights=weights,
         modality_order=modality_order,
-        reference_gene_pca=gene_pca,
-        reference_gene_scaler=gene_scaler,
     )
 
     assert fused["perturbations"] == ["A", "B"]
@@ -591,20 +574,10 @@ def test_fuse_stacking_split_applies_weights() -> None:
 
 def test_fuse_stacking_split_handles_missing_modalities() -> None:
     mod = _load_tabicl_multiview_module()
-    from sklearn.decomposition import PCA
-    from sklearn.preprocessing import StandardScaler
-
-    n_pca = 2
     n_genes = 4
 
-    gene_pca = PCA(n_components=n_pca)
-    gene_scaler = StandardScaler()
-    np.random.seed(42)
-    dummy_genes = np.random.randn(10, n_genes).astype(np.float32)
-    scaled = gene_scaler.fit_transform(dummy_genes)
-    gene_pca.fit(scaled)
-
     gene_index = {"A": 0, "B": 1, "C": 2}
+    np.random.seed(42)
     gene_matrix = np.random.randn(3, n_genes).astype(np.float32)
 
     # m1 has A, B; m2 has B, C
@@ -612,15 +585,19 @@ def test_fuse_stacking_split_handles_missing_modalities() -> None:
         "m1": {
             "val": {
                 "perturbations": ["A", "B"],
-                "mean_pca": np.asarray([[1.0, 0.0], [0.5, 0.5]], dtype=np.float32),
-                "variance_pca": np.ones((2, n_pca), dtype=np.float32) * 0.1,
+                "mean_predictions": np.asarray(
+                    [[1.0, 0.0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]], dtype=np.float32
+                ),
+                "variance_predictions": np.ones((2, n_genes), dtype=np.float32) * 0.1,
             }
         },
         "m2": {
             "val": {
                 "perturbations": ["B", "C"],
-                "mean_pca": np.asarray([[0.5, 0.5], [0.0, 1.0]], dtype=np.float32),
-                "variance_pca": np.ones((2, n_pca), dtype=np.float32) * 0.2,
+                "mean_predictions": np.asarray(
+                    [[0.5, 0.5, 0.5, 0.5], [0.0, 1.0, 0.5, 0.5]], dtype=np.float32
+                ),
+                "variance_predictions": np.ones((2, n_genes), dtype=np.float32) * 0.2,
             }
         },
     }
@@ -635,8 +612,6 @@ def test_fuse_stacking_split_handles_missing_modalities() -> None:
         gene_matrix=gene_matrix,
         weights=weights,
         modality_order=modality_order,
-        reference_gene_pca=gene_pca,
-        reference_gene_scaler=gene_scaler,
     )
 
     assert fused["perturbations"] == ["A", "B", "C"]

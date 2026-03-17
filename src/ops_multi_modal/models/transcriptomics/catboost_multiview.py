@@ -11,7 +11,6 @@ from typing import Any, Mapping
 
 import anndata as ad  # type: ignore[import-untyped]
 import numpy as np
-import scanpy as sc  # type: ignore[import-untyped]
 import torch
 from catboost import CatBoostRegressor  # type: ignore[import-untyped]
 from omegaconf import DictConfig, OmegaConf
@@ -19,12 +18,12 @@ from sklearn.decomposition import PCA  # type: ignore[import-untyped]
 from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 
 from ops_multi_modal.evaluation import (
-    PresageEvaluatorWrapper,
     compute_or_load_presage_degs,
 )
 from ops_multi_modal.models.base import BaseModel
 from ops_multi_modal.models.transcriptomics.tabicl_multiview import (
     _build_pickle_modality_table,
+    _build_presage_evaluator,
     _build_rna_logfc_adata,
     _fuse_equal_weight_split,
     _fuse_stacking_split,
@@ -32,7 +31,6 @@ from ops_multi_modal.models.transcriptomics.tabicl_multiview import (
     _learn_modality_uncertainty_calibration,
     _learn_stacking_weights,
     _normalize_labels,
-    _resolve_eval_aux_files,
     _split_labels_for_modality,
     _to_json_safe,
     _validate_eval_payload,
@@ -599,9 +597,6 @@ class CatBoostMultiviewModel(BaseModel):
                 alpha=self.stacking_alpha,
                 method=method,
             )
-            ref_modality = stacking_modality_order[0]
-            reference_gene_pca = modality_results[ref_modality]["gene_pca"]
-            reference_gene_scaler = modality_results[ref_modality]["gene_scaler"]
             modality_weights = {
                 m: {"stacking_weight": float(stacking_weights[i])}
                 for i, m in enumerate(stacking_modality_order)
@@ -614,8 +609,6 @@ class CatBoostMultiviewModel(BaseModel):
                     gene_matrix=gene_matrix,
                     weights=stacking_weights,
                     modality_order=stacking_modality_order,
-                    reference_gene_pca=reference_gene_pca,
-                    reference_gene_scaler=reference_gene_scaler,
                 )
                 for split_name in ("val", "test")
             }
@@ -662,7 +655,9 @@ class CatBoostMultiviewModel(BaseModel):
 
         # -- PRESAGE evaluation --
         dataset_name = str(getattr(datamodule, "dataset", "presage"))
-        deg_cache_dir = self.degs_cache_dir or (logs_dir / "catboost_multiview_degs")
+        deg_cache_dir = self.degs_cache_dir or (
+            logs_dir / "catboost_multiview_degs"
+        )
         degs = compute_or_load_presage_degs(
             adata=adata,
             perturbation_key=self.perturbation_key,
@@ -670,45 +665,24 @@ class CatBoostMultiviewModel(BaseModel):
             cache_dir=deg_cache_dir,
             top_n_genes=2000,
         )
-        single_cells = adata.copy()
-        sc.pp.normalize_total(single_cells, inplace=True)
-        sc.pp.log1p(single_cells)
-        single_cells.obs["gene"] = single_cells.obs[self.perturbation_key].astype(str)
-        ctrl_cells = single_cells[single_cells.obs["gene"] == self.control_label].copy()
-        ctrl_mean = np.mean(to_dense_float32(ctrl_cells.X), axis=0)
-        single_cells.X = to_dense_float32(single_cells.X) - ctrl_mean
-        train_splits = np.array(
-            [p for p in fold_splits["train"] if p != self.control_label], dtype=object
-        )
-        aux_files = _resolve_eval_aux_files(
-            presage_data_root=self.presage_data_root,
-            dataset_name=dataset_name,
-            seed=seed,
-        )
-        evaluator = PresageEvaluatorWrapper(
-            var_names=gene_names,
-            degs=degs,
-            ctrl_cells=ctrl_cells,
-            train_splits=train_splits,
-            single_cells=single_cells,
-            dataset=dataset_name,
-            seed=seed,
-            geneset_file=aux_files["geneset_file"],
-            perturbation_cluster_file=aux_files["perturbation_cluster_file"],
-            ncells_per_perturbation_file=aux_files["ncells_per_perturbation_file"],
-        )
-        log.info("[CatBoost] Running PRESAGE-style evaluation on fused val/test predictions...")
-        # Training ground truth for phenocopy evaluation.
-        _train_eval_perts = [p for p in train_splits if p in degs and p in gene_index]
-        _train_eval_keys = (
-            np.asarray(_train_eval_perts, dtype=object) if _train_eval_perts else None
-        )
-        _train_eval_tgts = (
-            np.vstack([gene_matrix[gene_index[p]] for p in _train_eval_perts]).astype(
-                np.float32
+        evaluator, _train_eval_keys, _train_eval_tgts = (
+            _build_presage_evaluator(
+                adata=adata,
+                perturbation_key=self.perturbation_key,
+                control_label=self.control_label,
+                gene_names=gene_names,
+                fold_splits=fold_splits,
+                gene_index=gene_index,
+                gene_matrix=gene_matrix,
+                degs=degs,
+                presage_data_root=self.presage_data_root,
+                dataset_name=dataset_name,
+                seed=seed,
             )
-            if _train_eval_perts
-            else None
+        )
+        log.info(
+            "[CatBoost] Running PRESAGE-style evaluation "
+            "on fused val/test predictions..."
         )
 
         val_raw, val_summary = evaluator.evaluate_split(

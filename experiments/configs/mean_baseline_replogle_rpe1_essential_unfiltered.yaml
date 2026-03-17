@@ -1,0 +1,13 @@
+# Mean baseline on replogle_rpe1_essential_unfiltered
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/replogle_rpe1_essential_unfiltered
+  - model: transcriptomics/mean_baseline
+  - datamodule: presage
+  - logger: presage_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval
