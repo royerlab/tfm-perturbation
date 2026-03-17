@@ -31,11 +31,25 @@ def _compute_pareto(kept: pd.DataFrame, mse_col: str) -> pd.DataFrame:
     return kept[is_new_best]
 
 
-@click.command()
-@click.argument("tsv_path", default="autoresearch_results.tsv", type=click.Path(exists=True))
-def main(tsv_path: str) -> None:
-    """Plot autoresearch progress from a TSV results file."""
-    tsv_path = Path(tsv_path)
+def _is_plottable(tsv_path: Path) -> bool:
+    """Check if a TSV has the experiment-tracking schema needed for plotting."""
+    try:
+        df = pd.read_csv(tsv_path, sep="\t", comment="#", nrows=3)
+    except Exception:
+        return False
+    has_status = "status" in df.columns
+    has_mse = "val_mse_top20" in df.columns or "val_mse" in df.columns
+    has_desc = "description" in df.columns or "exp_type" in df.columns
+    return has_status and has_mse and has_desc
+
+
+def _discover_plottable_tsvs(root: Path) -> list[Path]:
+    """Recursively find all plottable TSV files under root."""
+    return [t for t in sorted(root.rglob("*.tsv")) if _is_plottable(t)]
+
+
+def plot_tsv(tsv_path: Path) -> None:
+    """Plot autoresearch progress from a single TSV file."""
     df = pd.read_csv(tsv_path, sep="\t", comment="#")
     mse_col, desc_col, id_col = _detect_columns(df)
 
@@ -168,8 +182,29 @@ def main(tsv_path: str) -> None:
     out_stem = tsv_path.parent / tsv_path.stem
     fig.savefig(f"{out_stem}.png", dpi=150, bbox_inches="tight")
     fig.savefig(f"{out_stem}.pdf", bbox_inches="tight")
-    print(f"Saved: {out_stem}.png")
-    print(f"Saved: {out_stem}.pdf")
+    click.echo(f"Saved: {out_stem}.png")
+    click.echo(f"Saved: {out_stem}.pdf")
+    plt.close(fig)
+
+
+@click.command()
+@click.argument("path", default=".", type=click.Path(exists=True))
+def main(path: str) -> None:
+    """Plot autoresearch progress from a TSV file or discover projects in a directory."""
+    target = Path(path)
+
+    if target.is_file():
+        plot_tsv(target)
+    else:
+        tsvs = _discover_plottable_tsvs(target)
+        if not tsvs:
+            click.echo(f"No plottable TSV files found under {target}")
+            return
+        click.echo(f"Found {len(tsvs)} plottable TSV(s) under {target}:")
+        for tsv in tsvs:
+            click.echo(f"  Plotting {tsv.relative_to(target)} ...")
+            plot_tsv(tsv)
+        click.echo("Done.")
 
 
 if __name__ == "__main__":
