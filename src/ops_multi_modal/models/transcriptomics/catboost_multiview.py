@@ -187,37 +187,6 @@ class CatBoostMultiviewModel(BaseModel):
     # Logging helpers (same as TabICLMultiviewModel)
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _log_metrics(logger: Any | None, metrics: dict[str, float], step: int) -> None:
-        if logger is None:
-            return
-        try:
-            if hasattr(logger, "log_metrics"):
-                logger.log_metrics(metrics=metrics, step=step)
-                return
-            experiment = getattr(logger, "experiment", None)
-            if experiment is not None and hasattr(experiment, "log"):
-                payload = dict(metrics)
-                payload["step"] = step
-                experiment.log(payload)
-        except Exception as exc:
-            log.warning("Metric logging failed at step %s: %s", step, exc)
-
-    @staticmethod
-    def _sanitize_metric_key(key: str) -> str:
-        return str(key).replace("/", "_").replace(" ", "_")
-
-    def _build_metric_log_payload(
-        self, prefix: str, metrics: dict[str, Any]
-    ) -> dict[str, float]:
-        payload: dict[str, float] = {}
-        for key, value in metrics.items():
-            if not isinstance(value, (int, float, np.integer, np.floating)):
-                continue
-            metric_key = self._sanitize_metric_key(key)
-            payload[f"{prefix}/{metric_key}"] = float(value)
-        return payload
-
     def _prepare_adata_from_datamodule(self, datamodule: Any) -> ad.AnnData:
         if getattr(datamodule, "adata_rna", None) is not None:
             adata = datamodule.adata_rna.copy()

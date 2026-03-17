@@ -17,11 +17,9 @@ from typing import Any
 
 import anndata as ad
 import numpy as np
-import scanpy as sc
 import torch
 
 from ops_multi_modal.evaluation import (
-    PresageEvaluatorWrapper,
     compute_or_load_presage_degs,
 )
 from ops_multi_modal.models.base import BaseModel
@@ -137,41 +135,6 @@ class _NonParametricPresageBaseline(BaseModel):
                 f"Control label '{self.control_label}' missing in provided AnnData."
             )
         return adata
-
-    @staticmethod
-    def _log_metrics(logger: Any | None, metrics: dict[str, float], step: int) -> None:
-        if logger is None:
-            return
-        try:
-            if hasattr(logger, "log_metrics"):
-                logger.log_metrics(metrics=metrics, step=step)
-                return
-            experiment = getattr(logger, "experiment", None)
-            if experiment is not None and hasattr(experiment, "log"):
-                payload = dict(metrics)
-                payload["step"] = step
-                experiment.log(payload)
-        except Exception as exc:
-            log.warning("Metric logging failed at step %s: %s", step, exc)
-
-    @staticmethod
-    def _sanitize_metric_key(key: str) -> str:
-        """Sanitize metric names for logger backends."""
-        return str(key).replace("/", "_").replace(" ", "_")
-
-    def _build_metric_log_payload(
-        self, prefix: str, metrics: dict[str, Any]
-    ) -> dict[str, float]:
-        """Build a flat dict of ``prefix/key -> float`` for logging."""
-        payload: dict[str, float] = {}
-        for key, value in metrics.items():
-            if not isinstance(
-                value, (int, float, np.integer, np.floating)
-            ):
-                continue
-            metric_key = self._sanitize_metric_key(key)
-            payload[f"{prefix}/{metric_key}"] = float(value)
-        return payload
 
     # -- abstract method -----------------------------------------------
 
