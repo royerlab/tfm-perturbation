@@ -732,12 +732,19 @@ def _build_rna_logfc_adata(
         pseudobulk = sc.get.aggregate(
             adata,
             by=[perturbation_key],
-            func=["sum", "count_nonzero"],
+            func="mean",
         )
-    pseudobulk.X = pseudobulk.layers["sum"]
-    if pseudobulk.X.max() > 1000:
-        sc.pp.normalize_total(pseudobulk, inplace=True)
-        sc.pp.log1p(pseudobulk)
+    if has_batch:
+        pseudobulk.X = pseudobulk.layers["sum"]
+        if pseudobulk.X.max() > 1000:
+            sc.pp.normalize_total(pseudobulk, inplace=True)
+            sc.pp.log1p(pseudobulk)
+    else:
+        pseudobulk.X = (
+            pseudobulk.layers["mean"]
+            if "mean" in pseudobulk.layers
+            else pseudobulk.X
+        )
 
     perturb_labels = pseudobulk.obs[perturbation_key].astype(str).to_numpy()
     perturb_matrix = to_dense_float32(pseudobulk.X)
