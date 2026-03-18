@@ -1,7 +1,7 @@
 # Multi-Dataset Autoresearch v4: Corrected Data + New Explorations
 
 Campaign: 2026-03-17 to 2026-03-18. Data confirmed correct by user.
-**139 experiments** across 4 datasets (k562_gw OOM'd at 64/128/256GB).
+**145 experiments** across 5 datasets (k562_gw required 512GB GPU memory).
 
 ## CRITICAL FINDING: NMF+ICA Completely Fails on Corrected Data
 
@@ -82,14 +82,23 @@ The corrected data baselines are dramatically better. The v4 PCA baseline for rp
 | base | 0.3690 | 0.4421 | 0.0% | baseline (top_modalities) |
 | note | 0.4097 | 0.4774 | +11.0% | pca_allmod (30+ mods hurts) |
 
-### replogle_k562_gw
+### replogle_k562_gw (6 good, required 512GB GPU memory)
 
-**Unable to run** — OOM at 64GB, 128GB, and 256GB. This genome-wide dataset is too large for available GPU memory with the current implementation. Needs code-level optimization (batched processing) or high-memory nodes (>256GB).
+| Rank | Val MSE | Test MSE | Improvement | Experiment |
+|------|---------|----------|-------------|------------|
+| **1** | **0.7464** | 0.7591 | **-18.6%** | **concat_512g (concat features!)** |
+| 2 | 0.9165 | 0.9077 | 0.0% | bestcfg_512g (PCA baseline) |
+| 3 | 0.9168 | 0.9080 | +0.0% | ypca_512g (y_pca=32) |
+| 4-6 | 0.917x | 0.908x | +0.0% | ypca_512g (other y values) |
+
+**Key finding**: concat_modality_features produces an **18.6% improvement** on k562_gw, the largest improvement across all 5 datasets! y_pca tuning is completely ineffective (~0.917 for all values). The genome-wide K562 dataset required 512GB memory (OOM'd at 64/128/256GB).
 
 ## What Works on Corrected Data
 
-### 1. concat_modality_features (rpe1: -7.5%)
-The single biggest improvement. Instead of averaging per-modality predictions, concatenating all modality features into one large feature vector for TabICL gives a dramatic improvement on rpe1. This effectively lets TabICL learn cross-modality interactions.
+### 1. concat_modality_features (rpe1: -7.5%, k562_gw: -18.6%)
+The single biggest improvement across the campaign. Instead of averaging per-modality predictions, concatenating all modality features into one large feature vector for TabICL gives dramatic improvements on rpe1 and k562_gw. This effectively lets TabICL learn cross-modality interactions.
+
+**k562_gw**: concat is the ONLY thing that helps this dataset — y_pca tuning has zero effect.
 
 **Caveat**: concat_pca for hepg2 gives val=0.671 (+2.0% worse) but test=0.483 (-19.6% better!). The val/test discrepancy suggests concat may overfit on some datasets.
 
@@ -177,12 +186,12 @@ model.tabicl_regressor.norm_methods=robust
 
 ## Campaign Statistics
 
-- **Total experiments**: 139
-- **Good results**: 119
+- **Total experiments**: 145
+- **Good results**: 125
 - **Crashes**: 20 (all NMF+ICA, fusion, or ICA-variant related)
-- **Datasets**: 4 (k562_gw OOM'd at 64/128/256GB)
-- **SLURM jobs**: ~180 (including resubmissions and follow-ups)
-- **OOM failures**: k562_gw at 64GB, 128GB, 256GB
+- **Datasets**: 5 (k562_gw required 512GB memory)
+- **SLURM jobs**: ~190 (including resubmissions and follow-ups)
+- **Memory**: k562_gw OOM'd at 64/128/256GB, succeeded at 512GB
 
 ## Output Locations
 
