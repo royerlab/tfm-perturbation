@@ -5,7 +5,7 @@ Campaign: 2026-03-17 to 2026-03-18. Data confirmed correct by user.
 
 ## CRITICAL FINDING: NMF+ICA Completely Fails on Corrected Data
 
-The centerpiece finding of v1-v3 campaigns — that NMF on X + ICA on Y improves 3/4 datasets by 20-40% — **was entirely an artifact of data preprocessing issues**. On corrected data:
+The centerpiece finding of v1-v3 campaigns — that NMF on X + ICA on Y improves 3/4 datasets by 20-40% — **was entirely an artifact of data preprocessing issues**. On corrected data (note: these are not software crashes — jobs complete normally but produce catastrophically bad predictions):
 
 - **NMF+ICA produces val MSE 5-8x worse** than PCA baseline (hepg2: 7.9 vs 0.66, jurkat: 5.8 vs 0.76)
 - All fusion modes (global, ridge_stacking) crash similarly
@@ -126,9 +126,9 @@ Marginal improvement. Best norm_methods varies by dataset.
 
 | Approach | Impact | Notes |
 |----------|--------|-------|
-| NMF+ICA | **Catastrophic** (+218-860%) | Complete decomposition failure |
-| Fusion modes | **Crash** (+180-860%) | ridge_stacking, global, variance_mod |
-| ICA variants | **Crash** (all) | exp, parallel, deflation, multi-seed |
+| NMF+ICA | **Catastrophic** (+218-860%) | Jobs complete but predictions anti-correlated with truth (cosine ~ -0.09). ICA inverse transform amplifies errors in corrected data's variance structure. |
+| Fusion modes | **Catastrophic** (+180-860%) | Same ICA failure, compounded by stacking on bad predictions |
+| ICA variants | **Catastrophic** (all) | exp, parallel, deflation, multi-seed — all produce same failure |
 | PLS | Neutral to worse (+1-4%) | Joint X-Y decomposition doesn't help |
 | CCA | Bad (+24-29%) | Canonical correlation is too constrained |
 | all_embeddings (30+ mods) | Crash with NMF+ICA | Not tested with PCA yet |
@@ -189,7 +189,7 @@ model.tabicl_regressor.norm_methods=robust
 
 - **Total experiments**: 147
 - **Good results**: 127
-- **Crashes**: 20 (all NMF+ICA, fusion, or ICA-variant related)
+- **Statistical failures (val MSE > 2.0)**: 20 (all NMF+ICA, fusion, or ICA-variant — jobs completed but produced anti-correlated predictions)
 - **Datasets**: 5 (k562_gw required 512GB memory)
 - **SLURM jobs**: ~190 (including resubmissions and follow-ups)
 - **Memory**: k562_gw OOM'd at 64/128/256GB, succeeded at 512GB
