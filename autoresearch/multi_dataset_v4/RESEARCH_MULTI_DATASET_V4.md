@@ -180,6 +180,56 @@ model.tabicl_regressor.outlier_threshold=3.5
 model.tabicl_regressor.norm_methods=robust
 ```
 
+---
+
+## Phase 2 Results (118 additional experiments)
+
+Phase 2 targeted the biggest gaps: PCA+fusion (never tested), concat combinations, and combined configs.
+
+### Phase 2 Best Results (vs Phase 1 best)
+
+| Dataset | Phase 1 Best | **Phase 2 Best** | **Improvement** | **Method** |
+|---------|-------------|-----------------|-----------------|------------|
+| hepg2 | 0.6537 (-0.6%) | **0.6369 (-3.1%)** | 5x bigger | PCA + ridge_stacking fusion |
+| jurkat | 0.7542 (-1.1%) | **0.7423 (-2.7%)** | 2.5x bigger | PCA + fusion (global) |
+| k562_ess | 0.7412 (-0.9%) | **0.6600 (-11.7%)** | 13x bigger | concat + y_pca tuning |
+| k562_gw | 0.7464 (-18.8%) | **0.7310 (-20.4%)** | improved | concat + y_pca tuning |
+| rpe1 | 0.3412 (-7.5%) | **0.3117 (-15.5%)** | 2x bigger | concat + x_pca tuning |
+
+### Key Phase 2 Discoveries
+
+#### 1. PCA + Fusion Modes Work (hepg2: -3.1%, jurkat: -2.7%)
+Fusion modes (global, ridge_stacking) provide significant improvement WITH PCA decomposition.
+In Phase 1, fusion was only tested with NMF+ICA (which crashed). PCA+fusion is a strong combo:
+- hepg2: ridge_stacking with y_pca=32-64 gives 0.637-0.640 (best: 0.6369)
+- jurkat: global fusion gives 0.7423 (-2.7% vs baseline)
+- k562: ridge_stacking gives 0.7304 (-2.3%)
+- rpe1: ridge_stacking with y_pca=32-48 gives 0.3444-0.3448 (-6.5 to -6.7%)
+
+#### 2. concat Transforms k562_essential (-11.7%)
+k562_essential was "intractable" in v1-v3 and barely movable in Phase 1.
+concat + y_pca sweep produces val=0.6600, an **11.7% improvement**:
+- concat alone: 0.6763 (-9.5%)
+- concat + y_pca=16: **0.6600 (-11.7%)**
+- concat + y_pca=32: 0.6617 (-11.5%)
+- Lower y_pca is better with concat on k562
+
+#### 3. concat + x_pca on rpe1 (-15.5%)
+The x_pca dimension is critical for concat (which creates a larger feature vector):
+- concat + x_pca=64: **0.3117 (-15.5%)** — best overall result for rpe1!
+- concat + x_pca=96: 0.3278 (-11.2%)
+- Default x_pca=128: 0.3412 (-7.5%)
+- Lower x_pca helps because it reduces overfitting of the large concat feature space
+
+#### 4. concat + combined best = rpe1 0.3318 (-10.1%)
+Stacking concat + y_pca=48 + n_est=24 + latin + outlier=3.0 gives 0.3318.
+Not as good as concat + x_pca=64 (0.3117), but demonstrates additive effects.
+
+#### 5. concat + fine_tuning modalities
+- rpe1: 0.3414 (-7.5%) — nearly identical to top_modalities
+- k562_gw: 0.7747 (+6.0%) — worse than top_modalities (0.7310)
+- GenePT (fine_tuning) generally worse than StringDB (top_modalities) for concat
+
 ### Additional Findings from Final Batch
 
 - **feat_shuffle=latin**: helps rpe1 (-3.6%) and k562 (-0.8%), neutral elsewhere. Worth using.
@@ -189,11 +239,11 @@ model.tabicl_regressor.norm_methods=robust
 
 ## Campaign Statistics
 
-- **Total experiments**: 147
-- **Good results**: 127
-- **Statistical failures (val MSE > 2.0)**: 20 (all NMF+ICA, fusion, or ICA-variant — jobs completed but produced anti-correlated predictions)
+- **Total experiments**: 265 (Phase 1: 147 + Phase 2: 118)
+- **Good results**: 245
+- **Statistical failures (val MSE > 2.0)**: 20 (all NMF+ICA or ICA-variant)
 - **Datasets**: 5 (k562_gw required 512GB memory)
-- **SLURM jobs**: ~190 (including resubmissions and follow-ups)
+- **SLURM jobs**: ~285 total
 - **Memory**: k562_gw OOM'd at 64/128/256GB, succeeded at 512GB
 
 ## Output Locations
