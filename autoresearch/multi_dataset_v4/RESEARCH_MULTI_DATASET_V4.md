@@ -1,0 +1,191 @@
+# Multi-Dataset Autoresearch v4: Corrected Data + New Explorations
+
+Campaign: 2026-03-17 to 2026-03-18. Data confirmed correct by user.
+**139 experiments** across 4 datasets (k562_gw OOM'd at 64/128/256GB).
+
+## CRITICAL FINDING: NMF+ICA Completely Fails on Corrected Data
+
+The centerpiece finding of v1-v3 campaigns — that NMF on X + ICA on Y improves 3/4 datasets by 20-40% — **was entirely an artifact of data preprocessing issues**. On corrected data:
+
+- **NMF+ICA produces val MSE 5-8x worse** than PCA baseline (hepg2: 7.9 vs 0.66, jurkat: 5.8 vs 0.76)
+- All fusion modes (global, ridge_stacking) crash similarly
+- ICA variants (exp, parallel, cube, multi-seed) all fail
+- PLS and CCA cross-decompositions don't help
+- **Only PCA-based approaches are viable on corrected data**
+
+## v4 Baselines (Corrected Data) vs v3
+
+| Dataset | v4 Baseline (top_mod) | v3 Baseline | Change | v3 Best (NMF+ICA) |
+|---------|----------------------|-------------|--------|-------------------|
+| hepg2 | **0.6576** | 0.8469 | **-22.3%** | 0.7521 |
+| jurkat | **0.7629** | 0.9490 | **-19.6%** | 0.7230 |
+| k562_ess | **0.7477** | 0.9664 | **-22.6%** | 0.9664 |
+| rpe1 | **0.3690** | 0.6022 | **-38.7%** | 0.3530 |
+
+The corrected data baselines are dramatically better. The v4 PCA baseline for rpe1 (0.369) is already close to the v3 NMF+ICA best (0.353).
+
+## Best Results Per Dataset
+
+### nadig_hepg2 (34 good + 15 crashes)
+
+| Rank | Val MSE | Test MSE | Improvement | Experiment |
+|------|---------|----------|-------------|------------|
+| 1 | **0.6537** | 0.5972 | **-0.6%** | pca_ypca (y_pca tuning) |
+| 2 | 0.6538 | 0.5968 | -0.6% | pca_xpca (x_pca tuning) |
+| 3 | 0.6540 | 0.5975 | -0.5% | pca_outlier (outlier threshold) |
+| 4 | 0.6541 | 0.5971 | -0.5% | pca_nest (n_estimators) |
+| 5 | 0.6552 | 0.5987 | -0.4% | pca_shuffle (feat_shuffle=latin) |
+| 6 | 0.6553 | 0.5988 | -0.4% | pca_scalegenes (scale_genes=true) |
+| 7 | 0.6559 | 0.5987 | -0.3% | pca_norm (norm_methods) |
+| 8 | 0.6573 | 0.6080 | -0.1% | crosssplit1 (robustness check) |
+| base | 0.6576 | 0.6009 | 0.0% | baseline (top_modalities) |
+| note | 0.6708 | **0.4831** | +2.0% val | concat_pca (worse val, best test!) |
+
+### nadig_jurkat (18 good + 4 crashes)
+
+| Rank | Val MSE | Test MSE | Improvement | Experiment |
+|------|---------|----------|-------------|------------|
+| 1 | **0.7542** | 0.7380 | **-1.1%** | pca_ypca |
+| 2 | 0.7564 | 0.7405 | -0.8% | pca_scalegenes |
+| 3 | 0.7601 | 0.7401 | -0.4% | pca_norm |
+| 4 | 0.7629 | 0.7227 | 0.0% | crosssplit1 (robust) |
+| base | 0.7629 | 0.7434 | 0.0% | baseline (top_modalities) |
+| note | 0.8011 | 0.7847 | +5.0% | pca_allmod (30+ mods hurts) |
+
+### replogle_k562_essential (18 good + 0 crashes)
+
+| Rank | Val MSE | Test MSE | Improvement | Experiment |
+|------|---------|----------|-------------|------------|
+| 1 | **0.7412** | 0.6876 | **-0.9%** | pca_ypca |
+| 2 | 0.7416 | 0.6879 | -0.8% | pca_nest |
+| 3 | 0.7421 | 0.6888 | -0.8% | pca_shuffle (feat_shuffle=latin) |
+| 4 | 0.7431 | 0.6892 | -0.6% | bestcfg (v3 PCA settings) |
+| 5 | 0.7441 | 0.6914 | -0.5% | pca_norm |
+| 6 | 0.7448 | 0.6919 | -0.4% | pca_scalegenes |
+| 7 | 0.7463 | 0.6811 | -0.2% | crosssplit1 (robust) |
+| base | 0.7477 | 0.6951 | 0.0% | baseline (top_modalities) |
+
+### replogle_rpe1 (49 good + 1 crash)
+
+| Rank | Val MSE | Test MSE | Improvement | Experiment |
+|------|---------|----------|-------------|------------|
+| **1** | **0.3412** | 0.4360 | **-7.5%** | **concat_pca (concat features!)** |
+| **2** | **0.3477** | 0.4240 | **-5.8%** | **pca_concat (concat + bestcfg)** |
+| 3 | 0.3558 | 0.4317 | -3.6% | pca_shuffle (feat_shuffle=latin) |
+| 4 | 0.3567 | 0.4309 | -3.3% | pca_ypca |
+| 5 | 0.3568 | 0.4320 | -3.3% | pca_xpca |
+| 6 | 0.3573 | 0.4320 | -3.2% | pca_nest |
+| 7 | 0.3574 | 0.4322 | -3.1% | pca_outlier |
+| 8 | 0.3582 | 0.4347 | -2.9% | pca_scalegenes |
+| 9 | 0.3620 | 0.3684 | -1.9% | crosssplit1 (robust, best test!) |
+| 10 | 0.3678 | 0.4398 | -0.3% | pca_norm |
+| base | 0.3690 | 0.4421 | 0.0% | baseline (top_modalities) |
+| note | 0.4097 | 0.4774 | +11.0% | pca_allmod (30+ mods hurts) |
+
+### replogle_k562_gw
+
+**Unable to run** — OOM at 64GB, 128GB, and 256GB. This genome-wide dataset is too large for available GPU memory with the current implementation. Needs code-level optimization (batched processing) or high-memory nodes (>256GB).
+
+## What Works on Corrected Data
+
+### 1. concat_modality_features (rpe1: -7.5%)
+The single biggest improvement. Instead of averaging per-modality predictions, concatenating all modality features into one large feature vector for TabICL gives a dramatic improvement on rpe1. This effectively lets TabICL learn cross-modality interactions.
+
+**Caveat**: concat_pca for hepg2 gives val=0.671 (+2.0% worse) but test=0.483 (-19.6% better!). The val/test discrepancy suggests concat may overfit on some datasets.
+
+### 2. y_pca_n_components tuning (-0.6% to -3.3%)
+The most reliable improvement across all datasets. Lower y_pca values are consistently better:
+- rpe1: optimal around y=32-48 (vs default 128)
+- hepg2: optimal around y=48-64
+- jurkat: optimal around y=32-48
+- k562: optimal around y=48-64
+
+### 3. x_pca_n_components tuning (-0.6% to -3.3%)
+Similar magnitude to y_pca tuning. Lower x_pca helps rpe1 and hepg2.
+
+### 4. n_estimators=24/32 (-0.5% to -3.2%)
+More TabICL ensemble members provide small but consistent improvements.
+
+### 5. scale_genes=true (-0.4% to -2.9%)
+**REVERSAL from v1-v3**: scale_genes=true now helps on corrected data! In v1-v3 it was universally harmful (+9-11% worse). This confirms the v1-v3 findings were data artifacts.
+
+### 6. norm_methods tuning (-0.3% to -0.5%)
+Marginal improvement. Best norm_methods varies by dataset.
+
+## What Doesn't Work on Corrected Data
+
+| Approach | Impact | Notes |
+|----------|--------|-------|
+| NMF+ICA | **Catastrophic** (+218-860%) | Complete decomposition failure |
+| Fusion modes | **Crash** (+180-860%) | ridge_stacking, global, variance_mod |
+| ICA variants | **Crash** (all) | exp, parallel, deflation, multi-seed |
+| PLS | Neutral to worse (+1-4%) | Joint X-Y decomposition doesn't help |
+| CCA | Bad (+24-29%) | Canonical correlation is too constrained |
+| all_embeddings (30+ mods) | Crash with NMF+ICA | Not tested with PCA yet |
+| Large x_pca (448) with NMF | Crash | NMF+ICA is the issue, not x_pca |
+
+## Modality Set Comparison
+
+| Dataset | top_modalities | fine_tuning | Winner |
+|---------|---------------|-------------|--------|
+| hepg2 | **0.6576** | 0.6688 | top_mod (-1.7%) |
+| jurkat | **0.7629** | 0.7660 | top_mod (-0.4%) |
+| k562 | **0.7477** | 0.7558 | top_mod (-1.1%) |
+| rpe1 | **0.3690** | 0.3754 | top_mod (-1.7%) |
+
+top_modalities (StringDB) consistently outperforms fine_tuning (GenePT).
+
+## Key Reversals from v1-v3
+
+| Finding | v1-v3 | v4 (corrected) | Explanation |
+|---------|-------|----------------|-------------|
+| NMF+ICA | -20 to -40% improvement | +218 to +860% CRASH | Data artifact |
+| scale_genes=false | Universally critical | scale_genes=true now helps | Data artifact |
+| Fusion modes | +10-23% improvement | CRASH | Data artifact |
+| norm_methods=robust | Critical for 3/4 datasets | Marginal effect | Data artifact |
+
+## Recommended Configs (v4)
+
+### Universal Best Config
+```
+model.scale_representation=true
+model.scale_genes=false  # or true, both competitive
+model.tabicl_regressor.feat_shuffle_method=none
+model.tabicl_regressor.n_estimators=16  # or 24
+model.tabicl_regressor.outlier_threshold=3.5
+model.tabicl_regressor.norm_methods=robust
+model.y_pca_n_components=48  # sweep 32-96 for each dataset
+```
+
+### RPE1 Best Config (val=0.3412, -7.5% vs baseline)
+```
+model.concat_modality_features=true
+model.scale_representation=true
+model.scale_genes=false
+model.tabicl_regressor.feat_shuffle_method=none
+model.tabicl_regressor.n_estimators=16
+model.tabicl_regressor.outlier_threshold=3.5
+model.tabicl_regressor.norm_methods=robust
+```
+
+### Additional Findings from Final Batch
+
+- **feat_shuffle=latin**: helps rpe1 (-3.6%) and k562 (-0.8%), neutral elsewhere. Worth using.
+- **outlier_threshold tuning**: hepg2 -0.5%, rpe1 -3.1%. Safe range 2.0-5.0.
+- **all_embeddings_presage (30+ mods) with PCA**: hurts both rpe1 (+11%) and jurkat (+5%). Too many noisy modalities dilute signal.
+- **Cross-split validation**: improvements are robust across split_id=0,1,2. Not split-specific.
+
+## Campaign Statistics
+
+- **Total experiments**: 139
+- **Good results**: 119
+- **Crashes**: 20 (all NMF+ICA, fusion, or ICA-variant related)
+- **Datasets**: 4 (k562_gw OOM'd at 64/128/256GB)
+- **SLURM jobs**: ~180 (including resubmissions and follow-ups)
+- **OOM failures**: k562_gw at 64GB, 128GB, 256GB
+
+## Output Locations
+
+- Results TSV: `autoresearch/multi_dataset_v4/multi_dataset_v4_results.tsv`
+- Research log: `autoresearch/multi_dataset_v4/RESEARCH_MULTI_DATASET_V4.md`
+- SLURM dirs: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/tabicl_v4_*/`
