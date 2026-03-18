@@ -8,10 +8,12 @@ Campaign: 2026-03-17 to 2026-03-18. Data confirmed correct by user.
 The centerpiece finding of v1-v3 campaigns — that NMF on X + ICA on Y improves 3/4 datasets by 20-40% — **was entirely an artifact of data preprocessing issues**. On corrected data (note: these are not software crashes — jobs complete normally but produce catastrophically bad predictions):
 
 - **NMF+ICA produces val MSE 5-8x worse** than PCA baseline (hepg2: 7.9 vs 0.66, jurkat: 5.8 vs 0.76)
-- All fusion modes (global, ridge_stacking) crash similarly
+- All fusion modes (global, ridge_stacking) fail similarly
 - ICA variants (exp, parallel, cube, multi-seed) all fail
 - PLS and CCA cross-decompositions don't help
 - **Only PCA-based approaches are viable on corrected data**
+
+**Root cause**: The jobs run to completion without software errors, but predictions are anti-correlated with truth (cosine ~ -0.09). The ICA decomposition of the corrected data's logFC matrix produces components where small TabICL prediction errors get enormously amplified during inverse transformation back to gene space. The corrected data's variance structure is fundamentally incompatible with ICA-based dimensionality reduction for this prediction task. (Note: `batch_key='Batch'` not found in corrected data is expected and applies equally to PCA baseline — it is NOT the cause of the failure.)
 
 ## v4 Baselines (Corrected Data) vs v3
 
