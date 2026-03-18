@@ -1,7 +1,7 @@
 # Multi-Dataset Autoresearch v4: Corrected Data + New Explorations
 
 Campaign: 2026-03-17 to 2026-03-18. Data confirmed correct by user.
-**147 experiments** across 5 datasets (k562_gw required 512GB GPU memory).
+**383 experiments** across 5 datasets, 3 phases (k562_gw required 512GB GPU memory).
 
 ## CRITICAL FINDING: NMF+ICA Completely Fails on Corrected Data
 
@@ -156,29 +156,135 @@ top_modalities (StringDB) consistently outperforms fine_tuning (GenePT).
 | Fusion modes | +10-23% improvement | CRASH | Data artifact |
 | norm_methods=robust | Critical for 3/4 datasets | Marginal effect | Data artifact |
 
-## Recommended Configs (v4)
+## Recommended Configs (v4 Final — verified from Hydra configs)
 
-### Universal Best Config
-```
-model.scale_representation=true
-model.scale_genes=false  # or true, both competitive
-model.tabicl_regressor.feat_shuffle_method=none
-model.tabicl_regressor.n_estimators=16  # or 24
-model.tabicl_regressor.outlier_threshold=3.5
-model.tabicl_regressor.norm_methods=robust
-model.y_pca_n_components=48  # sweep 32-96 for each dataset
+### Universal Base Settings (same for ALL 5 datasets)
+
+These settings were optimal across every dataset tested. They should be the
+starting point for any new presage dataset:
+
+```yaml
+# Decomposition (PCA only — NMF/ICA/PLS/CCA all fail on corrected data)
+model.x_decomposition: pca
+model.y_decomposition: pca
+
+# Preprocessing
+model.scale_representation: true    # StandardScaler before PCA on X
+model.scale_genes: false            # No scaling of Y before PCA
+
+# TabICL regressor
+model.tabicl_regressor.n_estimators: 16
+model.tabicl_regressor.norm_methods: robust
+model.tabicl_regressor.feat_shuffle_method: none
+model.tabicl_regressor.outlier_threshold: 3.5
+
+# Modality set: top_modalities (7 modalities)
+modality: top_modalities
+# ops_dinov3_phase, funk_cellprofiler, biogpt_gene2biogpt,
+# esm_gene2esm, stringdb_human_medium, stringdb_human_highest,
+# crispr_gene_effect_depmap
 ```
 
-### RPE1 Best Config (val=0.3412, -7.5% vs baseline)
+### Two Winning Approaches (dataset-dependent)
+
+The campaign identified two distinct approaches. The choice depends on dataset:
+
+**Approach 1: concat mode** — Best for k562_essential, k562_gw, rpe1
+```yaml
+model.concat_modality_features: true
+model.x_pca_n_components: 32       # Critical: lower = better with concat
+model.y_pca_n_components: 128      # Default works well
+model.fusion_weighting_mode: none  # Fusion is N/A with concat
 ```
-model.concat_modality_features=true
-model.scale_representation=true
-model.scale_genes=false
-model.tabicl_regressor.feat_shuffle_method=none
-model.tabicl_regressor.n_estimators=16
-model.tabicl_regressor.outlier_threshold=3.5
-model.tabicl_regressor.norm_methods=robust
+
+**Approach 2: PCA + fusion mode** — Best for hepg2, jurkat
+```yaml
+model.concat_modality_features: false
+model.x_pca_n_components: 128      # Default
+model.fusion_weighting_mode: ridge_stacking  # or global for jurkat
+model.y_pca_n_components: 32       # Lower y_pca helps with fusion
 ```
+
+### Per-Dataset Best Configs (with exact Hydra overrides)
+
+#### replogle_rpe1: val=0.2956 (-19.9%), test=0.3735
+**Approach: concat + low x_pca**
+```bash
+python experiments/scripts/train.py \
+  --config-name tabicl_multiview_replogle_rpe1_essential_unfiltered \
+  model.concat_modality_features=true \
+  model.x_pca_n_components=32 \
+  model.scale_representation=true model.scale_genes=false \
+  model.tabicl_regressor.feat_shuffle_method=none \
+  model.tabicl_regressor.n_estimators=16 \
+  model.tabicl_regressor.outlier_threshold=3.5 \
+  model.tabicl_regressor.norm_methods=robust
+```
+
+#### replogle_k562_gw: val=0.6936 (-24.5%), test=0.6956
+**Approach: concat + low x_pca** (requires 512GB GPU memory)
+```bash
+python experiments/scripts/train.py \
+  --config-name tabicl_multiview_replogle_k562_gw \
+  model.concat_modality_features=true \
+  model.x_pca_n_components=32 \
+  model.scale_representation=true model.scale_genes=false \
+  model.tabicl_regressor.feat_shuffle_method=none \
+  model.tabicl_regressor.n_estimators=16 \
+  model.tabicl_regressor.outlier_threshold=3.5 \
+  model.tabicl_regressor.norm_methods=robust
+```
+
+#### replogle_k562_essential: val=0.6377 (-14.7%), test=0.5978
+**Approach: concat + low x_pca**
+```bash
+python experiments/scripts/train.py \
+  --config-name tabicl_multiview_replogle_k562_essential_unfiltered \
+  model.concat_modality_features=true \
+  model.x_pca_n_components=32 \
+  model.scale_representation=true model.scale_genes=false \
+  model.tabicl_regressor.feat_shuffle_method=none \
+  model.tabicl_regressor.n_estimators=16 \
+  model.tabicl_regressor.outlier_threshold=3.5 \
+  model.tabicl_regressor.norm_methods=robust
+```
+
+#### nadig_hepg2: val=0.6369 (-3.1%), test=0.5897
+**Approach: PCA + ridge_stacking fusion + low y_pca**
+```bash
+python experiments/scripts/train.py \
+  --config-name tabicl_multiview_nadig_hepg2 \
+  model.fusion_weighting_mode=ridge_stacking \
+  model.y_pca_n_components=32 \
+  model.scale_representation=true model.scale_genes=false \
+  model.tabicl_regressor.feat_shuffle_method=none \
+  model.tabicl_regressor.n_estimators=16 \
+  model.tabicl_regressor.outlier_threshold=3.5 \
+  model.tabicl_regressor.norm_methods=robust
+```
+
+#### nadig_jurkat: val=0.7423 (-2.7%), test=0.7324
+**Approach: PCA + global fusion**
+```bash
+python experiments/scripts/train.py \
+  --config-name tabicl_multiview_nadig_jurkat \
+  model.fusion_weighting_mode=global \
+  model.scale_representation=true model.scale_genes=false \
+  model.tabicl_regressor.feat_shuffle_method=none \
+  model.tabicl_regressor.n_estimators=16 \
+  model.tabicl_regressor.outlier_threshold=3.5 \
+  model.tabicl_regressor.norm_methods=robust
+```
+
+### Summary Table (All Best Results)
+
+| Dataset | Baseline | Best Val | Best Test | Improvement | Approach | Key Param |
+|---------|----------|----------|-----------|-------------|----------|-----------|
+| rpe1 | 0.3690 | **0.2956** | 0.3735 | **-19.9%** | concat | x_pca=32 |
+| k562_gw | 0.9185 | **0.6936** | 0.6956 | **-24.5%** | concat | x_pca=32 |
+| k562_ess | 0.7477 | **0.6377** | 0.5978 | **-14.7%** | concat | x_pca=32 |
+| hepg2 | 0.6576 | **0.6369** | 0.5897 | **-3.1%** | fusion | ridge, y_pca=32 |
+| jurkat | 0.7629 | **0.7423** | 0.7324 | **-2.7%** | fusion | global |
 
 ---
 
@@ -256,11 +362,11 @@ Phase 3 fine-tuned the best approaches with broader PCA component sweeps and cro
 
 | Dataset | Baseline | **Campaign Best** | **Total Improvement** | **Method** |
 |---------|----------|------------------|----------------------|------------|
-| hepg2 | 0.6576 | **0.6369** | **-3.1%** | PCA + ridge_stacking fusion (y_pca=48) |
+| hepg2 | 0.6576 | **0.6369** | **-3.1%** | PCA + ridge_stacking fusion (y_pca=32) |
 | jurkat | 0.7629 | **0.7423** | **-2.7%** | PCA + global fusion |
 | k562_ess | 0.7477 | **0.6377** | **-14.7%** | concat + x_pca=32 |
-| k562_gw | 0.9185 | **0.7310** | **-20.4%** | concat + y_pca=32 |
-| rpe1 | 0.3690 | **0.2956** | **-19.9%** | concat + x_pca fine sweep |
+| k562_gw | 0.9185 | **0.6936** | **-24.5%** | concat + x_pca=32 |
+| rpe1 | 0.3690 | **0.2956** | **-19.9%** | concat + x_pca=32 |
 
 ### Key Phase 3 Findings
 
