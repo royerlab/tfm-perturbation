@@ -1,7 +1,7 @@
 # Multi-Dataset Autoresearch v4: Corrected Data + New Explorations
 
 Campaign: 2026-03-17 to 2026-03-18. Data confirmed correct by user.
-**145 experiments** across 5 datasets (k562_gw required 512GB GPU memory).
+**147 experiments** across 5 datasets (k562_gw required 512GB GPU memory).
 
 ## CRITICAL FINDING: NMF+ICA Completely Fails on Corrected Data
 
@@ -82,16 +82,17 @@ The corrected data baselines are dramatically better. The v4 PCA baseline for rp
 | base | 0.3690 | 0.4421 | 0.0% | baseline (top_modalities) |
 | note | 0.4097 | 0.4774 | +11.0% | pca_allmod (30+ mods hurts) |
 
-### replogle_k562_gw (6 good, required 512GB GPU memory)
+### replogle_k562_gw (8 good, required 512GB GPU memory)
 
 | Rank | Val MSE | Test MSE | Improvement | Experiment |
 |------|---------|----------|-------------|------------|
-| **1** | **0.7464** | 0.7591 | **-18.6%** | **concat_512g (concat features!)** |
-| 2 | 0.9165 | 0.9077 | 0.0% | bestcfg_512g (PCA baseline) |
-| 3 | 0.9168 | 0.9080 | +0.0% | ypca_512g (y_pca=32) |
-| 4-6 | 0.917x | 0.908x | +0.0% | ypca_512g (other y values) |
+| **1** | **0.7464** | 0.7591 | **-18.8%** | **concat_512g (concat features!)** |
+| 2 | 0.9165 | 0.9077 | -0.2% | bestcfg_512g (PCA + preprocessing) |
+| 3-6 | 0.917x | 0.908x | -0.1% | ypca_512g (y_pca sweep) |
+| base | **0.9185** | 0.9115 | 0.0% | baseline (top_modalities default) |
+| 8 | 0.9207 | 0.9113 | +0.2% | baseline (fine_tuning) |
 
-**Key finding**: concat_modality_features produces an **18.6% improvement** on k562_gw, the largest improvement across all 5 datasets! y_pca tuning is completely ineffective (~0.917 for all values). The genome-wide K562 dataset required 512GB memory (OOM'd at 64/128/256GB).
+**Key finding**: concat_modality_features produces an **18.8% improvement** on k562_gw (0.746 vs 0.919 baseline), the largest improvement across all 5 datasets! y_pca tuning is completely ineffective (~0.917 for all values). The genome-wide K562 dataset required 512GB memory (OOM'd at 64/128/256GB).
 
 ## What Works on Corrected Data
 
@@ -186,8 +187,8 @@ model.tabicl_regressor.norm_methods=robust
 
 ## Campaign Statistics
 
-- **Total experiments**: 145
-- **Good results**: 125
+- **Total experiments**: 147
+- **Good results**: 127
 - **Crashes**: 20 (all NMF+ICA, fusion, or ICA-variant related)
 - **Datasets**: 5 (k562_gw required 512GB memory)
 - **SLURM jobs**: ~190 (including resubmissions and follow-ups)
