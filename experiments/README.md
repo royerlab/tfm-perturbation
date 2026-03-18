@@ -195,7 +195,7 @@ Random splits (`fold_splits_random.json`):
   logger.project=cellxstate_comparison_tabicl_all \
   data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
 
-for cfg in presage_replogle_k562_essential_unfiltered presage_replogle_k562_gw presage_replogle_rpe1_essential_unfiltered presage_nadig_jurkat presage_nadig_hepg2; do /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name $cfg --multirun launcher=slurm +modality=all_embeddings_presage data.split_id=0,1,2,3,4 logger.project=presage_reproducible3 & done; wait
+for cfg in presage_replogle_k562_essential_unfiltered presage_replogle_k562_gw presage_replogle_rpe1_essential_unfiltered presage_nadig_jurkat presage_nadig_hepg2; do /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name $cfg --multirun launcher=slurm +modality=all_embeddings_presage data.split_id=0,1,2,3,4 logger.project=presage_reproducible5 & done; wait
 
 for cfg in tabicl_multiview_nadig_hepg2 tabicl_multiview_replogle_rpe1_essential_unfiltered tabicl_multiview_replogle_k562_essential_unfiltered; do
   /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
