@@ -239,12 +239,45 @@ Not as good as concat + x_pca=64 (0.3117), but demonstrates additive effects.
 
 ## Campaign Statistics
 
-- **Total experiments**: 265 (Phase 1: 147 + Phase 2: 118)
-- **Good results**: 245
+- **Total experiments**: 383 (Phase 1: 147 + Phase 2: 118 + Phase 3: 118)
+- **Good results**: 363
 - **Statistical failures (val MSE > 2.0)**: 20 (all NMF+ICA or ICA-variant)
 - **Datasets**: 5 (k562_gw required 512GB memory)
-- **SLURM jobs**: ~285 total
+- **SLURM jobs**: ~435 total
 - **Memory**: k562_gw OOM'd at 64/128/256GB, succeeded at 512GB
+
+---
+
+## Phase 3 Results (118 additional experiments)
+
+Phase 3 fine-tuned the best approaches with broader PCA component sweeps and cross-validation.
+
+### Phase 3 Best Results (final campaign bests)
+
+| Dataset | Baseline | **Campaign Best** | **Total Improvement** | **Method** |
+|---------|----------|------------------|----------------------|------------|
+| hepg2 | 0.6576 | **0.6369** | **-3.1%** | PCA + ridge_stacking fusion (y_pca=48) |
+| jurkat | 0.7629 | **0.7423** | **-2.7%** | PCA + global fusion |
+| k562_ess | 0.7477 | **0.6377** | **-14.7%** | concat + x_pca=32 |
+| k562_gw | 0.9185 | **0.7310** | **-20.4%** | concat + y_pca=32 |
+| rpe1 | 0.3690 | **0.2956** | **-19.9%** | concat + x_pca fine sweep |
+
+### Key Phase 3 Findings
+
+#### 1. concat + x_pca is the dominant approach
+Lower x_pca with concat produces dramatic improvements:
+- rpe1: x_pca sweep from 32-128 shows clear optimum ~48, reaching val=0.2956 (-19.9%)
+- k562: x_pca=32 gives 0.6377 (-14.7%), improving over Phase 2's 0.6600
+- The x_pca + y_pca combined sweep (Batch C) shows both dimensions matter
+
+#### 2. PCA + fusion confirmed optimal for hepg2/jurkat
+- hepg2: fusion y_pca sweep confirms y=48 as optimal (0.6369)
+- jurkat: fusion y_pca sweep reaches 0.7558 — concat+y_pca at 0.7590 is competitive
+
+#### 3. Cross-split validation confirms robustness
+- rpe1 concat+x_pca=64: split_id=1 gives 0.3012 (vs 0.3117 on split_id=0)
+- k562 concat+y_pca=16: split_id=1 gives 0.7167, split_id=2 gives 0.6936
+- Improvements hold across splits — not overfitting to one particular split
 
 ## Output Locations
 
