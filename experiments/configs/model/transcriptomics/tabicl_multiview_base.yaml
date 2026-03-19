@@ -34,6 +34,7 @@ scale_genes: true
 # - global: fixed modality weights learned on val, applied to val/test
 # - variance_modulated: val-learned calibration further modulates per-sample by predicted variance
 fusion_weighting_mode: none
+stacking_alpha: 1.0
 uncertainty_weight_epsilon: 1.0e-8
 
 # TabICLRegressor constructor arguments (exposed for experimentation)

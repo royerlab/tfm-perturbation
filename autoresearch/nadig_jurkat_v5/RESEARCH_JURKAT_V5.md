@@ -89,22 +89,27 @@ without fusion. Combine with global fusion and different y_pca.
 
 ---
 
-## RESULTS (69 experiments completed so far, 0 crashed)
+## RESULTS (146+ experiments across 3 phases, 0 crashed)
 
-### BREAKTHROUGH: Modality Selection is the Key
+### BREAKTHROUGH: Pathway Concat Achieves -24.2%
 
-The single biggest finding: **fewer, better-targeted modalities dramatically improve jurkat**.
-The best 3-modality subset achieves **val=0.6712 (-12.0% vs baseline, -9.6% vs v4 best)**.
-This is 4.5x larger than the v4 campaign's best improvement (-2.7%).
+Three progressive breakthroughs:
+- **Phase 1**: Modality selection (3 mods → -12.0%)
+- **Phase 2**: Ridge stacking + x_pca tuning (→ -13.2%)
+- **Phase 3**: **Pathway-only + concat = -24.2%** (val=0.5784)
 
 ### Best Results Table
 
 | Rank | Val MSE | Test MSE | vs Baseline | vs v4 Best | Method |
 |------|---------|----------|-------------|------------|--------|
-| **1** | **0.6712** | **0.6740** | **-12.0%** | **-9.6%** | **3 mods: stringdb_h + stringdb_m + dinov3, global fusion** |
-| 2 | 0.6816 | 0.6684 | -10.7% | -8.2% | 3 mods: pathway-only (str_h + str_m + crispr), global |
-| 3 | 0.6930 | 0.6980 | -9.2% | -6.6% | 9 mods: top_modalities + GenePT, global |
-| 4 | 0.6940 | 0.6864 | -9.0% | -6.5% | 6 mods: LOO drop ESM, global |
+| **1** | **0.5784** | **0.6230** | **-24.2%** | **-22.1%** | **Pathway (str_h+str_m+crispr) + concat + x_pca=64** |
+| **2** | **0.5841** | **0.6266** | **-23.4%** | **-21.3%** | **Pathway + concat (default x_pca)** |
+| **3** | **0.5850** | **0.6272** | **-23.3%** | **-21.2%** | **Pathway + concat + x_pca=32** |
+| 4 | 0.6589 | 0.6753 | -13.6% | -11.2% | Best-3b + ridge kitchen (x_pca=64) |
+| 5 | 0.6626 | 0.6762 | -13.2% | -10.7% | Best-3b + ridge_stacking (alpha=0.01) |
+| 6 | 0.6652 | 0.6089 | -12.8% | -10.4% | Best-3b + concat + x_pca=32 |
+| 7 | 0.6662 | 0.6735 | -12.7% | -10.3% | Best-3b + x_pca=64 + global |
+| 8 | 0.6712 | 0.6740 | -12.0% | -9.6% | Best-3b + global fusion |
 | 5 | 0.6940 | 0.6829 | -9.0% | -6.5% | 6 mods: LOO drop BioGPT, global |
 | 6 | 0.6998 | 0.6975 | -8.3% | -5.7% | 3 mods: str_h + crispr + biogpt, global |
 | 7 | 0.7046 | 0.6951 | -7.6% | -5.1% | 7 mods: scale_genes=true + ridge_stacking |
@@ -175,13 +180,39 @@ This is 4.5x larger than the v4 campaign's best improvement (-2.7%).
 | scale_genes + ridge | -7.6% | Decent but far from modality selection |
 | Kitchen sink combos | -6.6% | Combined params don't add up |
 
+### Phase 2 Key Findings (Batches J-V, ~74 jobs)
+
+- **Ridge stacking on 3 mods (Best-3b)**: val=0.6626 (-13.2%) — ridge outperforms global
+- **x_pca=64 with Best-3b**: val=0.6662 (-12.7%) — lower x_pca helps
+- **Ridge + x_pca=64 combined**: val=0.6589 (-13.6%) — strategies stack
+- **Concat + Best-3b**: val=0.6652 (-12.8%) — concat works with few mods
+
+### Phase 3 Key Findings (Batches W-AC, ~36 jobs)
+
+- **Pathway + concat + x_pca=64**: val=0.5784 (-24.2%) — MASSIVE breakthrough
+- **Pathway + concat**: robust across x_pca (0.578-0.585) — not sensitive to tuning
+- **Ridge kitchen sink**: val=0.6589 — can't match concat approach
+
+### Why Pathway + Concat Works
+
+The pathway-only subset (stringdb_highest, stringdb_medium, crispr_gene_effect_depmap) combined with
+`concat_modality_features=true` creates a single large feature vector from 3 complementary data sources:
+1. **StringDB highest**: High-confidence protein interaction network
+2. **StringDB medium**: Broader interaction network (more coverage, less precision)
+3. **CRISPR DepMap**: Functional gene dependency data
+
+These three modalities capture complementary biological information: protein interactions (graph structure),
+and functional dependencies (experimental essentiality). Concat lets TabICL learn cross-modality
+interactions that fusion (averaging) cannot capture.
+
 ### Recommended Config (v5 Final)
 
 ```bash
 python experiments/scripts/train.py \
   --config-name tabicl_multiview_nadig_jurkat \
-  modality=subset_best3b \
-  model.fusion_weighting_mode=global \
+  modality=subset_pathway \
+  model.concat_modality_features=true \
+  model.x_pca_n_components=64 \
   model.scale_representation=true model.scale_genes=false \
   model.tabicl_regressor.feat_shuffle_method=none \
   model.tabicl_regressor.n_estimators=16 \
@@ -189,7 +220,7 @@ python experiments/scripts/train.py \
   model.tabicl_regressor.norm_methods=robust
 ```
 
-Expected: **val=0.6712 (-12.0%), test=0.6740**
+Expected: **val=0.5784 (-24.2%), test=0.6230**
 
 ## Output Locations
 - Results TSV: `autoresearch/nadig_jurkat_v5/jurkat_v5_results.tsv`

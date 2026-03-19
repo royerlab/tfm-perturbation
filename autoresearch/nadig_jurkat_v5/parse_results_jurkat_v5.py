@@ -9,7 +9,7 @@ from pathlib import Path
 import pandas as pd
 
 RESULTS_BASE = Path("/hpc/projects/icd.fast.ops/multpert/gexp_pred_results")
-V5_PREFIX = "tabicl_v5_"
+V5_PREFIXES = ("tabicl_v5_", "tabicl_v5p2_", "tabicl_v5p3_")
 
 # Batch descriptions for human-readable output
 BATCH_DESCRIPTIONS = {
@@ -45,6 +45,33 @@ BATCH_DESCRIPTIONS = {
     "lowxpca_global": "I: Low x_pca + global",
     "lowypca_global": "I: Very low y_pca + global",
     "lowboth_global": "I: Low x_pca + y_pca + global",
+    # Phase 2
+    "best3b_ypca": "J: Best-3b + y_pca",
+    "best3b_xpca": "K: Best-3b + x_pca",
+    "best3b_nest": "L: Best-3b + n_estimators",
+    "best3b_lasso": "M: Best-3b + lasso",
+    "best3b_ridge": "M: Best-3b + ridge",
+    "best3b_kitchen": "N: Best-3b kitchen sink",
+    "best3b_concat": "O: Best-3b + concat",
+    "pathway_ypca": "P: Pathway + y_pca",
+    "3mod_strfunk": "Q: 3-mod str+funk",
+    "lasso_7mod": "R: Lasso 7-mod (rerun)",
+    "ridge_7mod": "R: Ridge 7-mod (rerun)",
+    "best3b_sg": "S: Best-3b + scale_genes",
+    "best3b_varmod": "T: Best-3b + variance_mod",
+    "best3b_seeds": "U: Best-3b multi-seed",
+    "4mod_crispr": "V: 4-mod +crispr",
+    "4mod_funk": "V: 4-mod +funk",
+    "4mod_strhigh2": "V: 4-mod +str_high",
+    "4mod_genept": "V: 4-mod +genept",
+    # Phase 3
+    "best3b_ridge_xpca": "W: Best-3b ridge+x_pca",
+    "best3b_concat_xpca": "X: Best-3b concat+x_pca",
+    "best3b_ridge_ypca": "Y: Best-3b ridge+y_pca",
+    "best3b_ridge_kitchen": "Z: Best-3b ridge kitchen",
+    "best3b_xval": "AA: Cross-split validation",
+    "pathway_ridge": "AB: Pathway + ridge",
+    "pathway_concat": "AC: Pathway + concat",
 }
 
 
@@ -114,12 +141,15 @@ def find_all_results() -> list[dict]:
 
     v5_projects = sorted(
         p for p in RESULTS_BASE.iterdir()
-        if p.name.startswith(V5_PREFIX) and "jurkat" in p.name
+        if any(p.name.startswith(pfx) for pfx in V5_PREFIXES) and "jurkat" in p.name
     )
 
     for project_dir in v5_projects:
         project_name = project_dir.name
-        exp_type = project_name.replace(V5_PREFIX, "").replace("_jurkat", "")
+        exp_type = project_name
+        for pfx in V5_PREFIXES:
+            exp_type = exp_type.replace(pfx, "")
+        exp_type = exp_type.replace("_jurkat", "")
         batch_desc = BATCH_DESCRIPTIONS.get(exp_type, exp_type)
 
         # Walk ALL subdirs looking for metrics files
