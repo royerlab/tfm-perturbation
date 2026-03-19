@@ -15,11 +15,16 @@ from pathlib import Path
 KEPT_STATUSES = {"baseline", "keep"}
 
 
-def _detect_columns(df: pd.DataFrame) -> tuple[str, str, str]:
+def _detect_columns(df: pd.DataFrame, metric: str = "val") -> tuple[str, str, str]:
     """Auto-detect MSE, description, and ID column names."""
-    mse_col = "val_mse_top20" if "val_mse_top20" in df.columns else "val_mse"
+    mse_col = f"{metric}_mse_top20" if f"{metric}_mse_top20" in df.columns else f"{metric}_mse"
     desc_col = "description" if "description" in df.columns else "exp_type"
-    id_col = "id" if "id" in df.columns else None
+    if "id" in df.columns:
+        id_col = "id"
+    elif "exp_id" in df.columns:
+        id_col = "exp_id"
+    else:
+        id_col = None
     return mse_col, desc_col, id_col
 
 
@@ -38,7 +43,7 @@ def _is_plottable(tsv_path: Path) -> bool:
     except Exception:
         return False
     has_status = "status" in df.columns
-    has_mse = "val_mse_top20" in df.columns or "val_mse" in df.columns
+    has_mse = any(c for c in df.columns if c.endswith(("_mse_top20", "_mse")))
     has_desc = "description" in df.columns or "exp_type" in df.columns
     return has_status and has_mse and has_desc
 
@@ -48,10 +53,10 @@ def _discover_plottable_tsvs(root: Path) -> list[Path]:
     return [t for t in sorted(root.rglob("*.tsv")) if _is_plottable(t)]
 
 
-def plot_tsv(tsv_path: Path) -> None:
+def plot_tsv(tsv_path: Path, metric: str = "val") -> None:
     """Plot autoresearch progress from a single TSV file."""
     df = pd.read_csv(tsv_path, sep="\t", comment="#")
-    mse_col, desc_col, id_col = _detect_columns(df)
+    mse_col, desc_col, id_col = _detect_columns(df, metric=metric)
 
     df = df[(df["status"] != "crash") & (df[mse_col] > 0)].copy()
 
@@ -179,7 +184,8 @@ def plot_tsv(tsv_path: Path) -> None:
     plt.tight_layout()
 
     # --- Save ---
-    out_stem = tsv_path.parent / tsv_path.stem
+    suffix = f"_{metric}" if metric != "val" else ""
+    out_stem = tsv_path.parent / f"{tsv_path.stem}{suffix}"
     fig.savefig(f"{out_stem}.png", dpi=150, bbox_inches="tight")
     fig.savefig(f"{out_stem}.pdf", bbox_inches="tight")
     click.echo(f"Saved: {out_stem}.png")
@@ -189,12 +195,13 @@ def plot_tsv(tsv_path: Path) -> None:
 
 @click.command()
 @click.argument("path", default=".", type=click.Path(exists=True))
-def main(path: str) -> None:
+@click.option("--metric", type=click.Choice(["val", "test"]), default="val", help="Which split to plot (val or test).")
+def main(path: str, metric: str) -> None:
     """Plot autoresearch progress from a TSV file or discover projects in a directory."""
     target = Path(path)
 
     if target.is_file():
-        plot_tsv(target)
+        plot_tsv(target, metric=metric)
     else:
         tsvs = _discover_plottable_tsvs(target)
         if not tsvs:
@@ -203,7 +210,7 @@ def main(path: str) -> None:
         click.echo(f"Found {len(tsvs)} plottable TSV(s) under {target}:")
         for tsv in tsvs:
             click.echo(f"  Plotting {tsv.relative_to(target)} ...")
-            plot_tsv(tsv)
+            plot_tsv(tsv, metric=metric)
         click.echo("Done.")
 
 
