@@ -686,44 +686,51 @@ class CatBoostMultiviewModel(BaseModel):
                     modality_name,
                 )
                 continue
-            mod_eval: dict[str, dict[str, float | None] | dict[str, float]] = {}
-            if val_perts.size > 0:
-                mod_val_raw, mod_val_summary = evaluator.evaluate_split(
-                    pert_keys=val_perts,
-                    tgts=np.asarray(mod_val["true_values"], dtype=np.float32),
-                    preds=np.asarray(mod_val["mean_predictions"], dtype=np.float32),
-                    test=False,
+            try:
+                mod_eval: dict[str, dict[str, float | None] | dict[str, float]] = {}
+                if val_perts.size > 0:
+                    mod_val_raw, mod_val_summary = evaluator.evaluate_split(
+                        pert_keys=val_perts,
+                        tgts=np.asarray(mod_val["true_values"], dtype=np.float32),
+                        preds=np.asarray(mod_val["mean_predictions"], dtype=np.float32),
+                        test=False,
+                    )
+                    mod_eval["val_raw"] = mod_val_raw
+                    mod_eval["val_summary"] = mod_val_summary
+                else:
+                    mod_eval["val_raw"] = {}
+                    mod_eval["val_summary"] = {}
+                if test_perts.size > 0:
+                    mod_test_raw, mod_test_summary = evaluator.evaluate_split(
+                        pert_keys=test_perts,
+                        tgts=np.asarray(mod_test["true_values"], dtype=np.float32),
+                        preds=np.asarray(mod_test["mean_predictions"], dtype=np.float32),
+                        test=True,
+                        train_pert_keys=_train_eval_keys,
+                        train_tgts=_train_eval_tgts,
+                    )
+                    mod_eval["test_raw"] = mod_test_raw
+                    mod_eval["test_summary"] = mod_test_summary
+                else:
+                    mod_eval["test_raw"] = {}
+                    mod_eval["test_summary"] = {}
+                eval_out_per_modality[modality_name] = mod_eval
+                log.info(
+                    "[CatBoost] Per-modality '%s' val summary: %s",
+                    modality_name,
+                    mod_eval["val_summary"],
                 )
-                mod_eval["val_raw"] = mod_val_raw
-                mod_eval["val_summary"] = mod_val_summary
-            else:
-                mod_eval["val_raw"] = {}
-                mod_eval["val_summary"] = {}
-            if test_perts.size > 0:
-                mod_test_raw, mod_test_summary = evaluator.evaluate_split(
-                    pert_keys=test_perts,
-                    tgts=np.asarray(mod_test["true_values"], dtype=np.float32),
-                    preds=np.asarray(mod_test["mean_predictions"], dtype=np.float32),
-                    test=True,
-                    train_pert_keys=_train_eval_keys,
-                    train_tgts=_train_eval_tgts,
+                log.info(
+                    "[CatBoost] Per-modality '%s' test summary: %s",
+                    modality_name,
+                    mod_eval["test_summary"],
                 )
-                mod_eval["test_raw"] = mod_test_raw
-                mod_eval["test_summary"] = mod_test_summary
-            else:
-                mod_eval["test_raw"] = {}
-                mod_eval["test_summary"] = {}
-            eval_out_per_modality[modality_name] = mod_eval
-            log.info(
-                "[CatBoost] Per-modality '%s' val summary: %s",
-                modality_name,
-                mod_eval["val_summary"],
-            )
-            log.info(
-                "[CatBoost] Per-modality '%s' test summary: %s",
-                modality_name,
-                mod_eval["test_summary"],
-            )
+            except Exception as exc:
+                log.warning(
+                    "[CatBoost] Per-modality evaluation failed for '%s': %s",
+                    modality_name,
+                    exc,
+                )
 
         # -- Logger payloads --
         val_log: dict[str, float] = {}
