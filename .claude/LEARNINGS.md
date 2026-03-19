@@ -51,3 +51,14 @@
 ### y_pca tuning is the most reliable improvement
 **Finding:** Lower y_pca_n_components (32-64 instead of default 128) gives -0.6% to -3.3% improvement across all datasets.
 **Recommendation:** Always sweep y_pca as the first optimization step on any new dataset.
+
+## v5 Campaign: nadig_jurkat Deep Dive (2026-03-18)
+
+### Fewer modalities dramatically improve jurkat
+**Finding:** Using only 3 modalities (stringdb_highest + stringdb_medium + ops_dinov3_phase) with global fusion achieves val=0.6712 (-12.0% vs baseline, -9.6% vs v4 best). The v4 best was 0.7423 (-2.7%) with all 7 top_modalities.
+**Root cause:** Protein/text embeddings (ESM, BioGPT) add noise that dilutes the signal for jurkat. LOO analysis shows dropping ESM or BioGPT each gives -6.5% improvement individually.
+**Implication:** Modality selection is dataset-dependent. Don't assume more modalities = better. Always run LOO analysis on new datasets.
+
+### Hydra inline dict overrides fail
+**Problem:** `model.modality_pickle_paths={key:val,...}` CLI overrides cause Hydra `object_type=dict` errors.
+**Fix:** Create modality config YAML files (e.g., `experiments/configs/modality/loo_no_esm.yaml`) and use `modality=loo_no_esm` override instead.

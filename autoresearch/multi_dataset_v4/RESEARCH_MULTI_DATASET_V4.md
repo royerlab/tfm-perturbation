@@ -385,6 +385,31 @@ Lower x_pca with concat produces dramatic improvements:
 - k562 concat+y_pca=16: split_id=1 gives 0.7167, split_id=2 gives 0.6936
 - Improvements hold across splits — not overfitting to one particular split
 
+---
+
+## v5 Follow-Up: Jurkat Modality Selection (separate campaign, 80 experiments)
+
+A dedicated v5 campaign on nadig_jurkat explored modality selection and found that
+**fewer modalities dramatically improve jurkat**: using only 3 modalities
+(stringdb_highest + stringdb_medium + ops_dinov3_phase) with global fusion achieves
+**val=0.6712 (-12.0%)**, far better than v4's best of 0.7423 (-2.7%) with all 7 modalities.
+
+LOO analysis showed ESM and BioGPT add noise that dilutes signal for jurkat.
+This implies modality selection is dataset-dependent — running LOO analysis on
+each new dataset is recommended.
+
+See: `autoresearch/nadig_jurkat_v5/` for full results.
+
+### Updated Best Results (v4 + v5 combined)
+
+| Dataset | Baseline | Best Val | Improvement | Method | Campaign |
+|---------|----------|----------|-------------|--------|----------|
+| k562_gw | 0.9185 | **0.6936** | **-24.5%** | concat + x_pca=32 | v4 P3 |
+| rpe1 | 0.3690 | **0.2956** | **-19.9%** | concat + x_pca=32 | v4 P3 |
+| k562_ess | 0.7477 | **0.6377** | **-14.7%** | concat + x_pca=32 | v4 P3 |
+| jurkat | 0.7629 | **0.6712** | **-12.0%** | 3-mod + global fusion | **v5** |
+| hepg2 | 0.6576 | **0.6369** | **-3.1%** | ridge_stacking, y_pca=32 | v4 P2 |
+
 ## Output Locations
 
 - Results TSV: `autoresearch/multi_dataset_v4/multi_dataset_v4_results.tsv`
