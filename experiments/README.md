@@ -1,257 +1,275 @@
 # Experiments
 
-Hydra configs and training entrypoints for `ops_multi_modal`.
+This folder contains Hydra configurations and scripts for running benchmarks.
 
-## Entry Point
+## Directory Structure
 
-Use:
-
-```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py ...
 ```
-
-## Common Configs
-
-- Top-level defaults: `experiments/configs/config.yaml`
-- Transcriptomics baseline: `--config-name gexp`
-- PRESAGE presets:
-  - `--config-name presage`
-  - `--config-name presage_cellxstate`
-  - `--config-name presage_perturb_multimodal`
-  - `--config-name presage_replogle_k562_essential`
-  - `--config-name presage_replogle_k562_essential_unfiltered`
-  - `--config-name presage_replogle_rpe1_essential`
-  - `--config-name presage_replogle_rpe1_essential_unfiltered`
-  - `--config-name presage_nadig_jurkat`
-  - `--config-name presage_nadig_hepg2`
+experiments/
+├── configs/
+│   ├── config.yaml          # Main config with defaults
+│   ├── data/                 # Data configurations
+│   │   ├── default.yaml      # Base data config
+│   │   ├── cropseq.yaml      # CROP-seq full dataset
+│   │   └── cropseq_test.yaml # CROP-seq small test subset
+│   ├── model/                # Model configurations
+│   │   └── transcriptomics/
+│   │       ├── scvi.yaml     # scVI full config
+│   │       └── scvi_test.yaml # scVI small test config
+│   ├── evaluation/           # Evaluation configurations
+│   │   └── default.yaml      # LR + k-NN evaluation
+│   └── launcher/             # Launcher configurations
+│       ├── default.yaml      # Local execution
+│       └── slurm.yaml        # SLURM parameters (reference)
+└── scripts/
+    └── train.py              # Main training script
+```
 
 ## Quick Start
 
-### Transcriptomics baseline (`gexp`)
+### Local Execution (Single Run)
 
 ```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name gexp
+python experiments/scripts/train.py \
+  data=cropseq \
+  model=transcriptomics/scvi
 ```
 
-### PRESAGE baseline
+### Local Execution with Overrides
 
 ```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage model.max_epochs=1
+python experiments/scripts/train.py \
+  data=cropseq \
+  model=transcriptomics/scvi \
+  model.max_epochs=10 \
+  model.n_latent=20 \
+  data.n_cells=5000
 ```
 
-### PRESAGE Cellxstate variant
+### Local Execution (Test Config)
 
 ```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_cellxstate model.max_epochs=1
+python experiments/scripts/train.py \
+  data=cropseq_test \
+  model=transcriptomics/scvi_test
 ```
 
-### PRESAGE perturb_multimodal variant
+## SLURM Submission
+
+### Single Job on SLURM
 
 ```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_perturb_multimodal model.max_epochs=1
+python experiments/scripts/train.py \
+  hydra/launcher=submitit_slurm \
+  hydra.launcher.timeout_min=120 \
+  hydra.launcher.cpus_per_task=8 \
+  hydra.launcher.gpus_per_node=1 \
+  hydra.launcher.mem_gb=32 \
+  hydra.launcher.partition=gpu \
+  'hydra.launcher.setup=["source /hpc/mydata/giovanni.palla/venv/py312/bin/activate"]' \
+  data=cropseq \
+  model=transcriptomics/scvi
 ```
 
-### PRESAGE paper datasets
+### Multirun Sweep on SLURM
+
+Use `--multirun` flag and comma-separated values for sweep parameters:
 
 ```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_replogle_k562_essential model.max_epochs=1
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_replogle_k562_essential_unfiltered model.max_epochs=1
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_replogle_rpe1_essential model.max_epochs=1
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_replogle_rpe1_essential_unfiltered model.max_epochs=1
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_nadig_jurkat model.max_epochs=1
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_nadig_hepg2 model.max_epochs=1
+python experiments/scripts/train.py \
+  --multirun \
+  hydra/launcher=submitit_slurm \
+  hydra.launcher.timeout_min=120 \
+  hydra.launcher.cpus_per_task=8 \
+  hydra.launcher.gpus_per_node=1 \
+  hydra.launcher.mem_gb=32 \
+  hydra.launcher.partition=gpu \
+  'hydra.launcher.setup=["source /hpc/mydata/giovanni.palla/venv/py312/bin/activate"]' \
+  data=cropseq \
+  model=transcriptomics/scvi \
+  seed=42,43,44
 ```
 
-### TabICL multiview
-
-Single-fold local run on Cellxstate:
+### Sweep Over Multiple Parameters
 
 ```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate data.split_id=0
+python experiments/scripts/train.py \
+  --multirun \
+  hydra/launcher=submitit_slurm \
+  hydra.launcher.timeout_min=120 \
+  hydra.launcher.partition=gpu \
+  'hydra.launcher.setup=["source /hpc/mydata/giovanni.palla/venv/py312/bin/activate"]' \
+  data=cropseq \
+  model=transcriptomics/scvi \
+  model.n_latent=10,20,50 \
+  model.n_hidden=64,128,256 \
+  seed=42
 ```
 
-Single-fold local run on Jurkat:
+This will submit 9 jobs (3 × 3 grid).
+
+## Local Multirun (Sequential)
+
+For testing sweeps locally without SLURM:
 
 ```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate data=transcriptomics/presage/nadig_jurkat data.split_id=0
+python experiments/scripts/train.py \
+  --multirun \
+  data=cropseq_test \
+  model=transcriptomics/scvi_test \
+  seed=42,43
 ```
 
-Single-fold local run on perturb_multimodal:
+## PRESAGE Experiments
+
+PRESAGE configs use **top-level config files** (`presage_*.yaml`) that compose data, model, datamodule, and logger configs together. The `--config-name` flag selects which top-level config to use.
+
+### Config structure
+
+Each PRESAGE experiment has:
+- A **top-level config** (e.g. `configs/presage_nadig_hepg2.yaml`) that composes defaults
+- A **data config** (e.g. `configs/data/transcriptomics/presage/nadig_hepg2.yaml`) with dataset paths and splits
+- A **model config** (e.g. `configs/model/transcriptomics/presage/nadig_hepg2.yaml`) with hyperparameters
+
+The `*_perturbseq` variants add pseudobulk embeddings from held-out Perturb-seq datasets as additional modality inputs (the "+Perturb-seq" mode from the PRESAGE paper). Each variant inherits from its base dataset model config and adds `modality_pickle_paths` entries, **excluding same-cell-line datasets** to prevent leakage:
+
+| Config | Cell line | Perturbseq priors used |
+|--------|-----------|----------------------|
+| `replogle_k562_gw_perturbseq` | K562 | rpe1, hepg2, jurkat |
+| `replogle_k562_essential_unfiltered_perturbseq` | K562 | rpe1, hepg2, jurkat |
+| `replogle_rpe1_essential_unfiltered_perturbseq` | RPE1 | k562_gw, k562_essential, hepg2, jurkat |
+| `nadig_hepg2_perturbseq` | HepG2 | k562_gw, k562_essential, rpe1, jurkat |
+| `nadig_jurkat_perturbseq` | Jurkat | k562_gw, k562_essential, rpe1, hepg2 |
+
+### Running PRESAGE locally (single fold)
 
 ```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_perturb_multimodal data.split_id=0
+python experiments/scripts/train.py \
+  --config-name presage_nadig_hepg2_perturbseq
 ```
 
-Equivalent data override using the Cellxstate top-level TabICL config:
+### Running PRESAGE on SLURM (all 5 folds)
+
+Use `launcher=slurm` (defined in `configs/launcher/slurm.yaml`) with `--multirun`:
 
 ```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate data=transcriptomics/perturb_multimodal data.split_id=0
+python experiments/scripts/train.py \
+  --multirun \
+  --config-name presage_nadig_hepg2_perturbseq \
+  launcher=slurm \
+  logger.project=presage_reproducible_perturbseq \
+  data.split_id=0,1,2,3,4
 ```
 
-Slurm Submitit multirun across Cellxstate folds:
+For the genome-wide K562 dataset, increase memory to 256GB:
 
 ```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
-```
-
-Slurm Submitit multirun across Jurkat folds:
-
-```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate --multirun launcher=slurm data=transcriptomics/presage/nadig_jurkat data.split_id=0,1,2,3,4
-```
-
-Notes:
-- Jurkat currently uses the same top-level config name (`tabicl_multiview_cellxstate`) with a `data=transcriptomics/presage/nadig_jurkat` override.
-- perturb_multimodal data config path is `transcriptomics/perturb_multimodal` (not under `transcriptomics/presage/`).
-- perturb_multimodal also has its own top-level TabICL config: `tabicl_multiview_perturb_multimodal`.
-- Use `model.x_pca_n_components` and `model.y_pca_n_components` to control TabICL PCA dimensions.
-- Fusion weighting is controlled by `model.fusion_weighting_mode`:
-  - `global` (default): fixed modality weights are learned on validation and reused on test.
-  - `variance_modulated`: val-learned calibration is combined with test-time predicted variance per perturbation.
-- Example override for variance-aware modulation:
-  - `model.fusion_weighting_mode=variance_modulated`
-
-Enable W&B logging with:
-
-```bash
-logger.enabled=true
-```
-
-### Slurm sweep across folds (Submitit)
-
-Project Slurm defaults are defined in:
-`experiments/configs/launcher/slurm.yaml`
-
-Run across all Cellxstate folds with:
-
-```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
-```
-
-Run across all Jurkat folds with:
-
-```bash
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_nadig_jurkat --multirun launcher=slurm data.split_id=0,1,2,3,4
-```
-
-### Cellxstate single-view comparison (OPS embeddings, 3 models × 2 splits × 5 folds)
-
-Default splits (`fold_splits.json`):
-
-```bash
-# CatBoost — default splits
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name catboost_multiview_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
-
-# TabICL — default splits
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
-
-# PRESAGE — default splits
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
-```
-
-Random splits (`fold_splits_random.json`):
-
-```bash
-# CatBoost — random splits
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name catboost_multiview_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4 data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
-
-# TabICL — random splits
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name tabicl_multiview_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4 data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
-
-# PRESAGE — random splits
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4 data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
-```
-
-```
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
-  --config-name tabicl_multiview_cellxstate --multirun launcher=slurm \
-  modality=cellprofiler_phase,dinov3_phase,dinov3_allmarkers \
+python experiments/scripts/train.py \
+  --multirun \
+  --config-name presage_replogle_k562_gw_perturbseq \
+  launcher=slurm \
+  logger.project=presage_reproducible_perturbseq \
   data.split_id=0,1,2,3,4 \
-  data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
-
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
-  --config-name catboost_multiview_cellxstate --multirun launcher=slurm \
-  modality=cellprofiler_phase,dinov3_phase,dinov3_allmarkers \
-  data.split_id=0,1,2,3,4 \
-  data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
-
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
-  --config-name presage_cellxstate --multirun launcher=slurm \
-  modality=cellprofiler_phase,dinov3_phase,dinov3_allmarkers \
-  data.split_id=0,1,2,3,4 \
-  data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
-
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
-  --config-name presage_cellxstate --multirun launcher=slurm \
-  modality=all_embeddings \
-  data.split_id=0,1,2,3,4 \
-  logger.project=cellxstate_comparison_presage_all \
-  data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
-
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
-  --config-name tabicl_multiview_cellxstate --multirun launcher=slurm \
-  modality=all_embeddings \
-  data.split_id=0,1,2,3,4 \
-  logger.project=cellxstate_comparison_tabicl_all \
-  data.split_json_path=/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits.json,/hpc/projects/icd.fast.ops/multpert/cellxstate/fold_splits_random.json
-
-for cfg in presage_replogle_k562_essential_unfiltered presage_replogle_k562_gw presage_replogle_rpe1_essential_unfiltered presage_nadig_jurkat presage_nadig_hepg2; do /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name $cfg --multirun launcher=slurm +modality=all_embeddings_presage data.split_id=0,1,2,3,4 logger.project=presage_reproducible5 & done; wait
-
-for cfg in presage_replogle_k562_gw; do /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name $cfg --multirun launcher=slurm hydra.launcher.mem_gb=512 +modality=all_embeddings_presage data.split_id=0,1,2,3,4 logger.project=presage_reproducible5 & done; wait
-
-for cfg in tabicl_multiview_nadig_hepg2 tabicl_multiview_replogle_rpe1_essential_unfiltered tabicl_multiview_replogle_k562_essential_unfiltered; do
-  /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
-    --config-name $cfg --multirun launcher=slurm modality=fine_tuning data.split_id=0,1,2,3,4 &
-done; wait
-
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
-  --config-name tabicl_finetuned_nadig_jurkat --multirun launcher=slurm \
-  modality=fine_tuning data.split_id=0,1,2,3,4 \
-  model.context_fraction=0.3,0.5
-
-
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
-  --config-name tabicl_finetuned_nadig_jurkat --multirun launcher=slurm \
-  modality=fine_tuning data.split_id=0,1,2,3,4 \
-  model.kl_weight=0.5,1.0
-
-
-/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
-  --config-name tabicl_finetuned_nadig_jurkat --multirun launcher=slurm \
-  modality=fine_tuning data.split_id=0,1,2,3,4 \
-  model.use_context_only=true
+  hydra.launcher.mem_gb=256
 ```
 
-## Notes
+### Running all 5 PRESAGE +Perturb-seq datasets (25 jobs total)
 
-- `eval_only` classifier evaluation expects precomputed representations at:
-  `data.output_dir/representations/latent_representations.h5ad`
-- Vision model configs under `experiments/configs/model/vision/` are placeholders and
-  currently reference unimplemented classes.
+```bash
+for ds in replogle_k562_essential_unfiltered replogle_rpe1_essential_unfiltered nadig_hepg2 nadig_jurkat; do
+  python experiments/scripts/train.py \
+    --multirun \
+    --config-name presage_${ds}_perturbseq \
+    launcher=slurm \
+    logger.project=presage_reproducible_perturbseq \
+    data.split_id=0,1,2,3,4 &
+done
 
-## PRESAGE Evaluation Metrics (Brief)
+# k562_gw needs more memory
+python experiments/scripts/train.py \
+  --multirun \
+  --config-name presage_replogle_k562_gw_perturbseq \
+  launcher=slurm \
+  logger.project=presage_reproducible_perturbseq \
+  data.split_id=0,1,2,3,4 \
+  hydra.launcher.mem_gb=256 &
 
-PRESAGE evaluator computes many metrics and writes all of them to:
-- `logs/presage_val_metrics.json` (`summary` + `raw`)
-- `logs/presage_test_metrics.json` (`summary` + `raw`)
+wait
+```
 
-Key naming conventions:
-- `..._de`: metric on top-k DE genes per perturbation.
-- `..._unionde`: metric on the union of top-k DE genes across perturbations.
-- `..._ntcmean`: cosine computed without training-mean perturbation subtraction
-  (control-centered baseline variant).
+### Verifying config composition
 
-Paper-style metrics used in main W&B `val/*` / `test/*` now include:
-- `paper_relative_mse_top20_de`
-- `paper_relative_mse_top20_unionde`
-- `paper_relative_mse_top200_de`
-- `paper_relative_mse_top200_unionde`
-- `paper_cosine_top20_de`
-- `paper_cosine_top20_unionde`
-- `paper_cosine_top200_de`
-- `paper_cosine_top200_unionde`
+To inspect the resolved config without running:
 
-W&B logging behavior:
-- Main summary metrics are always logged under `val/*` and `test/*`.
-- Full evaluator metrics are also logged under `val_raw/*` and `test_raw/*`
-  when `model.log_raw_eval_metrics=true` (default is enabled in current PRESAGE config).
+```bash
+python experiments/scripts/train.py \
+  --config-name presage_nadig_hepg2_perturbseq \
+  --cfg job
+```
+
+### Re-running from scratch
+
+The training script skips training if a checkpoint already exists. To force a fresh run, delete the output directory first:
+
+```bash
+rm -rf /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/<wandb_project>/<sweep_folder>/
+```
+
+## Configuration Reference
+
+### Data Config Options
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `data_path` | Path to .h5ad file | - |
+| `output_dir` | Output directory | - |
+| `n_cells` | Subsample to N cells (null = all) | null |
+| `target_key` | Label column in .obs | "Perturbation" |
+| `train_ratio` | Train split ratio | 0.8 |
+| `val_ratio` | Validation split ratio | 0.1 |
+| `test_ratio` | Test split ratio | 0.1 |
+
+### Model Config Options (scVI)
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `n_latent` | Latent dimension | 10 |
+| `n_hidden` | Hidden layer size | 128 |
+| `n_layers` | Number of layers | 1 |
+| `dropout_rate` | Dropout rate | 0.1 |
+| `n_top_genes` | HVG selection | 4000 |
+| `max_epochs` | Training epochs | 100 |
+| `batch_key` | Batch correction column | null |
+
+### SLURM Launcher Options
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `hydra.launcher.timeout_min` | Job timeout (minutes) | 120 |
+| `hydra.launcher.cpus_per_task` | CPUs per job | 8 |
+| `hydra.launcher.gpus_per_node` | GPUs per job | 1 |
+| `hydra.launcher.mem_gb` | Memory (GB) | 32 |
+| `hydra.launcher.partition` | SLURM partition | gpu |
+| `hydra.launcher.setup` | Setup commands (list) | - |
+
+## Output Structure
+
+Results are saved to the path specified in `data.output_dir`:
+
+```
+{output_dir}/
+├── checkpoints/
+│   └── scvi_model/       # scVI model checkpoint
+└── representations/
+    └── latent_representations.h5ad  # Latent embeddings with split labels
+```
+
+## Monitoring SLURM Jobs
+
+```bash
+# Check job status
+squeue -u $USER
+
+# Check job output (replace JOB_ID)
+cat experiments/multirun/YYYY-MM-DD/HH-MM-SS/.submitit/JOB_ID_0/*_log.out
+```
