@@ -1,24 +1,31 @@
-# SLURM launcher configuration
-# Usage: python train.py --multirun hydra/launcher=submitit_slurm ...
-# Note: This file stores SLURM params, but launcher override must be on command line
+# @package _global_
+# Select this config with: launcher=slurm
+# Usage:
+#   /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
 
-# Job resources
-timeout_min: 30
-cpus_per_task: 8
-gpus_per_node: 1
-tasks_per_node: 1
-mem_gb: 32
-nodes: 1
+defaults:
+  - override /hydra/launcher: submitit_slurm
 
-# Partition/QOS
-partition: gpu
-
-# Job naming
-name: ops_benchmark
-
-# Array jobs (for sweeps)
-array_parallelism: 10
-
-# Setup commands
-setup:
-  - "source /hpc/mydata/giovanni.palla/venv/py312/bin/activate"
+hydra:
+  launcher:
+    submitit_folder: ${hydra.sweep.dir}/.submitit/%j
+    timeout_min: 1440
+    cpus_per_task: 8
+    gpus_per_node: 1
+    tasks_per_node: 1
+    mem_gb: 128
+    nodes: 1
+    partition: gpu
+    qos: null
+    account: null
+    constraint: null
+    exclude: null
+    comment: OPS Multi-Modal PRESAGE sweep
+    name: ${hydra.job.name}
+    stderr_to_stdout: false
+    signal_delay_s: 120
+    max_num_timeout: 0
+    additional_parameters: {}
+    array_parallelism: 5
+    setup:
+      - source /hpc/mydata/giovanni.palla/venv/py312/bin/activate

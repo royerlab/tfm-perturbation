@@ -1,0 +1,3 @@
+# @package datamodule
+# Default datamodule config: null target keeps legacy data_path flow.
+_target_: null

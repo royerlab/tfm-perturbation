@@ -1,0 +1,9 @@
+defaults:
+  - /model/transcriptomics/presage/replogle_k562_gw@_here_
+
+# PRESAGE (+Perturb-seq): pseudobulk from held-out Perturb-seq datasets
+modality_pickle_paths:
+  perturbseq_k562_essential: /hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/replogle_k562_essential_unfiltered_pseudobulk.pkl
+  perturbseq_rpe1_essential: /hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/replogle_rpe1_essential_unfiltered_pseudobulk.pkl
+  perturbseq_hepg2: /hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/nadig_hepg2_pseudobulk.pkl
+  perturbseq_jurkat: /hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/nadig_jurkat_pseudobulk.pkl

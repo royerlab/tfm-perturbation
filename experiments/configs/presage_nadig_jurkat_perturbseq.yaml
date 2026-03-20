@@ -1,0 +1,13 @@
+# PRESAGE (+Perturb-seq) on nadig_jurkat
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/nadig_jurkat
+  - model: transcriptomics/presage/nadig_jurkat_perturbseq
+  - datamodule: presage
+  - logger: presage_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval

@@ -18,8 +18,38 @@ except ImportError:
     pass
 
 try:
-    from ops_multi_modal.models.transcriptomics.scvi import SCVIModel  # noqa: F401
+    from ops_multi_modal.models.transcriptomics.presage import (
+        PRESAGEModel,  # noqa: F401
+    )
 
-    __all__.append("SCVIModel")
+    __all__.append("PRESAGEModel")
+except ImportError:
+    pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.tabicl_multiview import (  # noqa: F401
+        TabICLMultiviewModel,
+    )
+
+    __all__.append("TabICLMultiviewModel")
+except ImportError:
+    pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.catboost_multiview import (  # noqa: F401
+        CatBoostMultiviewModel,
+    )
+
+    __all__.append("CatBoostMultiviewModel")
+except ImportError:
+    pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.nonparametric_baselines import (  # noqa: F401
+        BootstrapErrorModel,
+        MeanBaselineModel,
+    )
+
+    __all__.extend(["BootstrapErrorModel", "MeanBaselineModel"])
 except ImportError:
     pass
