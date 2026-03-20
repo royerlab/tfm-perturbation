@@ -16,7 +16,8 @@ mode: train_and_eval
 model:
   concat_modality_features: true
 
-logger.project: tabicl-presage-perturb-seq
+logger:
+  project: tabicl-presage-perturb-seq
 
 hydra:
   run:
