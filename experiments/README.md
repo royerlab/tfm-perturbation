@@ -173,6 +173,54 @@ python experiments/scripts/train.py \
   hydra.launcher.mem_gb=256
 ```
 
+### TabICL multiview + Perturb-seq cross-dataset (5 datasets × 5 folds = 25 jobs)
+
+Each dataset uses top-7 modalities + pseudobulk from held-out Perturb-seq datasets
+(same cell line excluded to prevent leakage). W&B project: `tabicl-presage-perturb-seq`.
+
+Single-fold test run (hepg2):
+
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+  --config-name tabicl_multiview_nadig_hepg2_perturbseq \
+  hydra/launcher=submitit_slurm \
+  hydra.launcher.timeout_min=60 \
+  hydra.launcher.mem_gb=128 \
+  data.split_id=0
+```
+
+Full sweep (25 SLURM jobs):
+
+```bash
+SLURM="hydra/launcher=submitit_slurm hydra.launcher.timeout_min=120"
+
+# hepg2, jurkat, k562_essential, rpe1_essential (128GB each)
+for cfg in tabicl_multiview_nadig_hepg2_perturbseq \
+           tabicl_multiview_nadig_jurkat_perturbseq \
+           tabicl_multiview_replogle_k562_essential_unfiltered_perturbseq \
+           tabicl_multiview_replogle_rpe1_essential_unfiltered_perturbseq; do
+  /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+    --config-name $cfg --multirun $SLURM \
+    hydra.launcher.mem_gb=128 data.split_id=0,1,2,3,4
+done
+
+# k562_gw (512GB — requires high memory)
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+  --config-name tabicl_multiview_replogle_k562_gw_perturbseq \
+  --multirun $SLURM \
+  hydra.launcher.mem_gb=512 data.split_id=0,1,2,3,4
+```
+
+Modality configs (`experiments/configs/modality/top_plus_perturbseq_*.yaml`):
+
+| Config | Perturbseq sources | Total modalities |
+|--------|-------------------|-----------------|
+| `top_plus_perturbseq_hepg2` | k562_gw, k562_essential, rpe1_essential, jurkat | 11 |
+| `top_plus_perturbseq_jurkat` | k562_gw, k562_essential, rpe1_essential, hepg2 | 11 |
+| `top_plus_perturbseq_k562_essential` | rpe1_essential, hepg2, jurkat | 10 |
+| `top_plus_perturbseq_k562_gw` | rpe1_essential, hepg2, jurkat | 10 |
+| `top_plus_perturbseq_rpe1_essential` | k562_gw, k562_essential, hepg2, jurkat | 11 |
+
 ### Running all 5 PRESAGE +Perturb-seq datasets (25 jobs total)
 
 ```bash
