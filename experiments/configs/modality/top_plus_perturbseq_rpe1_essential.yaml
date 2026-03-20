@@ -1,0 +1,15 @@
+# @package model
+modality_pickle_paths:
+  # Top 7 modalities
+  ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl
+  funk_cellprofiler: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/funk.cellprofiler.embeddings.pkl
+  biogpt_gene2biogpt: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/biogpt_emb_gene2biogpt.pkl
+  esm_gene2esm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/esm_emb_gene2esm.pkl
+  stringdb_human_medium: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl
+  stringdb_human_highest: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl
+  crispr_gene_effect_depmap: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl
+  # Perturb-seq pseudobulk (exclude RPE1 cell line)
+  perturbseq_k562_gw: /hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/replogle_k562_gw_pseudobulk.pkl
+  perturbseq_k562_essential: /hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/replogle_k562_essential_unfiltered_pseudobulk.pkl
+  perturbseq_hepg2: /hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/nadig_hepg2_pseudobulk.pkl
+  perturbseq_jurkat: /hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/nadig_jurkat_pseudobulk.pkl
