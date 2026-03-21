@@ -25,6 +25,7 @@ log = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 ZARR_PATH = Path("/hpc/projects/icd.fast.ops/multpert/cellxstate/adata_cropseq.zarr")
 OTHER_EMB_DIR = Path("/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings")
+PERTURBSEQ_DIR = Path("/hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk")
 CELLXSTATE_DIR = Path("/hpc/projects/icd.fast.ops/multpert/cellxstate")
 OUTPUT_DIR = Path("/hpc/projects/icd.fast.ops/multpert/representation_analysis")
 
@@ -58,6 +59,13 @@ EMBEDDING_SOURCES: dict[str, Path] = {
     "cellxstate_CP_phase": CELLXSTATE_DIR / "pseudobulk_cellprofiler_phase.pkl",
     "cellxstate_DINOv3_allmarkers": CELLXSTATE_DIR / "pseudobulk_dinov3_allmarkers.pkl",
     "cellxstate_DINOv3_phase": CELLXSTATE_DIR / "pseudobulk_dinov3_phase.pkl",
+    # --- perturbseq pseudobulk logFC from other datasets/cell lines ---
+    "perturbseq_cellxstate": PERTURBSEQ_DIR / "cellxstate_pseudobulk.pkl",
+    "perturbseq_nadig_hepg2": PERTURBSEQ_DIR / "nadig_hepg2_pseudobulk.pkl",
+    "perturbseq_nadig_jurkat": PERTURBSEQ_DIR / "nadig_jurkat_pseudobulk.pkl",
+    "perturbseq_replogle_k562_essential": PERTURBSEQ_DIR / "replogle_k562_essential_unfiltered_pseudobulk.pkl",
+    "perturbseq_replogle_k562_gw": PERTURBSEQ_DIR / "replogle_k562_gw_pseudobulk.pkl",
+    "perturbseq_replogle_rpe1_essential": PERTURBSEQ_DIR / "replogle_rpe1_essential_unfiltered_pseudobulk.pkl",
 }
 
 
