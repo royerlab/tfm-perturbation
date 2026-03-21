@@ -120,6 +120,101 @@ python experiments/scripts/train.py \
   seed=42,43
 ```
 
+## PRESAGE Experiments
+
+PRESAGE configs use **top-level config files** (`presage_*.yaml`) that compose data, model, datamodule, and logger configs together. The `--config-name` flag selects which top-level config to use.
+
+### Config structure
+
+Each PRESAGE experiment has:
+- A **top-level config** (e.g. `configs/presage_nadig_hepg2.yaml`) that composes defaults
+- A **data config** (e.g. `configs/data/transcriptomics/presage/nadig_hepg2.yaml`) with dataset paths and splits
+- A **model config** (e.g. `configs/model/transcriptomics/presage/nadig_hepg2.yaml`) with hyperparameters
+
+The `*_perturbseq` variants add pseudobulk embeddings from held-out Perturb-seq datasets as additional modality inputs (the "+Perturb-seq" mode from the PRESAGE paper). Each variant inherits from its base dataset model config and adds `modality_pickle_paths` entries, **excluding same-cell-line datasets** to prevent leakage:
+
+| Config | Cell line | Perturbseq priors used |
+|--------|-----------|----------------------|
+| `replogle_k562_gw_perturbseq` | K562 | rpe1, hepg2, jurkat |
+| `replogle_k562_essential_unfiltered_perturbseq` | K562 | rpe1, hepg2, jurkat |
+| `replogle_rpe1_essential_unfiltered_perturbseq` | RPE1 | k562_gw, k562_essential, hepg2, jurkat |
+| `nadig_hepg2_perturbseq` | HepG2 | k562_gw, k562_essential, rpe1, jurkat |
+| `nadig_jurkat_perturbseq` | Jurkat | k562_gw, k562_essential, rpe1, hepg2 |
+
+### Running PRESAGE locally (single fold)
+
+```bash
+python experiments/scripts/train.py \
+  --config-name presage_nadig_hepg2_perturbseq
+```
+
+### Running PRESAGE on SLURM (all 5 folds)
+
+Use `launcher=slurm` (defined in `configs/launcher/slurm.yaml`) with `--multirun`:
+
+```bash
+python experiments/scripts/train.py \
+  --multirun \
+  --config-name presage_nadig_hepg2_perturbseq \
+  launcher=slurm \
+  logger.project=presage_reproducible_perturbseq \
+  data.split_id=0,1,2,3,4
+```
+
+For the genome-wide K562 dataset, increase memory to 256GB:
+
+```bash
+python experiments/scripts/train.py \
+  --multirun \
+  --config-name presage_replogle_k562_gw_perturbseq \
+  launcher=slurm \
+  logger.project=presage_reproducible_perturbseq \
+  data.split_id=0,1,2,3,4 \
+  hydra.launcher.mem_gb=256
+```
+
+### Running all 5 PRESAGE +Perturb-seq datasets (25 jobs total)
+
+```bash
+for ds in replogle_k562_essential_unfiltered replogle_rpe1_essential_unfiltered nadig_hepg2 nadig_jurkat; do
+  python experiments/scripts/train.py \
+    --multirun \
+    --config-name presage_${ds}_perturbseq \
+    launcher=slurm \
+    logger.project=presage_reproducible_perturbseq \
+    data.split_id=0,1,2,3,4 &
+done
+
+# k562_gw needs more memory
+python experiments/scripts/train.py \
+  --multirun \
+  --config-name presage_replogle_k562_gw_perturbseq \
+  launcher=slurm \
+  logger.project=presage_reproducible_perturbseq \
+  data.split_id=0,1,2,3,4 \
+  hydra.launcher.mem_gb=256 &
+
+wait
+```
+
+### Verifying config composition
+
+To inspect the resolved config without running:
+
+```bash
+python experiments/scripts/train.py \
+  --config-name presage_nadig_hepg2_perturbseq \
+  --cfg job
+```
+
+### Re-running from scratch
+
+The training script skips training if a checkpoint already exists. To force a fresh run, delete the output directory first:
+
+```bash
+rm -rf /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/<wandb_project>/<sweep_folder>/
+```
+
 ## Configuration Reference
 
 ### Data Config Options
