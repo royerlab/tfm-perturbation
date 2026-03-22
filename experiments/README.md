@@ -197,6 +197,51 @@ python experiments/scripts/train.py \
 wait
 ```
 
+### TabICL Best Recipes (5 datasets × 5 folds = 25 jobs)
+
+Optimized TabICL multiview configs derived from v4 multi-dataset (383 experiments) and v5 jurkat (80 experiments) autoresearch campaigns. W&B project: `tabicl_best_recipes`.
+
+Key overrides vs base defaults (`tabicl_multiview_base.yaml`):
+
+| Parameter | Base Default | Best Recipe |
+|-----------|-------------|-------------|
+| `scale_genes` | `true` | `false` |
+| `tabicl_regressor.n_estimators` | `8` | `16` |
+| `tabicl_regressor.norm_methods` | `null` | `robust` |
+| `tabicl_regressor.feat_shuffle_method` | `latin` | `none` |
+| `tabicl_regressor.outlier_threshold` | `4.0` | `3.5` |
+
+Per-dataset settings:
+
+| Dataset | Modality | Concat | x_pca | y_pca |
+|---------|----------|--------|-------|-------|
+| nadig_hepg2 | top_modalities (7) | no | 128 (default) | 48 |
+| nadig_jurkat | subset_pathway (3) | yes | 64 | 128 (default) |
+| replogle_k562_essential | top_modalities (7) | yes | 32 | 128 (default) |
+| replogle_k562_gw | top_modalities (7) | yes | 32 | 128 (default) |
+| replogle_rpe1_essential | top_modalities (7) | yes | 32 | 128 (default) |
+
+Submit all 25 jobs:
+
+```bash
+# hepg2, jurkat, k562_essential, rpe1 (128GB, 5 folds each = 20 jobs)
+for cfg in tabicl_multiview_nadig_hepg2 \
+           tabicl_multiview_nadig_jurkat \
+           tabicl_multiview_replogle_k562_essential_unfiltered \
+           tabicl_multiview_replogle_rpe1_essential_unfiltered; do
+  /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+    --multirun --config-name $cfg \
+    launcher=slurm data.split_id=0,1,2,3,4
+done
+
+# k562_gw (512GB, 5 folds = 5 jobs)
+/hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+  --multirun --config-name tabicl_multiview_replogle_k562_gw \
+  launcher=slurm hydra.launcher.mem_gb=512 data.split_id=0,1,2,3,4
+```
+
+Results: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/tabicl_best_recipes/`
+
 ### Verifying config composition
 
 To inspect the resolved config without running:

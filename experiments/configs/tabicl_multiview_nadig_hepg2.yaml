@@ -13,7 +13,17 @@ defaults:
 seed: 42
 mode: train_and_eval
 
-logger.project: tabicl_multiview_autoresearch
+logger:
+  project: tabicl_best_recipes
+
+model:
+  scale_genes: false
+  y_pca_n_components: 48
+  tabicl_regressor:
+    n_estimators: 16
+    norm_methods: robust
+    feat_shuffle_method: none
+    outlier_threshold: 3.5
 
 hydra:
   run:

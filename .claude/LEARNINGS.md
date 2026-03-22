@@ -59,6 +59,15 @@
 **Root cause:** Protein/text embeddings (ESM, BioGPT) add noise that dilutes the signal for jurkat. LOO analysis shows dropping ESM or BioGPT each gives -6.5% improvement individually.
 **Implication:** Modality selection is dataset-dependent. Don't assume more modalities = better. Always run LOO analysis on new datasets.
 
+### Dotted keys in YAML configs are NOT nested overrides
+**Problem:** Writing `logger.project: tabicl-presage-perturb-seq` as a top-level key in a Hydra config YAML creates a literal key named `"logger.project"` — it does NOT override the nested `logger → project` path. The resolved config ends up with both `logger.project` (nested, unchanged) and a top-level `"logger.project"` key (unused).
+**Fix:** Always use proper YAML nesting:
+```yaml
+logger:
+  project: tabicl-presage-perturb-seq
+```
+**Diagnostic:** Check the resolved config with `--cfg job` or inspect W&B debug logs for duplicate keys.
+
 ### Hydra inline dict overrides fail
 **Problem:** `model.modality_pickle_paths={key:val,...}` CLI overrides cause Hydra `object_type=dict` errors.
 **Fix:** Create modality config YAML files (e.g., `experiments/configs/modality/loo_no_esm.yaml`) and use `modality=loo_no_esm` override instead.
