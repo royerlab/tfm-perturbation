@@ -1,0 +1,16 @@
+dataset	modality_tag	n_mods	concat	x_pca	y_pca	n_folds	val_mean	val_std	test_mean	test_std
+replogle_rpe1_essential_unfiltered	top+perturbseq	11	True	32	128	3	0.405694	0.008635	0.399099	0.034356
+replogle_rpe1_essential_unfiltered	top+perturbseq	11	True	32	42	3	0.413240	0.010089	0.399501	0.034931
+replogle_rpe1_essential_unfiltered	top+perturbseq	11	True	64	42	3	0.423954	0.011110	0.407873	0.033334
+replogle_rpe1_essential_unfiltered	pathway	3	True	64	128	3	0.461611	0.002206	0.485320	0.025777
+replogle_rpe1_essential_unfiltered	top_modalities	7	True	32	42	3	0.477178	0.030440	0.497685	0.041591
+replogle_rpe1_essential_unfiltered	pathway	3	False	128	42	3	0.526076	0.006556	0.547554	0.027185
+replogle_rpe1_essential_unfiltered	top_modalities	7	False	128	64	3	0.555732	0.007385	0.566875	0.030328
+replogle_rpe1_essential_unfiltered	top_modalities	7	False	128	48	3	0.557200	0.007431	0.568213	0.029835
+replogle_rpe1_essential_unfiltered	top_modalities	7	False	128	42	3	0.558154	0.007045	0.569813	0.030345
+replogle_rpe1_essential_unfiltered	top_modalities	7	False	128	32	3	0.560631	0.007911	0.572806	0.030278
+replogle_k562_essential_unfiltered	top+perturbseq	10	True	32	128	3	0.566941	0.019844	0.502282	0.029852
+nadig_jurkat	top+perturbseq	11	True	64	128	3	0.593603	0.007615	0.477139	0.056192
+nadig_jurkat	pathway	3	True	64	128	3	0.619621	0.029629	0.593051	0.023002
+nadig_jurkat	pathway	3	True	64	42	3	0.625353	0.029721	0.599998	0.023905
+nadig_hepg2	top+perturbseq	11	True	128	48	3	0.632228	0.007970	0.427529	0.066076
