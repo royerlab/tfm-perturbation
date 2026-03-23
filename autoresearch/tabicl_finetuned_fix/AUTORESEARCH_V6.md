@@ -119,13 +119,43 @@ Finetuned ContextTuner is much WORSE on paper_relative_mse_top20_de:
 
 - Phase 1: 36 jobs (12 configs x 3 folds)
 - Phase 2: 12 jobs (4 configs x 3 folds)
-- Total: 48 SLURM jobs, all completed
+- Phase 3: 12 jobs (4 configs x 3 folds) — n_estimators sweep, x_pca tuning K562/HepG2
+- Total: 60 experiments across 18 unique configs, all completed
+
+### Phase 3 Additional Findings
+
+**6. x_pca=32 universally optimal for concat**
+- HepG2: x32 (0.6145) > x128 (0.6322)
+- K562: x32 (0.5669) ~ x64 (0.5697)
+
+**7. n_estimators doesn't matter (16=24=32)**
+- RPE1 perturbseq+concat: identical val=0.4057 across n_est=16,24,32
+
+**8. perturbseq + no_concat much worse than concat**
+- RPE1: perturbseq no_concat (0.4839) vs concat (0.4057) = -16%
 
 ## Best Recipe Per Dataset
 
 | Dataset | Best Config | Val | Test |
 |---------|------------|-----|------|
-| **RPE1** | top+perturbseq, concat, x_pca=32, y_pca=128 | **0.4057** | **0.3991** |
-| **K562** | top+perturbseq, concat, x_pca=32, y_pca=128 | **0.5669** | **0.5023** |
-| **Jurkat** | top+perturbseq, concat, x_pca=64, y_pca=128 | **0.5936** | **0.4771** |
-| **HepG2** | top+perturbseq, concat, x_pca=128, y_pca=48 | **0.6322** | **0.4275** |
+| **RPE1** | top+perturbseq(11), concat, x_pca=32, y_pca=128 | **0.4057** | **0.3991** |
+| **K562** | top+perturbseq(10), concat, x_pca=32, y_pca=128 | **0.5669** | **0.5023** |
+| **Jurkat** | top+perturbseq(11), concat, x_pca=64, y_pca=128 | **0.5936** | **0.4771** |
+| **HepG2** | top+perturbseq(11), concat, x_pca=32, y_pca=48 | **0.6145** | **0.4167** |
+
+## Universal Recipe
+
+```yaml
+model:
+  concat_modality_features: true
+  x_pca_n_components: 32
+  y_pca_n_components: 128
+  scale_genes: false
+  scale_representation: true
+  tabicl_regressor:
+    n_estimators: 16
+    norm_methods: robust
+    feat_shuffle_method: none
+    outlier_threshold: 3.5
+modality: top_plus_perturbseq_<dataset>
+```
