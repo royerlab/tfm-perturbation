@@ -184,4 +184,30 @@ Based on deep reading of TabICLRegressor internals, testing unexplored levers:
 ### Rationale
 The TabICLRegressor creates separate ensemble members per norm_method. With `norm_methods=["none","power","robust"]` and `n_estimators=16`, each component gets 3x diverse preprocessing variants. This could significantly improve ensemble quality, especially for out-of-distribution perturbations.
 
-*Results pending — 95 SLURM jobs queued (70 running, 25 pending)*
+### Phase 4+5 Results (33 new runs, 93 total)
+
+**norm_methods diversity does NOT help:**
+- RPE1 with multi-norm (n=33 total): val=0.4167 — worse than original robust-only (0.4057)
+- HepG2 with multi-norm: val=0.6197 — worse than robust-only (0.6145)
+- Jurkat with multi-norm: val=0.5970 — worse than robust-only (0.5936)
+- K562 with multi-norm: val=0.5692 — worse than robust-only (0.5669)
+
+**outlier_threshold, scale_genes, n_estimators: no improvement found**
+All variants tested on RPE1 perturbseq+concat+x32 averaged val=0.4167 (vs 0.4057 baseline).
+The original config (robust, outlier=3.5, scale_genes=false, n_est=16) was already optimal.
+
+**Conclusion:** The TabICL regressor's default `robust` normalization is well-suited for perturbation data. Adding more norm methods increases noise without improving signal extraction.
+
+## Final Campaign Summary
+
+**93 total experiments** across 4 datasets, 18 unique config signatures.
+Best configs confirmed and stable across multiple replication runs.
+
+### Best Recipe Per Dataset (FINAL)
+
+| Dataset | Best Config | Val | Test | n |
+|---------|------------|-----|------|---|
+| **RPE1** | top+perturbseq(11), concat, x_pca=32, y_pca=128, robust | **0.4057** | **0.3991** | 9 |
+| **K562** | top+perturbseq(10), concat, x_pca=32, y_pca=128, robust | **0.5669** | **0.5023** | 3 |
+| **Jurkat** | top+perturbseq(11), concat, x_pca=64, y_pca=128, robust | **0.5936** | **0.4771** | 3 |
+| **HepG2** | top+perturbseq(11), concat, x_pca=32, y_pca=48, robust | **0.6145** | **0.4167** | 3 |
