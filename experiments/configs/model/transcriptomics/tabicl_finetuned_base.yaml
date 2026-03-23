@@ -10,9 +10,10 @@ batch_key: Batch
 
 # PCA behavior
 x_pca_n_components: 128
-y_pca_n_components: 32
+y_pca_n_components: 128
 scale_representation: true
 scale_genes: true
+concat_modality_features: false
 
 # Fusion behavior
 fusion_weighting_mode: none
@@ -26,6 +27,7 @@ tuning_weight_decay: 1e-5
 context_fraction: 0.8
 kl_weight: 0.0
 use_context_only: false
+pca_batch_size: 32
 tuning_device: null
 log_every_n_steps: 50
 eval_every_n_steps: 200
