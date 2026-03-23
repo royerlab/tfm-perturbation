@@ -159,3 +159,29 @@ model:
     outlier_threshold: 3.5
 modality: top_plus_perturbseq_<dataset>
 ```
+
+## Phase 4+5: Deep Parameter Exploration (in progress)
+
+### Experiments Launched (33 jobs)
+Based on deep reading of TabICLRegressor internals, testing unexplored levers:
+
+**norm_methods diversity** (RPE1 perturbseq+concat+x32):
+- `["none","power"]` — TabICL default, never tested
+- `["none","power","robust"]` — triple ensemble diversity
+- `["none","power","quantile","robust"]` — max diversity (4 norm variants)
+- `"power"` only
+
+**Other TabICL parameters** (RPE1 perturbseq+concat+x32):
+- `outlier_threshold=3.0` and `4.0` (current: 3.5)
+- `n_estimators=32 + ["none","power","robust"]` (large diverse ensemble)
+- `scale_genes=true` (v4 found it helps on corrected data)
+
+**Multi-norm on other datasets:**
+- Jurkat + `["none","power","robust"]`
+- K562 + `["none","power","robust"]`
+- HepG2 + `["none","power","robust"]`
+
+### Rationale
+The TabICLRegressor creates separate ensemble members per norm_method. With `norm_methods=["none","power","robust"]` and `n_estimators=16`, each component gets 3x diverse preprocessing variants. This could significantly improve ensemble quality, especially for out-of-distribution perturbations.
+
+*Results pending — 95 SLURM jobs queued (70 running, 25 pending)*
