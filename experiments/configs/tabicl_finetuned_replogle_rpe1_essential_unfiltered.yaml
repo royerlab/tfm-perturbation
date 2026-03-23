@@ -4,7 +4,7 @@
 defaults:
   - data: transcriptomics/presage/replogle_rpe1_essential_unfiltered
   - model: transcriptomics/tabicl_finetuned_base
-  - modality: ???
+  - modality: top_modalities
   - datamodule: presage
   - logger: tabicl_wandb_finetune
   - launcher: default
@@ -12,8 +12,24 @@ defaults:
 
 seed: 42
 mode: train_and_eval
+logger.project: tabicl_finetune_rpe1
 
-logger.project: tabicl_finetune_test
+model:
+  concat_modality_features: true
+  scale_genes: false
+  x_pca_n_components: 32
+  y_pca_n_components: 128
+  n_context_tokens: 16
+  n_steps: 500
+  tuning_lr: 5e-4
+  tuning_weight_decay: 1e-4
+  context_fraction: 0.8
+  kl_weight: 0.1
+  tabicl_regressor:
+    n_estimators: 16
+    norm_methods: robust
+    feat_shuffle_method: none
+    outlier_threshold: 3.5
 
 hydra:
   run:
