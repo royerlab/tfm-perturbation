@@ -55,10 +55,26 @@ TABICL_REGRESSOR_DEFAULTS: dict[str, Any] = {
 }
 
 
-_VALID_DECOMPOSITIONS = {"pca", "ica", "nmf"}
+_VALID_DECOMPOSITIONS = {"pca", "ica", "nmf", "none"}
 _VALID_CROSS_DECOMPOSITIONS = {"none", "pls", "cca"}
 _VALID_ICA_ALGORITHMS = {"parallel", "deflation"}
 _VALID_ICA_FUNS = {"logcosh", "exp", "cube"}
+
+
+class _IdentityDecomposition:
+    """No-op decomposition for predicting raw targets without dimensionality reduction."""
+
+    _n_features: int = 0
+
+    def fit_transform(self, X: np.ndarray) -> np.ndarray:
+        self._n_features = X.shape[1]
+        return X.astype(np.float32)
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        return X.astype(np.float32)
+
+    def inverse_transform(self, X: np.ndarray) -> np.ndarray:
+        return X.astype(np.float32)
 
 
 def _make_decomposition(
@@ -70,6 +86,8 @@ def _make_decomposition(
 ) -> Any:
     """Factory for decomposition objects (returns raw sklearn estimators)."""
     method = method.lower()
+    if method == "none":
+        return _IdentityDecomposition()
     if method == "pca":
         return PCA(n_components=n_components)
     if method == "ica":
@@ -1354,7 +1372,10 @@ class TabICLMultiviewModel(BaseModel):
             raise ValueError("Insufficient train samples/features for PCA + TabICL.")
         x_effective_components = min(int(self.x_pca_n_components), int(max_valid_x))
         y_pca_target = int(y_pca_override) if y_pca_override is not None else int(self.y_pca_n_components)
-        y_effective_components = min(y_pca_target, int(max_valid_y))
+        if self.y_decomposition == "none":
+            y_effective_components = y_train.shape[1]  # all genes, no reduction
+        else:
+            y_effective_components = min(y_pca_target, int(max_valid_y))
         x_padding_applied = x_effective_components < int(self.x_pca_n_components)
         log.info(
             "[TabICL][%s] feature_dim=%d train_n=%d x_%s(requested=%d,effective=%d,padded=%s) y_%s(requested=%d,effective=%d)",
@@ -1610,10 +1631,16 @@ class TabICLMultiviewModel(BaseModel):
             )
 
             # Approximate gene-level predictive variance from component-wise variances.
-            components_sq = np.square(_reconstruction_components(gene_pca))
-            variance_gene_scaled = (
-                np.asarray(payload["variance_pca"], dtype=np.float32) @ components_sq
-            )
+            if isinstance(gene_pca, _IdentityDecomposition):
+                variance_gene_scaled = np.asarray(
+                    payload["variance_pca"], dtype=np.float32
+                )
+            else:
+                components_sq = np.square(_reconstruction_components(gene_pca))
+                variance_gene_scaled = (
+                    np.asarray(payload["variance_pca"], dtype=np.float32)
+                    @ components_sq
+                )
             if gene_scaler is not None and hasattr(gene_scaler, "scale_"):
                 scale_sq = np.square(np.asarray(gene_scaler.scale_, dtype=np.float32))
                 variance_gene = variance_gene_scaled * scale_sq[None, :]
@@ -1738,9 +1765,14 @@ class TabICLMultiviewModel(BaseModel):
         )
 
         # Y decomposition
-        y_eff = min(
-            self.y_pca_n_components, y_train_scaled.shape[0], y_train_scaled.shape[1]
-        )
+        if self.y_decomposition == "none":
+            y_eff = y_train_scaled.shape[1]  # all genes, no reduction
+        else:
+            y_eff = min(
+                self.y_pca_n_components,
+                y_train_scaled.shape[0],
+                y_train_scaled.shape[1],
+            )
         gene_pca = _make_decomposition(
             self.y_decomposition,
             y_eff,
@@ -1877,10 +1909,13 @@ class TabICLMultiviewModel(BaseModel):
                 if gene_scaler is not None
                 else mean_gene_scaled
             )
-            components_sq = np.square(_reconstruction_components(gene_pca))
-            var_gene_scaled = (
-                payload["variance_pca"].astype(np.float32) @ components_sq
-            )
+            if isinstance(gene_pca, _IdentityDecomposition):
+                var_gene_scaled = payload["variance_pca"].astype(np.float32)
+            else:
+                components_sq = np.square(_reconstruction_components(gene_pca))
+                var_gene_scaled = (
+                    payload["variance_pca"].astype(np.float32) @ components_sq
+                )
             if gene_scaler is not None and hasattr(gene_scaler, "scale_"):
                 scale_sq = np.square(
                     np.asarray(gene_scaler.scale_, dtype=np.float32)
