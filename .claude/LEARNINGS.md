@@ -71,3 +71,13 @@ logger:
 ### Hydra inline dict overrides fail
 **Problem:** `model.modality_pickle_paths={key:val,...}` CLI overrides cause Hydra `object_type=dict` errors.
 **Fix:** Create modality config YAML files (e.g., `experiments/configs/modality/loo_no_esm.yaml`) and use `modality=loo_no_esm` override instead.
+
+## v7 Campaign: y-PCA Ablation (2026-03-23)
+
+### Editable install worktree mismatch
+**Problem:** Package was installed in editable mode from worktree `keen-oak-mckw`, but code changes were in `bold-owl-gx28`. SLURM jobs used the old code.
+**Fix:** Run `pip install -e .` from the active worktree before submitting SLURM jobs. Always check `pip show ops_multi_modal` editable location matches your working worktree.
+
+### Chained Hydra submissions can hang
+**Problem:** Running multiple `--multirun launcher=slurm` submissions chained with `&&` can hang on the second or third submission.
+**Fix:** Submit each dataset individually (or use `&` backgrounding). Hydra's submitit launcher can block unexpectedly during config resolution.
