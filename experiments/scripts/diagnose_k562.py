@@ -45,6 +45,7 @@ log = logging.getLogger(__name__)
 DATA_ROOT = Path("/hpc/projects/icd.fast.ops/multpert/presage/data")
 DATASETS = {
     "K562": "replogle_k562_essential_unfiltered",
+    "K562_GW": "replogle_k562_gw",
     "HepG2": "nadig_hepg2",
     "RPE1": "replogle_rpe1_essential_unfiltered",
     "Jurkat": "nadig_jurkat",
