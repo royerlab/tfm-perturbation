@@ -66,6 +66,8 @@ EMBEDDING_SOURCES: dict[str, Path] = {
     "perturbseq_replogle_k562_essential": PERTURBSEQ_DIR / "replogle_k562_essential_unfiltered_pseudobulk.pkl",
     "perturbseq_replogle_k562_gw": PERTURBSEQ_DIR / "replogle_k562_gw_pseudobulk.pkl",
     "perturbseq_replogle_rpe1_essential": PERTURBSEQ_DIR / "replogle_rpe1_essential_unfiltered_pseudobulk.pkl",
+    # --- proteinxlocation embeddings ---
+    "proteinxlocation_hein2025_hek293": OTHER_EMB_DIR / "proteinxlocation_hein2025_hek293.pkl",
 }
 
 
