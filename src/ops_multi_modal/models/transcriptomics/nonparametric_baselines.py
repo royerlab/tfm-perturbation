@@ -67,6 +67,9 @@ class _NonParametricPresageBaseline(BaseModel):
         log_raw_eval_metrics: bool = True,
         strict_split_checks: bool = True,
         # train.py compatibility
+        pct_train: float = 1.0,
+        pct_train_seed: int = 42,
+        # train.py compatibility
         batch_size: int = 128,
         max_epochs: int = 1,
         accelerator: str = "auto",
@@ -94,6 +97,8 @@ class _NonParametricPresageBaseline(BaseModel):
         )
         self.log_raw_eval_metrics = bool(log_raw_eval_metrics)
         self.strict_split_checks = bool(strict_split_checks)
+        self.pct_train = float(pct_train)
+        self.pct_train_seed = int(pct_train_seed)
         # train.py compat (unused but accepted so Hydra instantiation works)
         self.batch_size = int(batch_size)
         self.max_epochs = int(max_epochs)
@@ -197,6 +202,18 @@ class _NonParametricPresageBaseline(BaseModel):
         fold_splits = {
             k: _normalize_labels(v, self.control_label) for k, v in fold_splits.items()
         }
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            train_all = fold_splits["train"]
+            n_keep = max(1, int(len(train_all) * self.pct_train))
+            fold_splits["train"] = sorted(rng.choice(train_all, size=n_keep, replace=False))
+            log.info(
+                "[%s] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                self.__class__.__name__,
+                self.pct_train,
+                len(train_all),
+                len(fold_splits["train"]),
+            )
         _validate_split_disjointness(
             fold_splits=fold_splits, strict=self.strict_split_checks
         )

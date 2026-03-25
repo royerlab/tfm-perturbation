@@ -1080,6 +1080,8 @@ class TabICLMultiviewModel(BaseModel):
         log_timing: bool = True,
         log_device_info: bool = True,
         strict_split_checks: bool = True,
+        pct_train: float = 1.0,
+        pct_train_seed: int = 42,
     ) -> None:
         super().__init__(modality=modality)
         self.split_json_path = (
@@ -1202,6 +1204,8 @@ class TabICLMultiviewModel(BaseModel):
         self.log_timing = bool(log_timing)
         self.log_device_info = bool(log_device_info)
         self.strict_split_checks = bool(strict_split_checks)
+        self.pct_train = float(pct_train)
+        self.pct_train_seed = int(pct_train_seed)
         self._last_run_payload: dict[str, Any] | None = None
 
     @staticmethod
@@ -1358,6 +1362,17 @@ class TabICLMultiviewModel(BaseModel):
             len(available),
         )
         train_labels = split_labels["train"]
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            n_keep = max(1, int(len(train_labels) * self.pct_train))
+            train_labels = sorted(rng.choice(train_labels, size=n_keep, replace=False))
+            log.info(
+                "[TabICL][%s] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                modality_name,
+                self.pct_train,
+                len(split_labels["train"]),
+                len(train_labels),
+            )
         if not train_labels:
             raise ValueError("No train perturbations available for this modality.")
 
@@ -1710,6 +1725,16 @@ class TabICLMultiviewModel(BaseModel):
             split_labels[sn] = sorted(set(normalized) & all_avail)
 
         train_labels = split_labels["train"]
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            n_keep = max(1, int(len(train_labels) * self.pct_train))
+            train_labels = sorted(rng.choice(train_labels, size=n_keep, replace=False))
+            log.info(
+                "[TabICL][concat] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                self.pct_train,
+                len(split_labels["train"]),
+                len(train_labels),
+            )
         if not train_labels:
             raise ValueError("No common train perturbations for concat mode.")
         log.info(

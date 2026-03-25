@@ -362,6 +362,8 @@ class PRESAGEModel(BaseModel):
         shift_pseudobulk_datasets: tuple[str, ...] = ("cellxstate",),
         degs_cache_dir: str | None = None,
         log_raw_eval_metrics: bool = False,
+        pct_train: float = 1.0,
+        pct_train_seed: int = 42,
     ) -> None:
         super().__init__(modality=modality)
         repo_path_raw = presage_repo_path or os.environ.get("PRESAGE_REPO_PATH")
@@ -412,6 +414,8 @@ class PRESAGEModel(BaseModel):
             Path(degs_cache_dir) if degs_cache_dir not in (None, "None", "") else None
         )
         self.log_raw_eval_metrics = bool(log_raw_eval_metrics)
+        self.pct_train = float(pct_train)
+        self.pct_train_seed = int(pct_train_seed)
 
         self._presage_model: Any | None = None
         self._local_dm: _LocalPresageDataModule | None = None
@@ -675,6 +679,17 @@ class PRESAGEModel(BaseModel):
         dataset_name = str(getattr(datamodule, "dataset", "presage"))
         adata = self._prepare_adata_from_datamodule(datamodule)
         fold_splits = self._load_fold_splits(fold_id, split_json_path=split_json_path)
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            train_all = fold_splits["train"]
+            n_keep = max(1, int(len(train_all) * self.pct_train))
+            fold_splits["train"] = sorted(rng.choice(train_all, size=n_keep, replace=False))
+            log.info(
+                "[PRESAGE] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                self.pct_train,
+                len(train_all),
+                len(fold_splits["train"]),
+            )
         local_dm = self._build_local_dm(
             adata=adata,
             fold_splits=fold_splits,

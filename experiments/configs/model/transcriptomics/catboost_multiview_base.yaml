@@ -15,6 +15,8 @@ x_pca_n_components: 128
 y_pca_n_components: 128
 scale_representation: true
 scale_genes: true
+pct_train: 1.0
+pct_train_seed: 42
 
 # Fusion behavior:
 # - none: equal-average fusion across available modalities
