@@ -60,3 +60,10 @@ try:
     __all__.append("ScGPTModel")
 except ImportError:
     pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.sclambda import ScLAMBDAModel  # noqa: F401
+
+    __all__.append("ScLAMBDAModel")
+except ImportError:
+    pass
