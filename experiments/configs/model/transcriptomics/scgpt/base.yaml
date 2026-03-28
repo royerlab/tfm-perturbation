@@ -1,0 +1,33 @@
+_target_: ops_multi_modal.models.transcriptomics.scgpt.ScGPTModel
+modality: transcriptomics
+
+# Pretrained scGPT whole-human checkpoint
+scgpt_checkpoint_path: /hpc/projects/icd.fast.ops/multpert/scgpt/whole_human
+scgpt_vocab_path: /hpc/projects/icd.fast.ops/multpert/scgpt/whole_human/vocab.json
+
+# Split / data wiring
+split_json_path: ${data.split_json_path}
+split_id: ${data.split_id}
+control_label: ${data.control_label}
+perturbation_key: ${data.perturbation_key}
+
+# Training hyperparams (PRESAGE paper recipe)
+batch_size: 64
+max_epochs: 20
+learning_rate: 1e-4
+lr_decay: 0.9
+accelerator: auto
+devices: auto
+log_every_n_steps: 20
+
+# Dataset representation
+use_pseudobulk: true
+z_score: false
+pseudobulk_batch_column: Batch
+shift_pseudobulk_datasets:
+  - cellxstate
+
+# Evaluation
+presage_data_root: /hpc/projects/icd.fast.ops/multpert/presage/data
+degs_cache_dir: ${data.degs_cache_dir}
+log_raw_eval_metrics: true

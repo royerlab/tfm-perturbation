@@ -53,3 +53,10 @@ try:
     __all__.extend(["BootstrapErrorModel", "MeanBaselineModel"])
 except ImportError:
     pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.scgpt import ScGPTModel  # noqa: F401
+
+    __all__.append("ScGPTModel")
+except ImportError:
+    pass

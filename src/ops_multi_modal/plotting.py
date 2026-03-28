@@ -12,6 +12,8 @@ MODEL_DISPLAY: dict[str, str] = {
     "CatBoostMultiview": "CatBoost",
     "PRESAGEModel": "PRESAGE",
     "PRESAGE": "PRESAGE",
+    "ScGPTModel": "scGPT",
+    "ScGPT": "scGPT",
     "TabICLMultiviewModel": "TabICL",
     "TabICLMultiview": "TabICL",
 }
@@ -22,6 +24,7 @@ MODEL_ORDER: list[str] = [
     "Bootstrap",
     "CatBoost",
     "PRESAGE",
+    "scGPT",
     "TabICL",
 ]
 
@@ -31,6 +34,7 @@ MODEL_PALETTE: dict[str, str] = {
     "Bootstrap": "#737373",
     "CatBoost": "#66c2a5",
     "PRESAGE": "#fc8d62",
+    "scGPT": "#e78ac3",
     "TabICL": "#8da0cb",
 }
 

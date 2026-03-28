@@ -81,3 +81,21 @@ logger:
 ### Chained Hydra submissions can hang
 **Problem:** Running multiple `--multirun launcher=slurm` submissions chained with `&&` can hang on the second or third submission.
 **Fix:** Submit each dataset individually (or use `&` backgrounding). Hydra's submitit launcher can block unexpectedly during config resolution.
+
+## scGPT Integration (2026-03-27)
+
+### scGPT breaks pytorch-lightning and scvi-tools
+**Problem:** `pip install scgpt` downgrades pytorch-lightning 2.6→1.9 and scvi-tools 1.2→0.20 due to pinned dependencies. This breaks all existing code.
+**Fix:** After installing scgpt, immediately reinstall the correct versions: `pytorch-lightning==2.6.0 scvi-tools==1.2.0 datasets==4.5.0 dill==0.4.0 fsspec==2025.10.0 multiprocess==0.70.18`.
+
+### scGPT torchtext import broken
+**Problem:** scGPT's tokenizer depends on `torchtext` which has incompatible C++ symbols with recent PyTorch. Import fails with `undefined symbol: _ZN5torch6detail10class_baseC2E`.
+**Fix:** Stub `torchtext` and `torchtext.vocab` in `sys.modules` before importing `scgpt`. Implement a lightweight `_SimpleGeneVocab` that reads vocab.json directly.
+
+### scGPT sequence length limit
+**Problem:** scGPT's transformer has max_seq_len=1200 tokens. Feeding all ~15k vocab genes causes CUDA OOM.
+**Fix:** Select top 1199 genes by absolute control-mean expression. This covers most of the signal while staying within the model's capacity.
+
+### scGPT ExprDecoder is `model.decoder`, not `model.expr_decoder`
+**Problem:** The expression prediction head in scGPT's TransformerModel is stored as `self.decoder` (an `ExprDecoder` instance), not `self.expr_decoder`.
+**Fix:** Use `model.decoder(hidden_states)["pred"]` to get predicted expression values.
