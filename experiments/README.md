@@ -185,6 +185,7 @@ for ds in replogle_k562_essential_unfiltered replogle_rpe1_essential_unfiltered 
     data.split_id=0,1,2,3,4 &
 done
 
+
 # k562_gw needs more memory
 python experiments/scripts/train.py \
   --multirun \
@@ -241,6 +242,32 @@ done
 ```
 
 Results: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/tabicl_best_recipes/`
+
+
+                                                                                                                                        ```bash        
+for cfg in catboost_topmod_nadig_jurkat_perturbseq \
+           catboost_topmod_nadig_hepg2_perturbseq \
+           catboost_topmod_k562_essential_perturbseq \
+           catboost_topmod_k562_gw_perturbseq \
+           catboost_topmod_rpe1_essential_perturbseq; do
+  /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py \
+    --config-name $cfg --multirun launcher=slurm data.split_id=0,1,2,3,4 &
+done
+wait
+```
+
+```bash
+for cfg in presage_nadig_jurkat_topmod_perturbseq \
+           presage_nadig_hepg2_topmod_perturbseq \
+           presage_k562_essential_topmod_perturbseq \
+           presage_k562_gw_topmod_perturbseq \
+           presage_rpe1_essential_topmod_perturbseq; do
+  /hpc/mydata/giovanni.palla/venv/py312/bin/python \
+    experiments/scripts/train.py \
+    --config-name $cfg --multirun launcher=slurm data.split_id=0,1,2,3,4 &
+done
+wait
+```
 
 ### Verifying config composition
 
