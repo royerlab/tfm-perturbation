@@ -1,10 +1,16 @@
 """Base model interface for all models in the benchmark."""
 
+from __future__ import annotations
+
+import logging
 from abc import ABC, abstractmethod
 from typing import Any, Dict
 
+import numpy as np
 import torch
 import torch.nn as nn
+
+log = logging.getLogger(__name__)
 
 
 class BaseModel(ABC, nn.Module):
@@ -99,6 +105,59 @@ class BaseModel(ABC, nn.Module):
             One of: 'transcriptomics', 'vision', or 'multimodal'
         """
         return self.modality
+
+    # -- shared metric logging helpers --------------------------------
+
+    @staticmethod
+    def _log_metrics(
+        logger: Any | None,
+        metrics: dict[str, float],
+        step: int,
+    ) -> None:
+        """Log a dict of metrics to a Lightning-style logger."""
+        if logger is None:
+            return
+        try:
+            if hasattr(logger, "log_metrics"):
+                logger.log_metrics(metrics=metrics, step=step)
+                return
+            experiment = getattr(logger, "experiment", None)
+            if experiment is not None and hasattr(
+                experiment, "log"
+            ):
+                payload = dict(metrics)
+                payload["step"] = step
+                experiment.log(payload)
+        except Exception as exc:
+            log.warning(
+                "Metric logging failed at step %s: %s",
+                step,
+                exc,
+            )
+
+    @staticmethod
+    def _sanitize_metric_key(key: str) -> str:
+        """Sanitize metric names for logger backends."""
+        return (
+            str(key).replace("/", "_").replace(" ", "_")
+        )
+
+    def _build_metric_log_payload(
+        self, prefix: str, metrics: dict[str, Any]
+    ) -> dict[str, float]:
+        """Build ``prefix/key -> float`` dict for logging."""
+        payload: dict[str, float] = {}
+        for key, value in metrics.items():
+            if not isinstance(
+                value,
+                (int, float, np.integer, np.floating),
+            ):
+                continue
+            metric_key = self._sanitize_metric_key(key)
+            payload[f"{prefix}/{metric_key}"] = float(value)
+        return payload
+
+    # -- parameter counting ------------------------------------------
 
     def num_parameters(self, trainable_only: bool = True) -> int:
         """Count number of model parameters.

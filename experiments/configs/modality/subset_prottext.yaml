@@ -1,0 +1,4 @@
+# @package model
+modality_pickle_paths:
+  esm_gene2esm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/esm_emb_gene2esm.pkl
+  biogpt_gene2biogpt: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/biogpt_emb_gene2biogpt.pkl

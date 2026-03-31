@@ -15,7 +15,8 @@ import pandas as pd  # type: ignore[import-untyped]
 import scanpy as sc  # type: ignore[import-untyped]
 import torch
 from omegaconf import DictConfig, OmegaConf
-from sklearn.decomposition import PCA  # type: ignore[import-untyped]
+from sklearn.cross_decomposition import CCA, PLSRegression  # type: ignore[import-untyped]
+from sklearn.decomposition import NMF, PCA, FastICA  # type: ignore[import-untyped]
 from sklearn.linear_model import Lasso, Ridge  # type: ignore[import-untyped]
 from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 from tabicl import TabICLRegressor  # type: ignore[import-untyped]
@@ -52,6 +53,85 @@ TABICL_REGRESSOR_DEFAULTS: dict[str, Any] = {
     "verbose": False,
     "inference_config": None,
 }
+
+
+_VALID_DECOMPOSITIONS = {"pca", "ica", "nmf", "none"}
+_VALID_CROSS_DECOMPOSITIONS = {"none", "pls", "cca"}
+_VALID_ICA_ALGORITHMS = {"parallel", "deflation"}
+_VALID_ICA_FUNS = {"logcosh", "exp", "cube"}
+
+
+class _IdentityDecomposition:
+    """No-op decomposition for predicting raw targets without dimensionality reduction."""
+
+    _n_features: int = 0
+
+    def fit_transform(self, X: np.ndarray) -> np.ndarray:
+        self._n_features = X.shape[1]
+        return X.astype(np.float32)
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        return X.astype(np.float32)
+
+    def inverse_transform(self, X: np.ndarray) -> np.ndarray:
+        return X.astype(np.float32)
+
+
+def _make_decomposition(
+    method: str,
+    n_components: int,
+    random_state: int = 42,
+    ica_algorithm: str = "parallel",
+    ica_fun: str = "logcosh",
+) -> Any:
+    """Factory for decomposition objects (returns raw sklearn estimators)."""
+    method = method.lower()
+    if method == "none":
+        return _IdentityDecomposition()
+    if method == "pca":
+        return PCA(n_components=n_components)
+    if method == "ica":
+        return FastICA(
+            n_components=n_components,
+            algorithm=ica_algorithm,
+            fun=ica_fun,
+            random_state=random_state,
+            max_iter=1000,
+        )
+    if method == "nmf":
+        return NMF(
+            n_components=n_components,
+            random_state=random_state,
+            max_iter=500,
+            init="nndsvda",
+        )
+    raise ValueError(f"Unknown decomposition method '{method}'. Use: {_VALID_DECOMPOSITIONS}")
+
+
+def _shift_nonneg(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Shift data to non-negative per feature for NMF. Returns (X_shifted, shift)."""
+    shift = np.maximum(0.0, -X.min(axis=0) + 1e-8).astype(np.float32)
+    return (X + shift[None, :]).astype(np.float32), shift
+
+
+def _reconstruction_components(decomp: Any) -> np.ndarray:
+    """Get matrix M (n_components, n_features) for variance propagation.
+
+    inverse_transform(W) ≈ W @ M (ignoring mean/shift).
+    """
+    if isinstance(decomp, (PLSRegression, CCA)):
+        return np.asarray(decomp.y_loadings_.T, dtype=np.float32)
+    if isinstance(decomp, FastICA) and hasattr(decomp, "mixing_"):
+        return np.asarray(decomp.mixing_.T, dtype=np.float32)
+    return np.asarray(decomp.components_, dtype=np.float32)
+
+
+def _cross_decomp_y_inverse_transform(model: Any, Y_scores: np.ndarray) -> np.ndarray:
+    """Reconstruct Y from cross-decomposition score space.
+
+    Works with both PLSRegression and CCA — both store y_loadings_ and _y_mean.
+    """
+    return (Y_scores @ model.y_loadings_.T + model._y_mean).astype(np.float32)
 
 
 def _to_json_safe(value: Any) -> Any:
@@ -351,12 +431,12 @@ def _learn_stacking_weights(
     alpha: float,
     method: str,
 ) -> tuple[np.ndarray, list[str]]:
-    """Fit Ridge or Lasso stacking weights on validation split PCA predictions.
+    """Fit Ridge or Lasso stacking weights on validation gene-space predictions.
 
     Parameters
     ----------
     per_modality
-        Per-modality results with PCA-space predictions.
+        Per-modality results with gene-space predictions.
     split_name
         Split to fit on (typically "val").
     alpha
@@ -377,17 +457,23 @@ def _learn_stacking_weights(
 
     # Find common perturbations across all modalities
     pert_sets = [
-        set(per_modality[m][split_name]["perturbations"]) for m in modality_names
+        set(per_modality[m][split_name]["perturbations"])
+        for m in modality_names
     ]
-    common_perts = sorted(set.intersection(*pert_sets)) if pert_sets else []
+    common_perts = (
+        sorted(set.intersection(*pert_sets)) if pert_sets else []
+    )
 
     n_mod = len(modality_names)
     if not common_perts:
-        # Fallback to uniform weights if no common perturbations
         log.warning(
-            "[TabICL] No common perturbations for stacking; using uniform weights."
+            "[TabICL] No common perturbations for stacking; "
+            "using uniform weights."
         )
-        return np.ones(n_mod, dtype=np.float32) / n_mod, modality_names
+        return (
+            np.ones(n_mod, dtype=np.float32) / n_mod,
+            modality_names,
+        )
 
     # Build index for each modality
     per_mod_idx: dict[str, dict[str, int]] = {}
@@ -395,29 +481,32 @@ def _learn_stacking_weights(
         perts = per_modality[m][split_name]["perturbations"]
         per_mod_idx[m] = {p: i for i, p in enumerate(perts)}
 
-    # Stack predictions and targets in PCA space
-    # X_stack: (n_perts * n_pca_components, n_modalities)
-    # y_stack: (n_perts * n_pca_components,)
+    # Stack predictions and targets in gene space.
+    # X_stack: (n_perts * n_genes, n_modalities)
+    # y_stack: (n_perts * n_genes,)
     X_rows: list[np.ndarray] = []
     y_rows: list[np.ndarray] = []
 
     for pert in common_perts:
-        # Stack predictions from all modalities for this perturbation
         pert_preds: list[np.ndarray] = []
         for m in modality_names:
             idx = per_mod_idx[m][pert]
-            pred_pca = np.asarray(
-                per_modality[m][split_name]["mean_pca"], dtype=np.float32
-            )[idx]  # (n_pca_components,)
-            pert_preds.append(pred_pca)
+            pred_gene = np.asarray(
+                per_modality[m][split_name]["mean_predictions"],
+                dtype=np.float32,
+            )[idx]  # (n_genes,)
+            pert_preds.append(pred_gene)
 
-        # X for this perturbation: (n_pca_components, n_modalities)
+        # X: (n_genes, n_modalities)
         X_pert = np.stack(pert_preds, axis=1).astype(np.float32)
 
-        # y for this perturbation: (n_pca_components,) - from first modality
+        # y: (n_genes,) — true values are shared across modalities
         idx = per_mod_idx[modality_names[0]][pert]
         y_pert = np.asarray(
-            per_modality[modality_names[0]][split_name]["true_pca"], dtype=np.float32
+            per_modality[modality_names[0]][split_name][
+                "true_values"
+            ],
+            dtype=np.float32,
         )[idx]
 
         X_rows.append(X_pert)
@@ -430,7 +519,9 @@ def _learn_stacking_weights(
     if method == "ridge":
         model = Ridge(alpha=alpha, fit_intercept=False)
     elif method == "lasso":
-        model = Lasso(alpha=alpha, fit_intercept=False, max_iter=10000)
+        model = Lasso(
+            alpha=alpha, fit_intercept=False, max_iter=10000
+        )
     else:
         raise ValueError(f"Unknown stacking method: {method}")
 
@@ -438,7 +529,8 @@ def _learn_stacking_weights(
     weights = np.asarray(model.coef_, dtype=np.float32)
 
     log.info(
-        "[TabICL] Learned %s stacking weights (alpha=%.4f, n_common_perts=%d): %s",
+        "[TabICL] Learned %s stacking weights "
+        "(alpha=%.4f, n_common_perts=%d): %s",
         method,
         alpha,
         len(common_perts),
@@ -455,17 +547,16 @@ def _fuse_stacking_split(
     gene_matrix: np.ndarray,
     weights: np.ndarray,
     modality_order: list[str],
-    reference_gene_pca: Any,
-    reference_gene_scaler: Any | None,
 ) -> dict[str, Any]:
     """Fuse per-modality predictions using learned stacking weights.
 
-    Operates in PCA space, then inverse-transforms to gene space.
+    Operates directly in gene space to avoid inconsistent-basis
+    issues when modalities have different PCA decompositions.
 
     Parameters
     ----------
     per_modality
-        Per-modality results.
+        Per-modality results with gene-space predictions.
     split_name
         Split to fuse ("val" or "test").
     gene_index
@@ -476,16 +567,11 @@ def _fuse_stacking_split(
         Stacking weights of shape (n_modalities,).
     modality_order
         List of modality names corresponding to weight indices.
-    reference_gene_pca
-        PCA object fitted on training data.
-    reference_gene_scaler
-        StandardScaler object or None.
 
     Returns
     -------
     Fused predictions dict.
     """
-    # Get union of all perturbations
     split_union = sorted(
         {
             pert
@@ -497,9 +583,15 @@ def _fuse_stacking_split(
     if not split_union:
         return {
             "perturbations": [],
-            "predictions": np.zeros((0, n_genes), dtype=np.float32),
-            "variance_predictions": np.zeros((0, n_genes), dtype=np.float32),
-            "true_values": np.zeros((0, n_genes), dtype=np.float32),
+            "predictions": np.zeros(
+                (0, n_genes), dtype=np.float32
+            ),
+            "variance_predictions": np.zeros(
+                (0, n_genes), dtype=np.float32
+            ),
+            "true_values": np.zeros(
+                (0, n_genes), dtype=np.float32
+            ),
             "coverage": {},
             "n_modalities_used": np.zeros((0,), dtype=np.int64),
         }
@@ -510,22 +602,26 @@ def _fuse_stacking_split(
         perts = per_modality[m][split_name]["perturbations"]
         per_mod_idx[m] = {p: i for i, p in enumerate(perts)}
 
-    # Get PCA dimension from first modality
-    first_mod = next(iter(per_modality.values()))
-    n_pca = np.asarray(first_mod[split_name]["mean_pca"]).shape[1]
-
-    # Allocate outputs
-    fused_pca = np.zeros((len(split_union), n_pca), dtype=np.float32)
-    fused_var_pca = np.zeros((len(split_union), n_pca), dtype=np.float32)
-    true_values = np.zeros((len(split_union), n_genes), dtype=np.float32)
-    n_modalities_used = np.zeros((len(split_union),), dtype=np.int64)
+    # Allocate outputs in gene space
+    predictions = np.zeros(
+        (len(split_union), n_genes), dtype=np.float32
+    )
+    variances = np.zeros(
+        (len(split_union), n_genes), dtype=np.float32
+    )
+    true_values = np.zeros(
+        (len(split_union), n_genes), dtype=np.float32
+    )
+    n_modalities_used = np.zeros(
+        (len(split_union),), dtype=np.int64
+    )
     coverage: dict[str, dict[str, Any]] = {}
 
-    # Build modality index mapping to weight indices
-    mod_to_weight_idx = {m: i for i, m in enumerate(modality_order)}
+    mod_to_weight_idx = {
+        m: i for i, m in enumerate(modality_order)
+    }
 
     for row_idx, pert in enumerate(split_union):
-        # Collect available modalities for this perturbation
         available: list[str] = []
         available_weight_indices: list[int] = []
         pred_stack: list[np.ndarray] = []
@@ -537,16 +633,24 @@ def _fuse_stacking_split(
             pert_idx = per_mod_idx.get(m, {}).get(pert)
             if pert_idx is None:
                 continue
-            pred_pca = np.asarray(
-                per_modality[m][split_name]["mean_pca"], dtype=np.float32
+            pred = np.asarray(
+                per_modality[m][split_name][
+                    "mean_predictions"
+                ],
+                dtype=np.float32,
             )[pert_idx]
-            var_pca = np.asarray(
-                per_modality[m][split_name]["variance_pca"], dtype=np.float32
+            var = np.asarray(
+                per_modality[m][split_name][
+                    "variance_predictions"
+                ],
+                dtype=np.float32,
             )[pert_idx]
             available.append(m)
-            available_weight_indices.append(mod_to_weight_idx[m])
-            pred_stack.append(pred_pca)
-            var_stack.append(var_pca)
+            available_weight_indices.append(
+                mod_to_weight_idx[m]
+            )
+            pred_stack.append(pred)
+            var_stack.append(var)
 
         if not pred_stack:
             continue
@@ -559,57 +663,53 @@ def _fuse_stacking_split(
             weight_sum = float(len(avail_weights))
         avail_weights = avail_weights / weight_sum
 
-        # Weighted sum in PCA space
-        pred_arr = np.stack(pred_stack, axis=0)  # (n_avail, n_pca)
+        pred_arr = np.stack(pred_stack, axis=0)
         var_arr = np.stack(var_stack, axis=0)
 
-        fused_pca[row_idx] = np.sum(
-            pred_arr * avail_weights[:, None], axis=0, dtype=np.float32
-        )
-        fused_var_pca[row_idx] = np.sum(
-            var_arr * avail_weights[:, None], axis=0, dtype=np.float32
-        )
+        predictions[row_idx] = np.sum(
+            pred_arr * avail_weights[:, None],
+            axis=0,
+            dtype=np.float32,
+        ).astype(np.float32)
+        variances[row_idx] = np.sum(
+            var_arr * avail_weights[:, None],
+            axis=0,
+            dtype=np.float32,
+        ).astype(np.float32)
 
         n_modalities_used[row_idx] = len(available)
-        true_values[row_idx] = gene_matrix[gene_index[pert]]
+        true_values[row_idx] = gene_matrix[
+            gene_index[pert]
+        ].astype(np.float32)
         coverage[pert] = {
             "available_modalities": available,
             "n_available": len(available),
-            "weights": {m: float(avail_weights[i]) for i, m in enumerate(available)},
+            "weights": {
+                m: float(avail_weights[i])
+                for i, m in enumerate(available)
+            },
         }
 
-    # Inverse transform PCA -> gene space
     valid = n_modalities_used > 0
-    fused_pca_valid = fused_pca[valid]
-    fused_var_pca_valid = fused_var_pca[valid]
-
-    # Inverse PCA
-    fused_gene_scaled = reference_gene_pca.inverse_transform(fused_pca_valid)
-    if reference_gene_scaler is not None:
-        fused_gene = reference_gene_scaler.inverse_transform(fused_gene_scaled)
-    else:
-        fused_gene = fused_gene_scaled
-
-    # Approximate variance in gene space
-    components_sq = np.square(
-        np.asarray(reference_gene_pca.components_, dtype=np.float32)
-    )
-    var_gene_scaled = fused_var_pca_valid @ components_sq
-    if reference_gene_scaler is not None and hasattr(reference_gene_scaler, "scale_"):
-        scale_sq = np.square(np.asarray(reference_gene_scaler.scale_, dtype=np.float32))
-        var_gene = var_gene_scaled * scale_sq[None, :]
-    else:
-        var_gene = var_gene_scaled
-
     return {
-        "perturbations": [split_union[i] for i in np.flatnonzero(valid)],
-        "predictions": fused_gene.astype(np.float32),
+        "perturbations": [
+            split_union[i] for i in np.flatnonzero(valid)
+        ],
+        "predictions": predictions[valid].astype(np.float32),
         "variance_predictions": np.clip(
-            var_gene.astype(np.float32), a_min=0.0, a_max=None
+            variances[valid].astype(np.float32),
+            a_min=0.0,
+            a_max=None,
         ),
         "true_values": true_values[valid].astype(np.float32),
-        "coverage": {k: coverage[k] for k in split_union if k in coverage},
-        "n_modalities_used": n_modalities_used[valid].astype(np.int64),
+        "coverage": {
+            k: coverage[k]
+            for k in split_union
+            if k in coverage
+        },
+        "n_modalities_used": n_modalities_used[valid].astype(
+            np.int64
+        ),
     }
 
 
@@ -650,11 +750,19 @@ def _build_rna_logfc_adata(
         pseudobulk = sc.get.aggregate(
             adata,
             by=[perturbation_key],
-            func=["sum", "count_nonzero"],
+            func="mean",
         )
-    pseudobulk.X = pseudobulk.layers["sum"]
-    sc.pp.normalize_total(pseudobulk, inplace=True)
-    sc.pp.log1p(pseudobulk)
+    if has_batch:
+        pseudobulk.X = pseudobulk.layers["sum"]
+        if pseudobulk.X.max() > 1000:
+            sc.pp.normalize_total(pseudobulk, inplace=True)
+            sc.pp.log1p(pseudobulk)
+    else:
+        pseudobulk.X = (
+            pseudobulk.layers["mean"]
+            if "mean" in pseudobulk.layers
+            else pseudobulk.X
+        )
 
     perturb_labels = pseudobulk.obs[perturbation_key].astype(str).to_numpy()
     perturb_matrix = to_dense_float32(pseudobulk.X)
@@ -754,6 +862,111 @@ def _resolve_eval_aux_files(
     return {key: str(path) if path.exists() else "None" for key, path in files.items()}
 
 
+def _build_presage_evaluator(
+    adata: ad.AnnData,
+    perturbation_key: str,
+    control_label: str,
+    gene_names: list[str],
+    fold_splits: Mapping[str, list[str]],
+    gene_index: Mapping[str, int],
+    gene_matrix: np.ndarray,
+    degs: dict[str, Any],
+    presage_data_root: Path | None,
+    dataset_name: str,
+    seed: int,
+    deg_cache_dir: Path | None = None,
+) -> tuple[
+    PresageEvaluatorWrapper,
+    np.ndarray | None,
+    np.ndarray | None,
+]:
+    """Build a :class:`PresageEvaluatorWrapper` and training GT.
+
+    Encapsulates the shared adata normalisation, ctrl_mean
+    computation, aux-file resolution, evaluator construction, and
+    training ground-truth preparation that is duplicated across
+    every model's ``fit()`` method.
+
+    Returns
+    -------
+    evaluator
+        Ready-to-use evaluator.
+    train_eval_keys
+        Perturbation keys for training GT (or *None*).
+    train_eval_tgts
+        Gene-space ground truth for training perts (or *None*).
+    """
+    single_cells = adata.copy()
+    if single_cells.X.max() > 1000:
+        sc.pp.normalize_total(single_cells, inplace=True)
+        sc.pp.log1p(single_cells)
+    single_cells.obs["gene"] = (
+        single_cells.obs[perturbation_key].astype(str)
+    )
+    ctrl_cells = single_cells[
+        single_cells.obs["gene"] == control_label
+    ].copy()
+    ctrl_mean = np.asarray(
+        ctrl_cells.X.mean(axis=0), dtype=np.float32
+    ).ravel()
+
+    train_splits = np.array(
+        [
+            p
+            for p in fold_splits["train"]
+            if p != control_label
+        ],
+        dtype=object,
+    )
+
+    aux_files = _resolve_eval_aux_files(
+        presage_data_root=presage_data_root,
+        dataset_name=dataset_name,
+        seed=seed,
+    )
+
+    evaluator = PresageEvaluatorWrapper(
+        var_names=gene_names,
+        degs=degs,
+        ctrl_cells=ctrl_cells,
+        train_splits=train_splits,
+        single_cells=single_cells,
+        ctrl_mean=ctrl_mean,
+        dataset=dataset_name,
+        seed=seed,
+        geneset_file=aux_files["geneset_file"],
+        perturbation_cluster_file=aux_files[
+            "perturbation_cluster_file"
+        ],
+        ncells_per_perturbation_file=aux_files[
+            "ncells_per_perturbation_file"
+        ],
+    )
+
+    _train_eval_perts = [
+        p
+        for p in train_splits
+        if p in degs and p in gene_index
+    ]
+    train_eval_keys: np.ndarray | None = (
+        np.asarray(_train_eval_perts, dtype=object)
+        if _train_eval_perts
+        else None
+    )
+    train_eval_tgts: np.ndarray | None = (
+        np.vstack(
+            [
+                gene_matrix[gene_index[p]]
+                for p in _train_eval_perts
+            ]
+        ).astype(np.float32)
+        if _train_eval_perts
+        else None
+    )
+
+    return evaluator, train_eval_keys, train_eval_tgts
+
+
 def _validate_split_disjointness(
     fold_splits: Mapping[str, list[str]],
     strict: bool,
@@ -836,6 +1049,18 @@ class TabICLMultiviewModel(BaseModel):
         batch_key: str | None = "Batch",
         x_pca_n_components: int = 128,
         y_pca_n_components: int = 128,
+        x_decomposition: str = "pca",
+        y_decomposition: str = "pca",
+        cross_decomposition: str = "none",
+        cross_decomp_max_iter: int = 500,
+        cross_decomp_tol: float = 1e-6,
+        cross_decomp_scale: bool = False,
+        ica_algorithm: str = "parallel",
+        ica_fun: str = "logcosh",
+        ica_n_seeds: int = 1,
+        ica_r2_threshold: float = 0.0,
+        ica_ensemble_y_values: list[int] | None = None,
+        concat_modality_features: bool = False,
         scale_representation: bool = True,
         scale_genes: bool = True,
         fusion_weighting_mode: str = "none",
@@ -855,6 +1080,8 @@ class TabICLMultiviewModel(BaseModel):
         log_timing: bool = True,
         log_device_info: bool = True,
         strict_split_checks: bool = True,
+        pct_train: float = 1.0,
+        pct_train_seed: int = 42,
     ) -> None:
         super().__init__(modality=modality)
         self.split_json_path = (
@@ -866,6 +1093,40 @@ class TabICLMultiviewModel(BaseModel):
         self.batch_key = str(batch_key) if batch_key not in (None, "", "None") else None
         self.x_pca_n_components = int(x_pca_n_components)
         self.y_pca_n_components = int(y_pca_n_components)
+        x_decomposition = str(x_decomposition).lower()
+        y_decomposition = str(y_decomposition).lower()
+        if x_decomposition not in _VALID_DECOMPOSITIONS:
+            raise ValueError(f"x_decomposition must be one of {_VALID_DECOMPOSITIONS}")
+        if y_decomposition not in _VALID_DECOMPOSITIONS:
+            raise ValueError(f"y_decomposition must be one of {_VALID_DECOMPOSITIONS}")
+        self.x_decomposition = x_decomposition
+        self.y_decomposition = y_decomposition
+        cross_decomposition = str(cross_decomposition).lower()
+        if cross_decomposition not in _VALID_CROSS_DECOMPOSITIONS:
+            raise ValueError(
+                f"cross_decomposition must be one of {_VALID_CROSS_DECOMPOSITIONS}"
+            )
+        self.cross_decomposition = cross_decomposition
+        self.cross_decomp_max_iter = int(cross_decomp_max_iter)
+        self.cross_decomp_tol = float(cross_decomp_tol)
+        self.cross_decomp_scale = bool(cross_decomp_scale)
+        ica_algorithm = str(ica_algorithm).lower()
+        if ica_algorithm not in _VALID_ICA_ALGORITHMS:
+            raise ValueError(
+                f"ica_algorithm must be one of {_VALID_ICA_ALGORITHMS}"
+            )
+        self.ica_algorithm = ica_algorithm
+        ica_fun = str(ica_fun).lower()
+        if ica_fun not in _VALID_ICA_FUNS:
+            raise ValueError(f"ica_fun must be one of {_VALID_ICA_FUNS}")
+        self.ica_fun = ica_fun
+        self.ica_n_seeds = max(1, int(ica_n_seeds))
+        self.ica_r2_threshold = float(ica_r2_threshold)
+        if ica_ensemble_y_values is not None:
+            self.ica_ensemble_y_values = [int(v) for v in ica_ensemble_y_values]
+        else:
+            self.ica_ensemble_y_values = None
+        self.concat_modality_features = bool(concat_modality_features)
         self.scale_representation = bool(scale_representation)
         self.scale_genes = bool(scale_genes)
         fusion_weighting_mode = str(fusion_weighting_mode).lower()
@@ -880,6 +1141,16 @@ class TabICLMultiviewModel(BaseModel):
                 "fusion_weighting_mode must be one of "
                 "{'none', 'global', 'variance_modulated', 'ridge_stacking', 'lasso_stacking'}."
             )
+        if (
+            cross_decomposition in ("pls", "cca")
+            and fusion_weighting_mode in {"ridge_stacking", "lasso_stacking"}
+        ):
+            log.warning(
+                "[TabICL] %s cross-decomposition is incompatible with stacking fusion "
+                "(each modality has different Y-score basis). Falling back to equal-weight fusion.",
+                cross_decomposition.upper(),
+            )
+            fusion_weighting_mode = "none"
         self.fusion_weighting_mode = fusion_weighting_mode
         self.stacking_alpha = float(stacking_alpha)
         self.uncertainty_weight_epsilon = float(uncertainty_weight_epsilon)
@@ -933,6 +1204,8 @@ class TabICLMultiviewModel(BaseModel):
         self.log_timing = bool(log_timing)
         self.log_device_info = bool(log_device_info)
         self.strict_split_checks = bool(strict_split_checks)
+        self.pct_train = float(pct_train)
+        self.pct_train_seed = int(pct_train_seed)
         self._last_run_payload: dict[str, Any] | None = None
 
     @staticmethod
@@ -1028,38 +1301,6 @@ class TabICLMultiviewModel(BaseModel):
     def _tabicl_regressor_kwargs(self) -> dict[str, Any]:
         return dict(self._tabicl_regressor_config)
 
-    @staticmethod
-    def _log_metrics(logger: Any | None, metrics: dict[str, float], step: int) -> None:
-        if logger is None:
-            return
-        try:
-            if hasattr(logger, "log_metrics"):
-                logger.log_metrics(metrics=metrics, step=step)
-                return
-            experiment = getattr(logger, "experiment", None)
-            if experiment is not None and hasattr(experiment, "log"):
-                payload = dict(metrics)
-                payload["step"] = step
-                experiment.log(payload)
-        except Exception as exc:  # pragma: no cover - defensive logging
-            log.warning("Metric logging failed at step %s: %s", step, exc)
-
-    @staticmethod
-    def _sanitize_metric_key(key: str) -> str:
-        """Sanitize metric names for logger backends like W&B."""
-        return str(key).replace("/", "_").replace(" ", "_")
-
-    def _build_metric_log_payload(
-        self, prefix: str, metrics: dict[str, Any]
-    ) -> dict[str, float]:
-        payload: dict[str, float] = {}
-        for key, value in metrics.items():
-            if not isinstance(value, (int, float, np.integer, np.floating)):
-                continue
-            metric_key = self._sanitize_metric_key(key)
-            payload[f"{prefix}/{metric_key}"] = float(value)
-        return payload
-
     def _prepare_adata_from_datamodule(self, datamodule: Any) -> ad.AnnData:
         if getattr(datamodule, "adata_rna", None) is not None:
             adata = datamodule.adata_rna.copy()
@@ -1102,6 +1343,8 @@ class TabICLMultiviewModel(BaseModel):
         fold_splits: dict[str, list[str]],
         gene_index: Mapping[str, int],
         gene_matrix: np.ndarray,
+        ica_random_state: int = 42,
+        y_pca_override: int | None = None,
     ) -> dict[str, Any]:
         modality_start = time.perf_counter()
         available = set(feature_map.keys()) & set(gene_index.keys())
@@ -1119,6 +1362,17 @@ class TabICLMultiviewModel(BaseModel):
             len(available),
         )
         train_labels = split_labels["train"]
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            n_keep = max(1, int(len(train_labels) * self.pct_train))
+            train_labels = sorted(rng.choice(train_labels, size=n_keep, replace=False))
+            log.info(
+                "[TabICL][%s] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                modality_name,
+                self.pct_train,
+                len(split_labels["train"]),
+                len(train_labels),
+            )
         if not train_labels:
             raise ValueError("No train perturbations available for this modality.")
 
@@ -1132,17 +1386,23 @@ class TabICLMultiviewModel(BaseModel):
         if max_valid_x <= 1 or max_valid_y <= 1:
             raise ValueError("Insufficient train samples/features for PCA + TabICL.")
         x_effective_components = min(int(self.x_pca_n_components), int(max_valid_x))
-        y_effective_components = min(int(self.y_pca_n_components), int(max_valid_y))
+        y_pca_target = int(y_pca_override) if y_pca_override is not None else int(self.y_pca_n_components)
+        if self.y_decomposition == "none":
+            y_effective_components = y_train.shape[1]  # all genes, no reduction
+        else:
+            y_effective_components = min(y_pca_target, int(max_valid_y))
         x_padding_applied = x_effective_components < int(self.x_pca_n_components)
         log.info(
-            "[TabICL][%s] feature_dim=%d train_n=%d x_pca(requested=%d,effective=%d,padded=%s) y_pca(requested=%d,effective=%d)",
+            "[TabICL][%s] feature_dim=%d train_n=%d x_%s(requested=%d,effective=%d,padded=%s) y_%s(requested=%d,effective=%d)",
             modality_name,
             x_train.shape[1],
             x_train.shape[0],
+            self.x_decomposition,
             int(self.x_pca_n_components),
             x_effective_components,
             x_padding_applied,
-            int(self.y_pca_n_components),
+            self.y_decomposition,
+            y_pca_target,
             y_effective_components,
         )
 
@@ -1156,10 +1416,69 @@ class TabICLMultiviewModel(BaseModel):
             gene_scaler.fit_transform(y_train) if gene_scaler is not None else y_train
         )
 
-        rep_pca = PCA(n_components=x_effective_components)
-        gene_pca = PCA(n_components=y_effective_components)
-        x_train_pca_raw = rep_pca.fit_transform(x_train_scaled)
-        y_train_pca = gene_pca.fit_transform(y_train_scaled)
+        rep_pca = _make_decomposition(
+            self.x_decomposition,
+            x_effective_components,
+            ica_algorithm=self.ica_algorithm,
+            ica_fun=self.ica_fun,
+        )
+
+        # NMF requires non-negative input; shift per-feature if needed.
+        x_nmf_shift: np.ndarray | None = None
+        y_nmf_shift: np.ndarray | None = None
+        cross_decomp: PLSRegression | CCA | None = None
+
+        x_for_decomp = x_train_scaled
+        if self.x_decomposition == "nmf":
+            x_for_decomp, x_nmf_shift = _shift_nonneg(x_train_scaled)
+
+        if self.cross_decomposition in ("pls", "cca"):
+            CrossDecompClass = PLSRegression if self.cross_decomposition == "pls" else CCA
+
+            # CCA constraint: n_components <= min(n_samples, n_features, n_targets)
+            if self.cross_decomposition == "cca":
+                cca_max = min(
+                    x_for_decomp.shape[0], x_for_decomp.shape[1], y_train_scaled.shape[1]
+                )
+                if y_effective_components > cca_max:
+                    log.warning(
+                        "[TabICL] CCA n_components capped from %d to %d "
+                        "(min of n_samples=%d, n_features=%d, n_targets=%d)",
+                        y_effective_components,
+                        cca_max,
+                        x_for_decomp.shape[0],
+                        x_for_decomp.shape[1],
+                        y_train_scaled.shape[1],
+                    )
+                    y_effective_components = cca_max
+
+            cross_decomp = CrossDecompClass(
+                n_components=y_effective_components,
+                scale=self.cross_decomp_scale,
+                max_iter=self.cross_decomp_max_iter,
+                tol=self.cross_decomp_tol,
+            )
+            cross_decomp.fit(x_for_decomp, y_train_scaled)
+
+            # Use sklearn's transform(X, Y) → (X_scores, Y_scores)
+            x_train_pca_raw, y_train_pca = cross_decomp.transform(
+                x_for_decomp, y_train_scaled
+            )
+            y_train_pca = y_train_pca.astype(np.float32)
+            gene_pca = cross_decomp  # unified reference for inverse transform
+        else:
+            gene_pca = _make_decomposition(
+                self.y_decomposition,
+                y_effective_components,
+                ica_algorithm=self.ica_algorithm,
+                ica_fun=self.ica_fun,
+                random_state=ica_random_state,
+            )
+            y_for_decomp = y_train_scaled
+            if self.y_decomposition == "nmf":
+                y_for_decomp, y_nmf_shift = _shift_nonneg(y_train_scaled)
+            x_train_pca_raw = rep_pca.fit_transform(x_for_decomp)
+            y_train_pca = gene_pca.fit_transform(y_for_decomp)
         x_requested_components = int(self.x_pca_n_components)
 
         # Keep X embedding width consistent across modalities by zero-padding
@@ -1215,12 +1534,28 @@ class TabICLMultiviewModel(BaseModel):
             x_query_scaled = (
                 rep_scaler.transform(x_query) if rep_scaler is not None else x_query
             )
-            x_query_pca = _pad_x_pca(rep_pca.transform(x_query_scaled))
-            # Also project true values to PCA space for stacking
+            if x_nmf_shift is not None:
+                x_query_scaled = np.maximum(
+                    x_query_scaled + x_nmf_shift[None, :], 0.0
+                ).astype(np.float32)
+            # Also project true values to decomposition space for stacking
             y_true_scaled = (
                 gene_scaler.transform(y_true) if gene_scaler is not None else y_true
             )
-            y_true_pca = gene_pca.transform(y_true_scaled).astype(np.float32)
+
+            if self.cross_decomposition in ("pls", "cca"):
+                x_scores, y_scores = cross_decomp.transform(
+                    x_query_scaled, y_true_scaled
+                )
+                x_query_pca = _pad_x_pca(x_scores)
+                y_true_pca = y_scores.astype(np.float32)
+            else:
+                x_query_pca = _pad_x_pca(rep_pca.transform(x_query_scaled))
+                if y_nmf_shift is not None:
+                    y_true_scaled = np.maximum(
+                        y_true_scaled + y_nmf_shift[None, :], 0.0
+                    ).astype(np.float32)
+                y_true_pca = gene_pca.transform(y_true_scaled).astype(np.float32)
             split_payloads[split_name] = {
                 "labels": labels,
                 "y_true": y_true,
@@ -1265,9 +1600,45 @@ class TabICLMultiviewModel(BaseModel):
                     y_effective_components,
                 )
 
+        # R² component selection: zero out poorly-predicted components
+        if (
+            self.ica_r2_threshold > 0
+            and self.cross_decomposition not in ("pls", "cca")
+            and "val" in split_payloads
+        ):
+            y_train_pca_mean = y_train_pca.mean(axis=0).astype(np.float32)
+            n_filtered = 0
+            val_pl = split_payloads["val"]
+            for comp_idx in range(y_effective_components):
+                y_true_comp = val_pl["y_true_pca"][:, comp_idx]
+                y_pred_comp = val_pl["mean_pca"][:, comp_idx]
+                ss_res = float(np.sum(np.square(y_true_comp - y_pred_comp)))
+                ss_tot = float(np.sum(np.square(y_true_comp - y_true_comp.mean())))
+                r2 = 1.0 - ss_res / (ss_tot + 1e-10)
+                if r2 < self.ica_r2_threshold:
+                    n_filtered += 1
+                    for pl in split_payloads.values():
+                        pl["mean_pca"][:, comp_idx] = y_train_pca_mean[comp_idx]
+                        pl["variance_pca"][:, comp_idx] = 0.0
+            if n_filtered:
+                log.info(
+                    "[TabICL][%s] R² component filter: zeroed %d/%d components (threshold=%.3f)",
+                    modality_name,
+                    n_filtered,
+                    y_effective_components,
+                    self.ica_r2_threshold,
+                )
+
         for split_name, payload in split_payloads.items():
-            # Inverse project PCA-space predictions back to gene-expression space.
-            mean_gene_scaled = gene_pca.inverse_transform(payload["mean_pca"])
+            # Inverse project decomposition-space predictions back to gene-expression space.
+            if self.cross_decomposition in ("pls", "cca"):
+                mean_gene_scaled = _cross_decomp_y_inverse_transform(
+                    cross_decomp, payload["mean_pca"]
+                )
+            else:
+                mean_gene_scaled = gene_pca.inverse_transform(payload["mean_pca"])
+                if y_nmf_shift is not None:
+                    mean_gene_scaled = mean_gene_scaled - y_nmf_shift[None, :]
             mean_gene = (
                 gene_scaler.inverse_transform(mean_gene_scaled)
                 if gene_scaler is not None
@@ -1275,12 +1646,16 @@ class TabICLMultiviewModel(BaseModel):
             )
 
             # Approximate gene-level predictive variance from component-wise variances.
-            components_sq = np.square(
-                np.asarray(gene_pca.components_, dtype=np.float32)
-            )
-            variance_gene_scaled = (
-                np.asarray(payload["variance_pca"], dtype=np.float32) @ components_sq
-            )
+            if isinstance(gene_pca, _IdentityDecomposition):
+                variance_gene_scaled = np.asarray(
+                    payload["variance_pca"], dtype=np.float32
+                )
+            else:
+                components_sq = np.square(_reconstruction_components(gene_pca))
+                variance_gene_scaled = (
+                    np.asarray(payload["variance_pca"], dtype=np.float32)
+                    @ components_sq
+                )
             if gene_scaler is not None and hasattr(gene_scaler, "scale_"):
                 scale_sq = np.square(np.asarray(gene_scaler.scale_, dtype=np.float32))
                 variance_gene = variance_gene_scaled * scale_sq[None, :]
@@ -1318,12 +1693,279 @@ class TabICLMultiviewModel(BaseModel):
             "x_pca_requested_components": int(self.x_pca_n_components),
             "x_pca_effective_components": int(x_effective_components),
             "x_pca_padding_applied": bool(x_padding_applied),
-            "y_pca_requested_components": int(self.y_pca_n_components),
+            "y_pca_requested_components": y_pca_target,
             "y_pca_effective_components": int(y_effective_components),
-            # PCA transformers for stacking inverse transform
+            # Decomposition transformers for stacking inverse transform
             "gene_pca": gene_pca,
             "gene_scaler": gene_scaler,
+            "y_nmf_shift": y_nmf_shift,
+            "cross_decomp": cross_decomp,
         }
+
+    def _fit_concatenated(
+        self,
+        feature_maps: dict[str, dict[str, np.ndarray]],
+        fold_splits: dict[str, list[str]],
+        gene_index: dict[str, int],
+        gene_matrix: np.ndarray,
+    ) -> dict[str, dict[str, Any]]:
+        """Fit with concatenated per-modality features (single TabICL)."""
+        concat_start = time.perf_counter()
+        # Find perturbations available in ALL modalities AND gene_index
+        all_avail: set[str] | None = None
+        for fm in feature_maps.values():
+            mod_perts = set(fm.keys()) & set(gene_index.keys())
+            all_avail = mod_perts if all_avail is None else all_avail & mod_perts
+        if not all_avail:
+            raise ValueError("No perturbations found in all modalities.")
+
+        split_labels: dict[str, list[str]] = {}
+        for sn in ("train", "val", "test"):
+            normalized = _normalize_labels(list(fold_splits[sn]), self.control_label)
+            split_labels[sn] = sorted(set(normalized) & all_avail)
+
+        train_labels = split_labels["train"]
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            n_keep = max(1, int(len(train_labels) * self.pct_train))
+            train_labels = sorted(rng.choice(train_labels, size=n_keep, replace=False))
+            log.info(
+                "[TabICL][concat] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                self.pct_train,
+                len(split_labels["train"]),
+                len(train_labels),
+            )
+        if not train_labels:
+            raise ValueError("No common train perturbations for concat mode.")
+        log.info(
+            "[TabICL][concat] common perturbations: train=%d val=%d test=%d",
+            len(train_labels),
+            len(split_labels["val"]),
+            len(split_labels["test"]),
+        )
+
+        y_train = np.vstack(
+            [gene_matrix[gene_index[p]] for p in train_labels]
+        ).astype(np.float32)
+        gene_scaler = StandardScaler() if self.scale_genes else None
+        y_train_scaled = (
+            gene_scaler.fit_transform(y_train) if gene_scaler is not None else y_train
+        )
+
+        # Per-modality X decomposition + concatenation
+        mod_names = sorted(feature_maps.keys())
+        modality_decomps: dict[str, tuple[Any, Any, np.ndarray | None]] = {}
+        x_train_parts: list[np.ndarray] = []
+
+        for mod_name in mod_names:
+            fm = feature_maps[mod_name]
+            x_mod = np.vstack([fm[p] for p in train_labels]).astype(np.float32)
+            scaler = StandardScaler() if self.scale_representation else None
+            x_scaled = (
+                scaler.fit_transform(x_mod) if scaler is not None else x_mod
+            )
+            rank = min(
+                self.x_pca_n_components, x_scaled.shape[0], x_scaled.shape[1]
+            )
+            nmf_shift: np.ndarray | None = None
+            x_for_decomp = x_scaled
+            if self.x_decomposition == "nmf":
+                x_for_decomp, nmf_shift = _shift_nonneg(x_scaled)
+            decomp = _make_decomposition(self.x_decomposition, rank)
+            x_nmf = decomp.fit_transform(x_for_decomp)
+            x_train_parts.append(x_nmf.astype(np.float32))
+            modality_decomps[mod_name] = (decomp, scaler, nmf_shift)
+            log.info(
+                "[TabICL][concat] %s: feature_dim=%d → rank=%d",
+                mod_name,
+                x_mod.shape[1],
+                x_nmf.shape[1],
+            )
+
+        x_train_concat = np.hstack(x_train_parts).astype(np.float32)
+        log.info(
+            "[TabICL][concat] total X dim: %d (from %d modalities)",
+            x_train_concat.shape[1],
+            len(mod_names),
+        )
+
+        # Y decomposition
+        if self.y_decomposition == "none":
+            y_eff = y_train_scaled.shape[1]  # all genes, no reduction
+        else:
+            y_eff = min(
+                self.y_pca_n_components,
+                y_train_scaled.shape[0],
+                y_train_scaled.shape[1],
+            )
+        gene_pca = _make_decomposition(
+            self.y_decomposition,
+            y_eff,
+            ica_algorithm=self.ica_algorithm,
+            ica_fun=self.ica_fun,
+        )
+        y_for_decomp = y_train_scaled
+        y_nmf_shift: np.ndarray | None = None
+        if self.y_decomposition == "nmf":
+            y_for_decomp, y_nmf_shift = _shift_nonneg(y_train_scaled)
+        y_train_pca = gene_pca.fit_transform(y_for_decomp)
+
+        # Build query data
+        split_payloads: dict[str, dict[str, Any]] = {}
+        for split_name in ("val", "test"):
+            labels = split_labels[split_name]
+            if not labels:
+                continue
+            x_parts: list[np.ndarray] = []
+            for mod_name in mod_names:
+                fm = feature_maps[mod_name]
+                x_mod = np.vstack([fm[p] for p in labels]).astype(np.float32)
+                decomp_m, scaler_m, shift_m = modality_decomps[mod_name]
+                x_sc = (
+                    scaler_m.transform(x_mod) if scaler_m is not None else x_mod
+                )
+                if shift_m is not None:
+                    x_sc = np.maximum(x_sc + shift_m[None, :], 0.0).astype(
+                        np.float32
+                    )
+                x_parts.append(decomp_m.transform(x_sc).astype(np.float32))
+            x_concat = np.hstack(x_parts).astype(np.float32)
+            y_true = np.vstack(
+                [gene_matrix[gene_index[p]] for p in labels]
+            ).astype(np.float32)
+            y_true_scaled = (
+                gene_scaler.transform(y_true)
+                if gene_scaler is not None
+                else y_true
+            )
+            y_ts = y_true_scaled
+            if y_nmf_shift is not None:
+                y_ts = np.maximum(y_ts + y_nmf_shift[None, :], 0.0).astype(
+                    np.float32
+                )
+            y_true_pca = gene_pca.transform(y_ts).astype(np.float32)
+            split_payloads[split_name] = {
+                "labels": labels,
+                "y_true": y_true,
+                "y_true_pca": y_true_pca,
+                "x_query": x_concat,
+                "mean_pca": np.zeros((len(labels), y_eff), dtype=np.float32),
+                "variance_pca": np.zeros(
+                    (len(labels), y_eff), dtype=np.float32
+                ),
+            }
+
+        # TabICL loop
+        reg = TabICLRegressor(**self._tabicl_regressor_kwargs())
+        for target_idx in range(y_eff):
+            reg.fit(
+                x_train_concat,
+                y_train_pca[:, target_idx].ravel(),
+                kv_cache=True,
+            )
+            for payload in split_payloads.values():
+                bundled = reg.predict(
+                    payload["x_query"], output_type=["mean", "variance"]
+                )
+                payload["mean_pca"][:, target_idx] = np.asarray(
+                    bundled["mean"], dtype=np.float32
+                ).reshape(-1)
+                payload["variance_pca"][:, target_idx] = np.clip(
+                    np.asarray(bundled["variance"], dtype=np.float32).reshape(
+                        -1
+                    ),
+                    a_min=0.0,
+                    a_max=None,
+                )
+            done = target_idx + 1
+            if (
+                done % self.log_progress_every_components == 0
+                or done == y_eff
+            ):
+                log.info(
+                    "[TabICL][concat] fitted %d/%d components", done, y_eff
+                )
+
+        # R² component filtering
+        if self.ica_r2_threshold > 0 and "val" in split_payloads:
+            y_train_pca_mean = y_train_pca.mean(axis=0).astype(np.float32)
+            n_filtered = 0
+            val_pl = split_payloads["val"]
+            for comp_idx in range(y_eff):
+                y_true_c = val_pl["y_true_pca"][:, comp_idx]
+                y_pred_c = val_pl["mean_pca"][:, comp_idx]
+                ss_res = float(np.sum(np.square(y_true_c - y_pred_c)))
+                ss_tot = float(np.sum(np.square(y_true_c - y_true_c.mean())))
+                r2 = 1.0 - ss_res / (ss_tot + 1e-10)
+                if r2 < self.ica_r2_threshold:
+                    n_filtered += 1
+                    for pl in split_payloads.values():
+                        pl["mean_pca"][:, comp_idx] = y_train_pca_mean[comp_idx]
+                        pl["variance_pca"][:, comp_idx] = 0.0
+            if n_filtered:
+                log.info(
+                    "[TabICL][concat] R² filter: zeroed %d/%d components (threshold=%.3f)",
+                    n_filtered,
+                    y_eff,
+                    self.ica_r2_threshold,
+                )
+
+        # Inverse transform
+        n_genes = gene_matrix.shape[1]
+        split_tables: dict[str, dict[str, Any]] = {}
+        for split_name in ("val", "test"):
+            if split_name not in split_payloads:
+                split_tables[split_name] = {
+                    "perturbations": [],
+                    "predictions": np.zeros((0, n_genes), dtype=np.float32),
+                    "mean_predictions": np.zeros((0, n_genes), dtype=np.float32),
+                    "variance_predictions": np.zeros(
+                        (0, n_genes), dtype=np.float32
+                    ),
+                    "true_values": np.zeros((0, n_genes), dtype=np.float32),
+                }
+                continue
+            payload = split_payloads[split_name]
+            mean_gene_scaled = gene_pca.inverse_transform(payload["mean_pca"])
+            if y_nmf_shift is not None:
+                mean_gene_scaled = mean_gene_scaled - y_nmf_shift[None, :]
+            mean_gene = (
+                gene_scaler.inverse_transform(mean_gene_scaled)
+                if gene_scaler is not None
+                else mean_gene_scaled
+            )
+            if isinstance(gene_pca, _IdentityDecomposition):
+                var_gene_scaled = payload["variance_pca"].astype(np.float32)
+            else:
+                components_sq = np.square(_reconstruction_components(gene_pca))
+                var_gene_scaled = (
+                    payload["variance_pca"].astype(np.float32) @ components_sq
+                )
+            if gene_scaler is not None and hasattr(gene_scaler, "scale_"):
+                scale_sq = np.square(
+                    np.asarray(gene_scaler.scale_, dtype=np.float32)
+                )
+                var_gene = var_gene_scaled * scale_sq[None, :]
+            else:
+                var_gene = var_gene_scaled
+            split_tables[split_name] = {
+                "perturbations": payload["labels"],
+                "predictions": mean_gene.astype(np.float32),
+                "mean_predictions": mean_gene.astype(np.float32),
+                "variance_predictions": np.clip(
+                    var_gene.astype(np.float32), a_min=0.0, a_max=None
+                ),
+                "true_values": payload["y_true"].astype(np.float32),
+            }
+            log.info(
+                "[TabICL][concat][%s] complete: n_perturbations=%d",
+                split_name,
+                len(payload["labels"]),
+            )
+        elapsed = time.perf_counter() - concat_start
+        if self.log_timing:
+            log.info("[TabICL][concat] elapsed %.1fs", elapsed)
+        return split_tables
 
     def fit(
         self,
@@ -1374,11 +2016,19 @@ class TabICLMultiviewModel(BaseModel):
             strict=self.strict_split_checks,
         )
         log.info(
-            "[TabICL] Starting fit: fold=%d, modalities=%d, x_pca_n_components=%d, y_pca_n_components=%d, batch_key=%s, fusion_weighting_mode=%s",
+            "[TabICL] Starting fit: fold=%d, modalities=%d, x_%s=%d, y_%s=%d, cross_decomp=%s, ica_algo=%s, ica_fun=%s, ica_seeds=%d, r2_thresh=%.3f, concat=%s, batch_key=%s, fusion=%s",
             fold_id,
             len(self.modality_pickle_paths),
+            self.x_decomposition,
             self.x_pca_n_components,
+            self.y_decomposition,
             self.y_pca_n_components,
+            self.cross_decomposition,
+            self.ica_algorithm,
+            self.ica_fun,
+            self.ica_n_seeds,
+            self.ica_r2_threshold,
+            self.concat_modality_features,
             self.batch_key,
             self.fusion_weighting_mode,
         )
@@ -1425,20 +2075,156 @@ class TabICLMultiviewModel(BaseModel):
 
         modality_results: dict[str, dict[str, Any]] = {}
         dropped_modalities: dict[str, str] = {}
+
+        if self.concat_modality_features:
+            # --- Concatenated per-modality NMF features mode ---
+            log.info("[TabICL] Using concatenated modality features mode")
+            feature_maps: dict[str, dict[str, np.ndarray]] = {}
+            for modality_name, pkl_path in self.modality_pickle_paths.items():
+                try:
+                    feature_maps[modality_name] = _build_pickle_modality_table(
+                        pkl_path=pkl_path,
+                        control_label=self.control_label,
+                    )
+                except (ValueError, FileNotFoundError, KeyError, TypeError) as exc:
+                    dropped_modalities[modality_name] = str(exc)
+                    log.warning("Skipping modality '%s': %s", modality_name, exc)
+            if not feature_maps:
+                raise ValueError("All modalities failed to load in concat mode.")
+            concat_tables = self._fit_concatenated(
+                feature_maps=feature_maps,
+                fold_splits=fold_splits,
+                gene_index=gene_index,
+                gene_matrix=gene_matrix,
+            )
+            # Build minimal modality_results and fused for evaluation compatibility
+            fused = concat_tables
+            modality_weights: dict[str, dict[str, float]] = {}
+            stacking_weights: np.ndarray | None = None
+            stacking_modality_order: list[str] | None = None
+            # Skip to evaluation (no per-modality fusion needed)
+
         for modality_name, pkl_path in self.modality_pickle_paths.items():
+            if self.concat_modality_features:
+                continue  # Already handled by _fit_concatenated above
             log.info("[TabICL] Starting modality '%s' from %s", modality_name, pkl_path)
             try:
                 feature_map = _build_pickle_modality_table(
                     pkl_path=pkl_path,
                     control_label=self.control_label,
                 )
-                fit_out = self._fit_single_modality(
-                    modality_name=modality_name,
-                    feature_map=feature_map,
-                    fold_splits=fold_splits,
-                    gene_index=gene_index,
-                    gene_matrix=gene_matrix,
+                # Determine ensembling strategy
+                n_seeds = (
+                    self.ica_n_seeds
+                    if self.y_decomposition == "ica" and self.ica_n_seeds > 1
+                    else 1
                 )
+                ensemble_y = (
+                    self.ica_ensemble_y_values
+                    if self.y_decomposition == "ica"
+                    and self.ica_ensemble_y_values is not None
+                    and len(self.ica_ensemble_y_values) > 1
+                    else None
+                )
+
+                if ensemble_y is not None:
+                    # Cross-peak ICA ensembling: run at each y_pca value,
+                    # average gene-space predictions
+                    peak_outs = []
+                    for y_val in ensemble_y:
+                        log.info(
+                            "[TabICL] Cross-peak y=%d (%d/%d) for '%s'",
+                            y_val,
+                            len(peak_outs) + 1,
+                            len(ensemble_y),
+                            modality_name,
+                        )
+                        peak_out = self._fit_single_modality(
+                            modality_name=modality_name,
+                            feature_map=feature_map,
+                            fold_splits=fold_splits,
+                            gene_index=gene_index,
+                            gene_matrix=gene_matrix,
+                            y_pca_override=y_val,
+                        )
+                        peak_outs.append(peak_out)
+                    fit_out = peak_outs[-1]
+                    for sn in ("val", "test"):
+                        st = fit_out["split_tables"][sn]
+                        preds = [
+                            po["split_tables"][sn]["predictions"]
+                            for po in peak_outs
+                        ]
+                        varis = [
+                            po["split_tables"][sn]["variance_predictions"]
+                            for po in peak_outs
+                        ]
+                        if preds and preds[0].shape[0] > 0:
+                            st["predictions"] = np.mean(
+                                preds, axis=0
+                            ).astype(np.float32)
+                            st["mean_predictions"] = st["predictions"]
+                            st["variance_predictions"] = np.mean(
+                                varis, axis=0
+                            ).astype(np.float32)
+                    log.info(
+                        "[TabICL] Ensembled %d cross-peak y values %s for '%s'",
+                        len(ensemble_y),
+                        ensemble_y,
+                        modality_name,
+                    )
+                elif n_seeds <= 1:
+                    fit_out = self._fit_single_modality(
+                        modality_name=modality_name,
+                        feature_map=feature_map,
+                        fold_splits=fold_splits,
+                        gene_index=gene_index,
+                        gene_matrix=gene_matrix,
+                    )
+                else:
+                    # Multi-seed ICA ensembling
+                    seed_outs = []
+                    for seed_idx in range(n_seeds):
+                        log.info(
+                            "[TabICL] ICA seed %d/%d for '%s'",
+                            seed_idx + 1,
+                            n_seeds,
+                            modality_name,
+                        )
+                        seed_out = self._fit_single_modality(
+                            modality_name=modality_name,
+                            feature_map=feature_map,
+                            fold_splits=fold_splits,
+                            gene_index=gene_index,
+                            gene_matrix=gene_matrix,
+                            ica_random_state=42 + seed_idx,
+                        )
+                        seed_outs.append(seed_out)
+                    # Average gene-space predictions across seeds
+                    fit_out = seed_outs[-1]
+                    for sn in ("val", "test"):
+                        st = fit_out["split_tables"][sn]
+                        preds = [
+                            so["split_tables"][sn]["predictions"]
+                            for so in seed_outs
+                        ]
+                        varis = [
+                            so["split_tables"][sn]["variance_predictions"]
+                            for so in seed_outs
+                        ]
+                        if preds and preds[0].shape[0] > 0:
+                            st["predictions"] = np.mean(
+                                preds, axis=0
+                            ).astype(np.float32)
+                            st["mean_predictions"] = st["predictions"]
+                            st["variance_predictions"] = np.mean(
+                                varis, axis=0
+                            ).astype(np.float32)
+                    log.info(
+                        "[TabICL] Ensembled %d ICA seeds for '%s'",
+                        n_seeds,
+                        modality_name,
+                    )
                 modality_results[modality_name] = {
                     "path": str(pkl_path),
                     "available_perturbations": fit_out["available_perturbations"],
@@ -1450,30 +2236,33 @@ class TabICLMultiviewModel(BaseModel):
                     "y_pca_effective_components": fit_out["y_pca_effective_components"],
                     "val": fit_out["split_tables"]["val"],
                     "test": fit_out["split_tables"]["test"],
-                    # PCA transformers for stacking inverse transform
+                    # Decomposition transformers for stacking inverse transform
                     "gene_pca": fit_out["gene_pca"],
                     "gene_scaler": fit_out["gene_scaler"],
+                    "y_nmf_shift": fit_out["y_nmf_shift"],
+                    "cross_decomp": fit_out["cross_decomp"],
                 }
             except (ValueError, FileNotFoundError, KeyError, TypeError) as exc:
                 dropped_modalities[modality_name] = str(exc)
                 log.warning("Skipping modality '%s': %s", modality_name, exc)
 
-        if not modality_results:
-            raise ValueError(
-                "All configured modalities failed or had empty training overlap; nothing to fit."
+        if not self.concat_modality_features:
+            if not modality_results:
+                raise ValueError(
+                    "All configured modalities failed or had empty training overlap; nothing to fit."
+                )
+            if dropped_modalities:
+                log.warning("[TabICL] Dropped modalities: %s", dropped_modalities)
+            log.info(
+                "[TabICL] Completed modality fitting for %d modalities",
+                len(modality_results),
             )
-        if dropped_modalities:
-            log.warning("[TabICL] Dropped modalities: %s", dropped_modalities)
-        log.info(
-            "[TabICL] Completed modality fitting for %d modalities",
-            len(modality_results),
-        )
 
-        modality_weights: dict[str, dict[str, float]]
-        stacking_weights: np.ndarray | None = None
-        stacking_modality_order: list[str] | None = None
+            modality_weights: dict[str, dict[str, float]]
+            stacking_weights: np.ndarray | None = None
+            stacking_modality_order: list[str] | None = None
 
-        if self.fusion_weighting_mode == "none":
+        if not self.concat_modality_features and self.fusion_weighting_mode == "none":
             modality_weights = {}
             fused = {
                 split_name: _fuse_equal_weight_split(
@@ -1485,7 +2274,7 @@ class TabICLMultiviewModel(BaseModel):
                 )
                 for split_name in ("val", "test")
             }
-        elif self.fusion_weighting_mode in {"ridge_stacking", "lasso_stacking"}:
+        elif not self.concat_modality_features and self.fusion_weighting_mode in {"ridge_stacking", "lasso_stacking"}:
             # Learn stacking weights on validation split
             method = (
                 "ridge" if self.fusion_weighting_mode == "ridge_stacking" else "lasso"
@@ -1496,11 +2285,6 @@ class TabICLMultiviewModel(BaseModel):
                 alpha=self.stacking_alpha,
                 method=method,
             )
-
-            # Use first modality's PCA/scaler as reference
-            ref_modality = stacking_modality_order[0]
-            reference_gene_pca = modality_results[ref_modality]["gene_pca"]
-            reference_gene_scaler = modality_results[ref_modality]["gene_scaler"]
 
             # Convert to modality_weights dict for logging/saving
             modality_weights = {
@@ -1516,12 +2300,10 @@ class TabICLMultiviewModel(BaseModel):
                     gene_matrix=gene_matrix,
                     weights=stacking_weights,
                     modality_order=stacking_modality_order,
-                    reference_gene_pca=reference_gene_pca,
-                    reference_gene_scaler=reference_gene_scaler,
                 )
                 for split_name in ("val", "test")
             }
-        else:
+        elif not self.concat_modality_features:
             # global / variance_modulated modes
             modality_weights = _learn_modality_uncertainty_calibration(
                 per_modality=modality_results,
@@ -1563,7 +2345,9 @@ class TabICLMultiviewModel(BaseModel):
         )
 
         dataset_name = str(getattr(datamodule, "dataset", "presage"))
-        deg_cache_dir = self.degs_cache_dir or (logs_dir / "tabicl_multiview_degs")
+        deg_cache_dir = self.degs_cache_dir or (
+            logs_dir / "tabicl_multiview_degs"
+        )
         degs = compute_or_load_presage_degs(
             adata=adata,
             perturbation_key=self.perturbation_key,
@@ -1571,47 +2355,24 @@ class TabICLMultiviewModel(BaseModel):
             cache_dir=deg_cache_dir,
             top_n_genes=2000,
         )
-        single_cells = adata.copy()
-        sc.pp.normalize_total(single_cells, inplace=True)
-        sc.pp.log1p(single_cells)
-        single_cells.obs["gene"] = single_cells.obs[self.perturbation_key].astype(str)
-        ctrl_cells = single_cells[single_cells.obs["gene"] == self.control_label].copy()
-        ctrl_mean = np.mean(to_dense_float32(ctrl_cells.X), axis=0)
-        single_cells.X = to_dense_float32(single_cells.X) - ctrl_mean
-        train_splits = np.array(
-            [p for p in fold_splits["train"] if p != self.control_label], dtype=object
-        )
-        aux_files = _resolve_eval_aux_files(
-            presage_data_root=self.presage_data_root,
-            dataset_name=dataset_name,
-            seed=seed,
-        )
-        evaluator = PresageEvaluatorWrapper(
-            var_names=gene_names,
-            degs=degs,
-            ctrl_cells=ctrl_cells,
-            train_splits=train_splits,
-            single_cells=single_cells,
-            dataset=dataset_name,
-            seed=seed,
-            geneset_file=aux_files["geneset_file"],
-            perturbation_cluster_file=aux_files["perturbation_cluster_file"],
-            ncells_per_perturbation_file=aux_files["ncells_per_perturbation_file"],
+        evaluator, _train_eval_keys, _train_eval_tgts = (
+            _build_presage_evaluator(
+                adata=adata,
+                perturbation_key=self.perturbation_key,
+                control_label=self.control_label,
+                gene_names=gene_names,
+                fold_splits=fold_splits,
+                gene_index=gene_index,
+                gene_matrix=gene_matrix,
+                degs=degs,
+                presage_data_root=self.presage_data_root,
+                dataset_name=dataset_name,
+                seed=seed,
+            )
         )
         log.info(
-            "[TabICL] Running PRESAGE-style evaluation on fused val/test predictions..."
-        )
-        # Training ground truth for phenocopy evaluation.
-        _train_eval_perts = [p for p in train_splits if p in degs and p in gene_index]
-        _train_eval_keys = (
-            np.asarray(_train_eval_perts, dtype=object) if _train_eval_perts else None
-        )
-        _train_eval_tgts = (
-            np.vstack([gene_matrix[gene_index[p]] for p in _train_eval_perts]).astype(
-                np.float32
-            )
-            if _train_eval_perts
-            else None
+            "[TabICL] Running PRESAGE-style evaluation "
+            "on fused val/test predictions..."
         )
 
         val_raw, val_summary = evaluator.evaluate_split(
@@ -1646,44 +2407,51 @@ class TabICLMultiviewModel(BaseModel):
                     modality_name,
                 )
                 continue
-            mod_eval: dict[str, dict[str, float | None] | dict[str, float]] = {}
-            if val_perts.size > 0:
-                mod_val_raw, mod_val_summary = evaluator.evaluate_split(
-                    pert_keys=val_perts,
-                    tgts=np.asarray(mod_val["true_values"], dtype=np.float32),
-                    preds=np.asarray(mod_val["mean_predictions"], dtype=np.float32),
-                    test=False,
+            try:
+                mod_eval: dict[str, dict[str, float | None] | dict[str, float]] = {}
+                if val_perts.size > 0:
+                    mod_val_raw, mod_val_summary = evaluator.evaluate_split(
+                        pert_keys=val_perts,
+                        tgts=np.asarray(mod_val["true_values"], dtype=np.float32),
+                        preds=np.asarray(mod_val["mean_predictions"], dtype=np.float32),
+                        test=False,
+                    )
+                    mod_eval["val_raw"] = mod_val_raw
+                    mod_eval["val_summary"] = mod_val_summary
+                else:
+                    mod_eval["val_raw"] = {}
+                    mod_eval["val_summary"] = {}
+                if test_perts.size > 0:
+                    mod_test_raw, mod_test_summary = evaluator.evaluate_split(
+                        pert_keys=test_perts,
+                        tgts=np.asarray(mod_test["true_values"], dtype=np.float32),
+                        preds=np.asarray(mod_test["mean_predictions"], dtype=np.float32),
+                        test=True,
+                        train_pert_keys=_train_eval_keys,
+                        train_tgts=_train_eval_tgts,
+                    )
+                    mod_eval["test_raw"] = mod_test_raw
+                    mod_eval["test_summary"] = mod_test_summary
+                else:
+                    mod_eval["test_raw"] = {}
+                    mod_eval["test_summary"] = {}
+                eval_out_per_modality[modality_name] = mod_eval
+                log.info(
+                    "[TabICL] Per-modality '%s' val summary: %s",
+                    modality_name,
+                    mod_eval["val_summary"],
                 )
-                mod_eval["val_raw"] = mod_val_raw
-                mod_eval["val_summary"] = mod_val_summary
-            else:
-                mod_eval["val_raw"] = {}
-                mod_eval["val_summary"] = {}
-            if test_perts.size > 0:
-                mod_test_raw, mod_test_summary = evaluator.evaluate_split(
-                    pert_keys=test_perts,
-                    tgts=np.asarray(mod_test["true_values"], dtype=np.float32),
-                    preds=np.asarray(mod_test["mean_predictions"], dtype=np.float32),
-                    test=True,
-                    train_pert_keys=_train_eval_keys,
-                    train_tgts=_train_eval_tgts,
+                log.info(
+                    "[TabICL] Per-modality '%s' test summary: %s",
+                    modality_name,
+                    mod_eval["test_summary"],
                 )
-                mod_eval["test_raw"] = mod_test_raw
-                mod_eval["test_summary"] = mod_test_summary
-            else:
-                mod_eval["test_raw"] = {}
-                mod_eval["test_summary"] = {}
-            eval_out_per_modality[modality_name] = mod_eval
-            log.info(
-                "[TabICL] Per-modality '%s' val summary: %s",
-                modality_name,
-                mod_eval["val_summary"],
-            )
-            log.info(
-                "[TabICL] Per-modality '%s' test summary: %s",
-                modality_name,
-                mod_eval["test_summary"],
-            )
+            except Exception as exc:
+                log.warning(
+                    "[TabICL] Per-modality evaluation failed for '%s': %s",
+                    modality_name,
+                    exc,
+                )
 
         # --- Assemble logger payloads ---
         val_log: dict[str, float] = {}
@@ -1829,6 +2597,15 @@ class TabICLMultiviewModel(BaseModel):
             "fusion_weighting_mode": self.fusion_weighting_mode,
             "x_pca_n_components": int(self.x_pca_n_components),
             "y_pca_n_components": int(self.y_pca_n_components),
+            "cross_decomposition": self.cross_decomposition,
+            "cross_decomp_max_iter": self.cross_decomp_max_iter,
+            "cross_decomp_tol": self.cross_decomp_tol,
+            "cross_decomp_scale": self.cross_decomp_scale,
+            "ica_algorithm": self.ica_algorithm,
+            "ica_fun": self.ica_fun,
+            "ica_n_seeds": self.ica_n_seeds,
+            "ica_r2_threshold": self.ica_r2_threshold,
+            "concat_modality_features": self.concat_modality_features,
             "n_genes": int(gene_matrix.shape[1]),
             "gene_names": gene_names,
             "fused_counts": {

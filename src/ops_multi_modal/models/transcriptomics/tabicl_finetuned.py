@@ -11,7 +11,6 @@ from typing import Any, Mapping
 
 import anndata as ad  # type: ignore[import-untyped]
 import numpy as np
-import scanpy as sc  # type: ignore[import-untyped]
 import torch
 from omegaconf import DictConfig, OmegaConf
 from sklearn.decomposition import PCA  # type: ignore[import-untyped]
@@ -19,18 +18,17 @@ from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 from tabicl.tuning import ContextTuner  # type: ignore[import-untyped]
 
 from ops_multi_modal.evaluation import (
-    PresageEvaluatorWrapper,
     compute_or_load_presage_degs,
 )
 from ops_multi_modal.models.base import BaseModel
 from ops_multi_modal.models.transcriptomics.tabicl_multiview import (
     _build_pickle_modality_table,
+    _build_presage_evaluator,
     _build_rna_logfc_adata,
     _fuse_equal_weight_split,
     _fuse_uncertainty_weighted_split,
     _learn_modality_uncertainty_calibration,
     _normalize_labels,
-    _resolve_eval_aux_files,
     _split_labels_for_modality,
     _to_json_safe,
     _validate_eval_payload,
@@ -87,6 +85,7 @@ class TabICLFineTunedModel(BaseModel):
         y_pca_n_components: int = 128,
         scale_representation: bool = True,
         scale_genes: bool = True,
+        concat_modality_features: bool = False,
         fusion_weighting_mode: str = "none",
         uncertainty_weight_epsilon: float = 1e-8,
         modality_pickle_paths: Mapping[str, Any] | None = None,
@@ -101,6 +100,7 @@ class TabICLFineTunedModel(BaseModel):
         context_fraction: float = 0.8,
         kl_weight: float = 0.0,
         use_context_only: bool = False,
+        pca_batch_size: int = 32,
         tuning_device: str | None = None,
         log_every_n_steps: int = 10,
         eval_every_n_steps: int = 50,
@@ -114,6 +114,8 @@ class TabICLFineTunedModel(BaseModel):
         log_timing: bool = True,
         log_device_info: bool = True,
         strict_split_checks: bool = True,
+        pct_train: float = 1.0,
+        pct_train_seed: int = 42,
     ) -> None:
         super().__init__(modality=modality)
         self.split_json_path = (
@@ -129,6 +131,7 @@ class TabICLFineTunedModel(BaseModel):
         self.y_pca_n_components = int(y_pca_n_components)
         self.scale_representation = bool(scale_representation)
         self.scale_genes = bool(scale_genes)
+        self.concat_modality_features = bool(concat_modality_features)
         fusion_weighting_mode = str(fusion_weighting_mode).lower()
         if fusion_weighting_mode not in {"none", "global", "variance_modulated"}:
             raise ValueError(
@@ -156,6 +159,7 @@ class TabICLFineTunedModel(BaseModel):
         self.context_fraction = float(context_fraction)
         self.kl_weight = float(kl_weight)
         self.use_context_only = bool(use_context_only)
+        self.pca_batch_size = max(1, int(pca_batch_size))
         self.tuning_device = tuning_device
         self.log_every_n_steps = max(1, int(log_every_n_steps))
         self.eval_every_n_steps = int(eval_every_n_steps)
@@ -169,6 +173,8 @@ class TabICLFineTunedModel(BaseModel):
         self.log_timing = bool(log_timing)
         self.log_device_info = bool(log_device_info)
         self.strict_split_checks = bool(strict_split_checks)
+        self.pct_train = float(pct_train)
+        self.pct_train_seed = int(pct_train_seed)
         self._last_run_payload: dict[str, Any] | None = None
 
     # ------------------------------------------------------------------
@@ -205,37 +211,6 @@ class TabICLFineTunedModel(BaseModel):
     # ------------------------------------------------------------------
     # Logging helpers (mirrored from TabICLMultiviewModel)
     # ------------------------------------------------------------------
-
-    @staticmethod
-    def _log_metrics(logger: Any | None, metrics: dict[str, float], step: int) -> None:
-        if logger is None:
-            return
-        try:
-            if hasattr(logger, "log_metrics"):
-                logger.log_metrics(metrics=metrics, step=step)
-                return
-            experiment = getattr(logger, "experiment", None)
-            if experiment is not None and hasattr(experiment, "log"):
-                payload = dict(metrics)
-                payload["step"] = step
-                experiment.log(payload)
-        except Exception as exc:
-            log.warning("Metric logging failed at step %s: %s", step, exc)
-
-    @staticmethod
-    def _sanitize_metric_key(key: str) -> str:
-        return str(key).replace("/", "_").replace(" ", "_")
-
-    def _build_metric_log_payload(
-        self, prefix: str, metrics: dict[str, Any]
-    ) -> dict[str, float]:
-        payload: dict[str, float] = {}
-        for key, value in metrics.items():
-            if not isinstance(value, (int, float, np.integer, np.floating)):
-                continue
-            metric_key = self._sanitize_metric_key(key)
-            payload[f"{prefix}/{metric_key}"] = float(value)
-        return payload
 
     # ------------------------------------------------------------------
     # AnnData preparation (mirrored from TabICLMultiviewModel)
@@ -294,6 +269,17 @@ class TabICLFineTunedModel(BaseModel):
             len(available),
         )
         train_labels = split_labels["train"]
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            n_keep = max(1, int(len(train_labels) * self.pct_train))
+            train_labels = sorted(rng.choice(train_labels, size=n_keep, replace=False))
+            log.info(
+                "[FineTuned][%s] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                modality_name,
+                self.pct_train,
+                len(split_labels["train"]),
+                len(train_labels),
+            )
         if not train_labels:
             raise ValueError("No train perturbations available for this modality.")
 
@@ -398,64 +384,71 @@ class TabICLFineTunedModel(BaseModel):
             modality_name, self.n_steps, n_pcs, n_train, ctx_size, qry_size, device,
         )
 
+        pca_bs = min(self.pca_batch_size, n_pcs)
+        n_pca_chunks = (n_pcs + pca_bs - 1) // pca_bs
+
         for step in range(self.n_steps):
             perm = torch.randperm(n_train, generator=rng)
             ctx_idx = perm[:ctx_size]
             qry_idx = perm[ctx_size:ctx_size + qry_size]
 
-            # X_batch: (n_pcs, ctx+qry, H) — same X expanded across PCs
             x_combined = torch.cat([x_train_t[ctx_idx], x_train_t[qry_idx]], dim=0)  # (ctx+qry, H)
-            # Random feature permutation (training augmentation)
-            feat_perm = torch.randperm(x_combined.shape[1], generator=rng)
-            x_combined = x_combined[:, feat_perm]
-            X_batch = x_combined.unsqueeze(0).expand(n_pcs, -1, -1)  # (n_pcs, ctx+qry, H)
-
-            # y_ctx: (n_pcs, ctx_size) — each row is one PC's targets
-            y_ctx = y_train_pca_t[ctx_idx].T.contiguous()  # (n_pcs, ctx_size)
-            # y_qry: (n_pcs, qry_size) — ground truth for query
-            y_qry = y_train_pca_t[qry_idx].T.contiguous()  # (n_pcs, qry_size)
-
-            if self.kl_weight > 0:
-                pred, frozen_pred = tuner(
-                    X_batch, y_train=y_ctx,
-                    use_context_only=self.use_context_only,
-                    return_frozen=True,
-                )
-            else:
-                pred = tuner(
-                    X_batch, y_train=y_ctx,
-                    use_context_only=self.use_context_only,
-                )
-
-            # pred: (n_pcs, qry_size, 999) — reshape for loss
-            task_loss = ContextTuner._pinball_loss(
-                pred.reshape(-1, pred.shape[-1]),
-                y_qry.reshape(-1),
-            )
-
-            if self.kl_weight > 0:
-                kl = ContextTuner._kl_loss(
-                    pred.reshape(-1, pred.shape[-1]),
-                    frozen_pred.reshape(-1, frozen_pred.shape[-1]),
-                    is_classification=False,
-                )
-                loss = (1 - self.kl_weight) * task_loss + self.kl_weight * kl
-            else:
-                loss = task_loss
+            y_ctx_all = y_train_pca_t[ctx_idx].T.contiguous()  # (n_pcs, ctx_size)
+            y_qry_all = y_train_pca_t[qry_idx].T.contiguous()  # (n_pcs, qry_size)
 
             optimizer.zero_grad()
-            loss.backward()
+            total_task_loss = 0.0
+            total_kl_loss = 0.0
+            for chunk_i in range(n_pca_chunks):
+                pc_start = chunk_i * pca_bs
+                pc_end = min(pc_start + pca_bs, n_pcs)
+                chunk_size = pc_end - pc_start
+
+                X_batch = x_combined.unsqueeze(0).expand(chunk_size, -1, -1)
+                y_ctx = y_ctx_all[pc_start:pc_end]
+                y_qry = y_qry_all[pc_start:pc_end]
+
+                if self.kl_weight > 0:
+                    pred, frozen_pred = tuner(
+                        X_batch, y_train=y_ctx,
+                        use_context_only=self.use_context_only,
+                        return_frozen=True,
+                    )
+                else:
+                    pred = tuner(
+                        X_batch, y_train=y_ctx,
+                        use_context_only=self.use_context_only,
+                    )
+
+                chunk_task = ContextTuner._pinball_loss(
+                    pred.reshape(-1, pred.shape[-1]),
+                    y_qry.reshape(-1),
+                )
+                if self.kl_weight > 0:
+                    chunk_kl = ContextTuner._kl_loss(
+                        pred.reshape(-1, pred.shape[-1]),
+                        frozen_pred.reshape(-1, frozen_pred.shape[-1]),
+                        is_classification=False,
+                    )
+                    chunk_loss = (1 - self.kl_weight) * chunk_task + self.kl_weight * chunk_kl
+                    total_kl_loss += chunk_kl.item()
+                else:
+                    chunk_loss = chunk_task
+                # Scale gradient by chunk fraction for correct accumulation
+                (chunk_loss / n_pca_chunks).backward()
+                total_task_loss += chunk_task.item()
+
             optimizer.step()
+            loss_val = total_task_loss / n_pca_chunks
+            task_loss_val = total_task_loss / n_pca_chunks
+            kl_val = total_kl_loss / n_pca_chunks
 
             if (step + 1) % self.log_every_n_steps == 0 or step == 0:
-                loss_val = loss.item()
                 msg = f"[FineTuned][{modality_name}] step {step + 1}/{self.n_steps}  loss={loss_val:.4f}"
                 loss_metrics: dict[str, float] = {f"train/{modality_name}/loss": loss_val}
                 if self.kl_weight > 0:
-                    task_val = task_loss.item()
-                    kl_val = kl.item()
-                    msg += f"  task={task_val:.4f}  kl={kl_val:.4f}"
-                    loss_metrics[f"train/{modality_name}/task_loss"] = task_val
+                    msg += f"  task={task_loss_val:.4f}  kl={kl_val:.4f}"
+                    loss_metrics[f"train/{modality_name}/task_loss"] = task_loss_val
                     loss_metrics[f"train/{modality_name}/kl_loss"] = kl_val
                 log.info(msg)
                 self._log_metrics(logger, loss_metrics, step=step + 1)
@@ -471,10 +464,14 @@ class TabICLFineTunedModel(BaseModel):
                     y_val_pca_t = torch.from_numpy(y_val_pca).to(device)
 
                     x_combined_val = torch.cat([x_train_t, x_val_t], dim=0)
-                    X_batch_val = x_combined_val.unsqueeze(0).expand(n_pcs, -1, -1)
                     y_ctx_val = y_train_pca_t.T.contiguous()
+                    pred_chunks = []
                     with torch.no_grad():
-                        out_val = tuner(X_batch_val, y_train=y_ctx_val, use_context_only=self.use_context_only)
+                        for ci in range(n_pca_chunks):
+                            ps, pe = ci * pca_bs, min((ci + 1) * pca_bs, n_pcs)
+                            Xv = x_combined_val.unsqueeze(0).expand(pe - ps, -1, -1)
+                            pred_chunks.append(tuner(Xv, y_train=y_ctx_val[ps:pe], use_context_only=self.use_context_only))
+                    out_val = torch.cat(pred_chunks, dim=0)
                     pred_mean = out_val.mean(dim=-1).T  # (n_query, n_pcs)
                     val_mse = ((pred_mean - y_val_pca_t) ** 2).mean().item()
                     val_loss = ContextTuner._pinball_loss(
@@ -514,14 +511,16 @@ class TabICLFineTunedModel(BaseModel):
             for perm in patterns:
                 perm_t = torch.tensor(perm, device=device)
                 x_combined = torch.cat([x_train_t[:, perm_t], x_query_t[:, perm_t]], dim=0)
-                X_batch = x_combined.unsqueeze(0).expand(n_pcs, -1, -1)
+                out_chunks_m, out_chunks_v = [], []
                 with torch.no_grad():
-                    out = tuner(
-                        X_batch, y_train=y_ctx,
-                        use_context_only=self.use_context_only,
-                    )
-                ensemble_means.append(out.mean(dim=-1).cpu().numpy().T)
-                ensemble_vars.append(out.var(dim=-1).cpu().numpy().T)
+                    for ci in range(n_pca_chunks):
+                        ps, pe = ci * pca_bs, min((ci + 1) * pca_bs, n_pcs)
+                        Xb = x_combined.unsqueeze(0).expand(pe - ps, -1, -1)
+                        out = tuner(Xb, y_train=y_ctx[ps:pe], use_context_only=self.use_context_only)
+                        out_chunks_m.append(out.mean(dim=-1).cpu().numpy().T)
+                        out_chunks_v.append(out.var(dim=-1).cpu().numpy().T)
+                ensemble_means.append(np.hstack(out_chunks_m))
+                ensemble_vars.append(np.hstack(out_chunks_v))
 
             mean_pca = np.mean(ensemble_means, axis=0)  # (n_query, n_pcs)
             variance_pca = (
@@ -567,6 +566,349 @@ class TabICLFineTunedModel(BaseModel):
             "y_pca_requested_components": self.y_pca_n_components,
             "y_pca_effective_components": y_eff,
         }
+
+    # ------------------------------------------------------------------
+    # Concatenated mode: all modalities → single rich feature vector
+    # ------------------------------------------------------------------
+
+    def _fit_concatenated(
+        self,
+        feature_maps: dict[str, dict[str, np.ndarray]],
+        fold_splits: dict[str, list[str]],
+        gene_index: dict[str, int],
+        gene_matrix: np.ndarray,
+        logger: Any = None,
+    ) -> dict[str, dict[str, Any]]:
+        """Fit with concatenated per-modality features + ContextTuner fine-tuning."""
+        concat_start = time.perf_counter()
+
+        # Find perturbations available in ALL modalities AND gene_index
+        all_avail: set[str] | None = None
+        for fm in feature_maps.values():
+            mod_perts = set(fm.keys()) & set(gene_index.keys())
+            all_avail = mod_perts if all_avail is None else all_avail & mod_perts
+        if not all_avail:
+            raise ValueError("No perturbations found in all modalities.")
+
+        split_labels: dict[str, list[str]] = {}
+        for sn in ("train", "val", "test"):
+            normalized = _normalize_labels(list(fold_splits[sn]), self.control_label)
+            split_labels[sn] = sorted(set(normalized) & all_avail)
+
+        train_labels = split_labels["train"]
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            n_keep = max(1, int(len(train_labels) * self.pct_train))
+            train_labels = sorted(rng.choice(train_labels, size=n_keep, replace=False))
+            log.info(
+                "[FineTuned][concat] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                self.pct_train,
+                len(split_labels["train"]),
+                len(train_labels),
+            )
+        if not train_labels:
+            raise ValueError("No common train perturbations for concat mode.")
+        log.info(
+            "[FineTuned][concat] common perturbations: train=%d val=%d test=%d",
+            len(train_labels),
+            len(split_labels["val"]),
+            len(split_labels["test"]),
+        )
+
+        # --- Y preparation ---
+        y_train = np.vstack(
+            [gene_matrix[gene_index[p]] for p in train_labels]
+        ).astype(np.float32)
+        gene_scaler = StandardScaler() if self.scale_genes else None
+        y_train_scaled = (
+            gene_scaler.fit_transform(y_train) if gene_scaler is not None else y_train
+        )
+
+        # --- Per-modality X decomposition + concatenation ---
+        mod_names = sorted(feature_maps.keys())
+        modality_decomps: dict[str, tuple[Any, Any]] = {}  # (pca, scaler)
+        x_train_parts: list[np.ndarray] = []
+
+        for mod_name in mod_names:
+            fm = feature_maps[mod_name]
+            x_mod = np.vstack([fm[p] for p in train_labels]).astype(np.float32)
+            scaler = StandardScaler() if self.scale_representation else None
+            x_scaled = scaler.fit_transform(x_mod) if scaler is not None else x_mod
+            rank = min(self.x_pca_n_components, x_scaled.shape[0], x_scaled.shape[1])
+            decomp = PCA(n_components=rank)
+            x_pca = decomp.fit_transform(x_scaled).astype(np.float32)
+            x_train_parts.append(x_pca)
+            modality_decomps[mod_name] = (decomp, scaler)
+            log.info(
+                "[FineTuned][concat] %s: feature_dim=%d -> rank=%d",
+                mod_name, x_mod.shape[1], x_pca.shape[1],
+            )
+
+        x_train_concat = np.hstack(x_train_parts).astype(np.float32)
+        log.info(
+            "[FineTuned][concat] total X dim: %d (from %d modalities)",
+            x_train_concat.shape[1], len(mod_names),
+        )
+
+        # --- Y PCA ---
+        y_eff = min(
+            self.y_pca_n_components, y_train_scaled.shape[0], y_train_scaled.shape[1]
+        )
+        gene_pca = PCA(n_components=y_eff)
+        y_train_pca = gene_pca.fit_transform(y_train_scaled).astype(np.float32)
+
+        # --- Build query data ---
+        split_payloads: dict[str, dict[str, Any]] = {}
+        for split_name in ("val", "test"):
+            labels = split_labels[split_name]
+            if not labels:
+                continue
+            x_parts: list[np.ndarray] = []
+            for mod_name in mod_names:
+                fm = feature_maps[mod_name]
+                x_mod = np.vstack([fm[p] for p in labels]).astype(np.float32)
+                decomp_m, scaler_m = modality_decomps[mod_name]
+                x_sc = scaler_m.transform(x_mod) if scaler_m is not None else x_mod
+                x_parts.append(decomp_m.transform(x_sc).astype(np.float32))
+            x_concat = np.hstack(x_parts).astype(np.float32)
+            y_true = np.vstack(
+                [gene_matrix[gene_index[p]] for p in labels]
+            ).astype(np.float32)
+            split_payloads[split_name] = {
+                "labels": labels,
+                "y_true": y_true,
+                "x_query": x_concat,
+            }
+
+        # --- Resolve device ---
+        if self.tuning_device is not None:
+            device = torch.device(self.tuning_device)
+        elif torch.cuda.is_available():
+            device = torch.device("cuda")
+        else:
+            device = torch.device("cpu")
+
+        # --- Create ContextTuner ---
+        tuner = ContextTuner.from_pretrained(
+            task="regression",
+            n_context_tokens=self.n_context_tokens,
+            checkpoint_version=self.checkpoint_version,
+            model_path=self.model_path,
+            device=device,
+        )
+        tuner.model.eval()
+
+        # --- Training loop: batch all PCA components along B ---
+        n_train = len(train_labels)
+        n_pcs = y_eff
+        x_train_t = torch.from_numpy(x_train_concat).to(device)
+        y_train_pca_t = torch.from_numpy(y_train_pca).to(device)
+
+        optimizer = torch.optim.AdamW(
+            [tuner.context_tokens],
+            lr=self.tuning_lr,
+            weight_decay=self.tuning_weight_decay,
+        )
+        rng = torch.Generator(device="cpu")
+        rng.manual_seed(42)
+
+        ctx_size = max(1, int(n_train * self.context_fraction))
+        qry_size = n_train - ctx_size
+
+        log.info(
+            "[FineTuned][concat] Training: n_steps=%d n_pcs=%d n_train=%d ctx=%d qry=%d device=%s x_dim=%d",
+            self.n_steps, n_pcs, n_train, ctx_size, qry_size, device, x_train_concat.shape[1],
+        )
+
+        pca_bs = min(self.pca_batch_size, n_pcs)
+        n_pca_chunks = (n_pcs + pca_bs - 1) // pca_bs
+
+        for step in range(self.n_steps):
+            perm = torch.randperm(n_train, generator=rng)
+            ctx_idx = perm[:ctx_size]
+            qry_idx = perm[ctx_size:ctx_size + qry_size]
+
+            x_combined = torch.cat([x_train_t[ctx_idx], x_train_t[qry_idx]], dim=0)
+            y_ctx_all = y_train_pca_t[ctx_idx].T.contiguous()
+            y_qry_all = y_train_pca_t[qry_idx].T.contiguous()
+
+            optimizer.zero_grad()
+            total_task_loss = 0.0
+            total_kl_loss = 0.0
+            for chunk_i in range(n_pca_chunks):
+                pc_start = chunk_i * pca_bs
+                pc_end = min(pc_start + pca_bs, n_pcs)
+                chunk_size = pc_end - pc_start
+
+                X_batch = x_combined.unsqueeze(0).expand(chunk_size, -1, -1)
+                y_ctx = y_ctx_all[pc_start:pc_end]
+                y_qry = y_qry_all[pc_start:pc_end]
+
+                if self.kl_weight > 0:
+                    pred, frozen_pred = tuner(
+                        X_batch, y_train=y_ctx,
+                        use_context_only=self.use_context_only,
+                        return_frozen=True,
+                    )
+                else:
+                    pred = tuner(
+                        X_batch, y_train=y_ctx,
+                        use_context_only=self.use_context_only,
+                    )
+
+                chunk_task = ContextTuner._pinball_loss(
+                    pred.reshape(-1, pred.shape[-1]),
+                    y_qry.reshape(-1),
+                )
+                if self.kl_weight > 0:
+                    chunk_kl = ContextTuner._kl_loss(
+                        pred.reshape(-1, pred.shape[-1]),
+                        frozen_pred.reshape(-1, frozen_pred.shape[-1]),
+                        is_classification=False,
+                    )
+                    chunk_loss = (1 - self.kl_weight) * chunk_task + self.kl_weight * chunk_kl
+                    total_kl_loss += chunk_kl.item()
+                else:
+                    chunk_loss = chunk_task
+                (chunk_loss / n_pca_chunks).backward()
+                total_task_loss += chunk_task.item()
+
+            optimizer.step()
+            loss_val = total_task_loss / n_pca_chunks
+            task_loss_val = total_task_loss / n_pca_chunks
+            kl_val = total_kl_loss / n_pca_chunks
+
+            if (step + 1) % self.log_every_n_steps == 0 or step == 0:
+                msg = f"[FineTuned][concat] step {step + 1}/{self.n_steps}  loss={loss_val:.4f}"
+                loss_metrics: dict[str, float] = {"train/concat/loss": loss_val}
+                if self.kl_weight > 0:
+                    msg += f"  task={task_loss_val:.4f}  kl={kl_val:.4f}"
+                    loss_metrics["train/concat/task_loss"] = task_loss_val
+                    loss_metrics["train/concat/kl_loss"] = kl_val
+                log.info(msg)
+                self._log_metrics(logger, loss_metrics, step=step + 1)
+
+            # Periodic validation in PCA space
+            if self.eval_every_n_steps > 0 and (step + 1) % self.eval_every_n_steps == 0:
+                val_payload = split_payloads.get("val")
+                if val_payload is not None:
+                    tuner.eval()
+                    x_val_t = torch.from_numpy(val_payload["x_query"]).to(device)
+                    y_val_true_s = (
+                        gene_scaler.transform(val_payload["y_true"])
+                        if gene_scaler else val_payload["y_true"]
+                    )
+                    y_val_pca = gene_pca.transform(y_val_true_s).astype(np.float32)
+                    y_val_pca_t = torch.from_numpy(y_val_pca).to(device)
+
+                    x_combined_val = torch.cat([x_train_t, x_val_t], dim=0)
+                    y_ctx_val = y_train_pca_t.T.contiguous()
+                    pred_chunks = []
+                    with torch.no_grad():
+                        for ci in range(n_pca_chunks):
+                            ps, pe = ci * pca_bs, min((ci + 1) * pca_bs, n_pcs)
+                            Xv = x_combined_val.unsqueeze(0).expand(pe - ps, -1, -1)
+                            pred_chunks.append(tuner(Xv, y_train=y_ctx_val[ps:pe], use_context_only=self.use_context_only))
+                    out_val = torch.cat(pred_chunks, dim=0)
+                    pred_mean = out_val.mean(dim=-1).T
+                    val_mse = ((pred_mean - y_val_pca_t) ** 2).mean().item()
+                    val_loss = ContextTuner._pinball_loss(
+                        out_val.reshape(-1, out_val.shape[-1]),
+                        y_val_pca_t.T.contiguous().reshape(-1),
+                    ).item()
+                    self._log_metrics(logger, {
+                        "val/concat/mse_pca": val_mse,
+                        "val/concat/loss": val_loss,
+                    }, step=step + 1)
+                    log.info(
+                        "[FineTuned][concat] step %d val_mse_pca=%.4f val_loss=%.4f",
+                        step + 1, val_mse, val_loss,
+                    )
+                    tuner.train()
+
+        # --- Prediction with shuffler-based ensembling ---
+        from tabicl.sklearn.preprocessing import Shuffler  # type: ignore[import-untyped]
+
+        tuner.eval()
+        n_estimators = int(self._tabicl_regressor_config.get("n_estimators", 1))
+        feat_shuffle_method = str(
+            self._tabicl_regressor_config.get("feat_shuffle_method", "none")
+        )
+        shuffler = Shuffler(
+            n_elements=x_train_t.shape[1],
+            method=feat_shuffle_method,
+            random_state=int(self._tabicl_regressor_config.get("random_state", 42)),
+        )
+        patterns = shuffler.shuffle(n_estimators)
+
+        n_genes = gene_matrix.shape[1]
+        split_tables: dict[str, dict[str, Any]] = {}
+        for split_name in ("val", "test"):
+            if split_name not in split_payloads:
+                split_tables[split_name] = {
+                    "perturbations": [],
+                    "predictions": np.zeros((0, n_genes), dtype=np.float32),
+                    "mean_predictions": np.zeros((0, n_genes), dtype=np.float32),
+                    "variance_predictions": np.zeros((0, n_genes), dtype=np.float32),
+                    "true_values": np.zeros((0, n_genes), dtype=np.float32),
+                }
+                continue
+            payload = split_payloads[split_name]
+            x_query_t = torch.from_numpy(payload["x_query"]).to(device)
+            y_ctx = y_train_pca_t.T.contiguous()
+
+            ensemble_means, ensemble_vars = [], []
+            for perm_pattern in patterns:
+                perm_t = torch.tensor(perm_pattern, device=device)
+                x_combined = torch.cat(
+                    [x_train_t[:, perm_t], x_query_t[:, perm_t]], dim=0
+                )
+                out_chunks_m, out_chunks_v = [], []
+                with torch.no_grad():
+                    for ci in range(n_pca_chunks):
+                        ps, pe = ci * pca_bs, min((ci + 1) * pca_bs, n_pcs)
+                        Xb = x_combined.unsqueeze(0).expand(pe - ps, -1, -1)
+                        out = tuner(Xb, y_train=y_ctx[ps:pe], use_context_only=self.use_context_only)
+                        out_chunks_m.append(out.mean(dim=-1).cpu().numpy().T)
+                        out_chunks_v.append(out.var(dim=-1).cpu().numpy().T)
+                ensemble_means.append(np.hstack(out_chunks_m))
+                ensemble_vars.append(np.hstack(out_chunks_v))
+
+            mean_pca = np.mean(ensemble_means, axis=0)
+            variance_pca = np.mean(ensemble_vars, axis=0) + np.var(ensemble_means, axis=0)
+
+            # Inverse PCA + scaler to gene space
+            mean_gene_s = gene_pca.inverse_transform(mean_pca)
+            mean_gene = (
+                gene_scaler.inverse_transform(mean_gene_s)
+                if gene_scaler else mean_gene_s
+            )
+            components_sq = np.square(gene_pca.components_.astype(np.float32))
+            variance_gene_s = variance_pca.astype(np.float32) @ components_sq
+            if gene_scaler is not None and hasattr(gene_scaler, "scale_"):
+                scale_sq = np.square(gene_scaler.scale_.astype(np.float32))
+                variance_gene = variance_gene_s * scale_sq[None, :]
+            else:
+                variance_gene = variance_gene_s
+
+            split_tables[split_name] = {
+                "perturbations": payload["labels"],
+                "predictions": mean_gene.astype(np.float32),
+                "mean_predictions": mean_gene.astype(np.float32),
+                "variance_predictions": np.clip(
+                    variance_gene.astype(np.float32), a_min=0.0, a_max=None
+                ),
+                "true_values": payload["y_true"].astype(np.float32),
+            }
+            log.info(
+                "[FineTuned][concat][%s] complete: n_perturbations=%d",
+                split_name, len(payload["labels"]),
+            )
+
+        elapsed = time.perf_counter() - concat_start
+        if self.log_timing:
+            log.info("[FineTuned][concat] elapsed %.1fs", elapsed)
+        return split_tables
 
     # ------------------------------------------------------------------
     # Main fit (data loading, modality loop, fusion, evaluation)
@@ -618,10 +960,11 @@ class TabICLFineTunedModel(BaseModel):
 
         log.info(
             "[FineTuned] Starting fit: fold=%d, modalities=%d, x_pca=%d, y_pca=%d, "
-            "n_context_tokens=%d, n_steps=%d, kl_weight=%.3f",
+            "n_context_tokens=%d, n_steps=%d, kl_weight=%.3f, concat=%s",
             fold_id, len(self.modality_pickle_paths),
             self.x_pca_n_components, self.y_pca_n_components,
             self.n_context_tokens, self.n_steps, self.kl_weight,
+            self.concat_modality_features,
         )
         if self.log_device_info:
             cuda_available = torch.cuda.is_available()
@@ -654,78 +997,101 @@ class TabICLFineTunedModel(BaseModel):
             gene_matrix.shape[0], gene_matrix.shape[1],
         )
 
-        # --- Per-modality fitting ---
+        # --- Fitting ---
         modality_results: dict[str, dict[str, Any]] = {}
         dropped_modalities: dict[str, str] = {}
-        for modality_name, pkl_path in self.modality_pickle_paths.items():
-            log.info("[FineTuned] Starting modality '%s' from %s", modality_name, pkl_path)
-            try:
-                feature_map = _build_pickle_modality_table(
-                    pkl_path=pkl_path, control_label=self.control_label,
-                )
-                fit_out = self._fit_single_modality(
-                    modality_name=modality_name,
-                    feature_map=feature_map,
-                    fold_splits=fold_splits,
-                    gene_index=gene_index,
-                    gene_matrix=gene_matrix,
-                    logger=logger,
-                )
-                modality_results[modality_name] = {
-                    "path": str(pkl_path),
-                    "available_perturbations": fit_out["available_perturbations"],
-                    "split_counts": fit_out["split_counts"],
-                    "x_pca_requested_components": fit_out["x_pca_requested_components"],
-                    "x_pca_effective_components": fit_out["x_pca_effective_components"],
-                    "x_pca_padding_applied": fit_out["x_pca_padding_applied"],
-                    "y_pca_requested_components": fit_out["y_pca_requested_components"],
-                    "y_pca_effective_components": fit_out["y_pca_effective_components"],
-                    "val": fit_out["split_tables"]["val"],
-                    "test": fit_out["split_tables"]["test"],
-                }
-            except (ValueError, FileNotFoundError, KeyError, TypeError) as exc:
-                dropped_modalities[modality_name] = str(exc)
-                log.warning("Skipping modality '%s': %s", modality_name, exc)
+        modality_weights: dict[str, dict[str, float]] = {}
 
-        if not modality_results:
-            raise ValueError("All modalities failed; nothing to fit.")
-        if dropped_modalities:
-            log.warning("[FineTuned] Dropped modalities: %s", dropped_modalities)
-        log.info("[FineTuned] Completed fitting for %d modalities", len(modality_results))
-
-        # --- Fusion ---
-        modality_weights: dict[str, dict[str, float]]
-        if self.fusion_weighting_mode == "none":
-            modality_weights = {}
-            fused = {
-                split_name: _fuse_equal_weight_split(
-                    per_modality=modality_results,
-                    split_name=split_name,
-                    gene_index=gene_index,
-                    gene_matrix=gene_matrix,
-                    prediction_key="mean_predictions",
-                )
-                for split_name in ("val", "test")
-            }
-        else:
-            modality_weights = _learn_modality_uncertainty_calibration(
-                per_modality=modality_results,
-                prediction_key="mean_predictions",
-                epsilon=self.uncertainty_weight_epsilon,
+        if self.concat_modality_features:
+            # --- Concatenated per-modality features mode ---
+            log.info("[FineTuned] Using concatenated modality features mode")
+            feature_maps: dict[str, dict[str, np.ndarray]] = {}
+            for modality_name, pkl_path in self.modality_pickle_paths.items():
+                try:
+                    feature_maps[modality_name] = _build_pickle_modality_table(
+                        pkl_path=pkl_path, control_label=self.control_label,
+                    )
+                except (ValueError, FileNotFoundError, KeyError, TypeError) as exc:
+                    dropped_modalities[modality_name] = str(exc)
+                    log.warning("Skipping modality '%s': %s", modality_name, exc)
+            if not feature_maps:
+                raise ValueError("All modalities failed to load in concat mode.")
+            fused = self._fit_concatenated(
+                feature_maps=feature_maps,
+                fold_splits=fold_splits,
+                gene_index=gene_index,
+                gene_matrix=gene_matrix,
+                logger=logger,
             )
-            fused = {
-                split_name: _fuse_uncertainty_weighted_split(
+        else:
+            # --- Per-modality independent fitting + fusion ---
+            for modality_name, pkl_path in self.modality_pickle_paths.items():
+                log.info("[FineTuned] Starting modality '%s' from %s", modality_name, pkl_path)
+                try:
+                    feature_map = _build_pickle_modality_table(
+                        pkl_path=pkl_path, control_label=self.control_label,
+                    )
+                    fit_out = self._fit_single_modality(
+                        modality_name=modality_name,
+                        feature_map=feature_map,
+                        fold_splits=fold_splits,
+                        gene_index=gene_index,
+                        gene_matrix=gene_matrix,
+                        logger=logger,
+                    )
+                    modality_results[modality_name] = {
+                        "path": str(pkl_path),
+                        "available_perturbations": fit_out["available_perturbations"],
+                        "split_counts": fit_out["split_counts"],
+                        "x_pca_requested_components": fit_out["x_pca_requested_components"],
+                        "x_pca_effective_components": fit_out["x_pca_effective_components"],
+                        "x_pca_padding_applied": fit_out["x_pca_padding_applied"],
+                        "y_pca_requested_components": fit_out["y_pca_requested_components"],
+                        "y_pca_effective_components": fit_out["y_pca_effective_components"],
+                        "val": fit_out["split_tables"]["val"],
+                        "test": fit_out["split_tables"]["test"],
+                    }
+                except (ValueError, FileNotFoundError, KeyError, TypeError) as exc:
+                    dropped_modalities[modality_name] = str(exc)
+                    log.warning("Skipping modality '%s': %s", modality_name, exc)
+
+            if not modality_results:
+                raise ValueError("All modalities failed; nothing to fit.")
+            if dropped_modalities:
+                log.warning("[FineTuned] Dropped modalities: %s", dropped_modalities)
+            log.info("[FineTuned] Completed fitting for %d modalities", len(modality_results))
+
+            # --- Fusion ---
+            if self.fusion_weighting_mode == "none":
+                fused = {
+                    split_name: _fuse_equal_weight_split(
+                        per_modality=modality_results,
+                        split_name=split_name,
+                        gene_index=gene_index,
+                        gene_matrix=gene_matrix,
+                        prediction_key="mean_predictions",
+                    )
+                    for split_name in ("val", "test")
+                }
+            else:
+                modality_weights = _learn_modality_uncertainty_calibration(
                     per_modality=modality_results,
-                    split_name=split_name,
-                    gene_index=gene_index,
-                    gene_matrix=gene_matrix,
                     prediction_key="mean_predictions",
-                    calibration=modality_weights,
                     epsilon=self.uncertainty_weight_epsilon,
-                    weighting_mode=self.fusion_weighting_mode,
                 )
-                for split_name in ("val", "test")
-            }
+                fused = {
+                    split_name: _fuse_uncertainty_weighted_split(
+                        per_modality=modality_results,
+                        split_name=split_name,
+                        gene_index=gene_index,
+                        gene_matrix=gene_matrix,
+                        prediction_key="mean_predictions",
+                        calibration=modality_weights,
+                        epsilon=self.uncertainty_weight_epsilon,
+                        weighting_mode=self.fusion_weighting_mode,
+                    )
+                    for split_name in ("val", "test")
+                }
         log.info(
             "[FineTuned] Fused predictions: val=%d test=%d",
             len(fused["val"]["perturbations"]), len(fused["test"]["perturbations"]),
@@ -746,7 +1112,9 @@ class TabICLFineTunedModel(BaseModel):
 
         # --- PRESAGE evaluation ---
         dataset_name = str(getattr(datamodule, "dataset", "presage"))
-        deg_cache_dir = self.degs_cache_dir or (logs_dir / "tabicl_finetuned_degs")
+        deg_cache_dir = self.degs_cache_dir or (
+            logs_dir / "tabicl_finetuned_degs"
+        )
         degs = compute_or_load_presage_degs(
             adata=adata,
             perturbation_key=self.perturbation_key,
@@ -754,45 +1122,24 @@ class TabICLFineTunedModel(BaseModel):
             cache_dir=deg_cache_dir,
             top_n_genes=2000,
         )
-        single_cells = adata.copy()
-        sc.pp.normalize_total(single_cells, inplace=True)
-        sc.pp.log1p(single_cells)
-        single_cells.obs["gene"] = single_cells.obs[self.perturbation_key].astype(str)
-        ctrl_cells = single_cells[single_cells.obs["gene"] == self.control_label].copy()
-        ctrl_mean = np.mean(to_dense_float32(ctrl_cells.X), axis=0)
-        single_cells.X = to_dense_float32(single_cells.X) - ctrl_mean
-        train_splits = np.array(
-            [p for p in fold_splits["train"] if p != self.control_label], dtype=object
-        )
-        aux_files = _resolve_eval_aux_files(
-            presage_data_root=self.presage_data_root,
-            dataset_name=dataset_name,
-            seed=seed,
-        )
-        evaluator = PresageEvaluatorWrapper(
-            var_names=gene_names,
-            degs=degs,
-            ctrl_cells=ctrl_cells,
-            train_splits=train_splits,
-            single_cells=single_cells,
-            dataset=dataset_name,
-            seed=seed,
-            geneset_file=aux_files["geneset_file"],
-            perturbation_cluster_file=aux_files["perturbation_cluster_file"],
-            ncells_per_perturbation_file=aux_files["ncells_per_perturbation_file"],
-        )
-        log.info("[FineTuned] Running PRESAGE evaluation on fused predictions...")
-        # Training ground truth for phenocopy evaluation.
-        _train_eval_perts = [p for p in train_splits if p in degs and p in gene_index]
-        _train_eval_keys = (
-            np.asarray(_train_eval_perts, dtype=object) if _train_eval_perts else None
-        )
-        _train_eval_tgts = (
-            np.vstack([gene_matrix[gene_index[p]] for p in _train_eval_perts]).astype(
-                np.float32
+        evaluator, _train_eval_keys, _train_eval_tgts = (
+            _build_presage_evaluator(
+                adata=adata,
+                perturbation_key=self.perturbation_key,
+                control_label=self.control_label,
+                gene_names=gene_names,
+                fold_splits=fold_splits,
+                gene_index=gene_index,
+                gene_matrix=gene_matrix,
+                degs=degs,
+                presage_data_root=self.presage_data_root,
+                dataset_name=dataset_name,
+                seed=seed,
             )
-            if _train_eval_perts
-            else None
+        )
+        log.info(
+            "[FineTuned] Running PRESAGE evaluation "
+            "on fused predictions..."
         )
 
         val_raw, val_summary = evaluator.evaluate_split(
@@ -958,6 +1305,7 @@ class TabICLFineTunedModel(BaseModel):
             "modality_pickle_paths": self.modality_pickle_paths,
             "dropped_modalities": dropped_modalities,
             "fusion_weighting_mode": self.fusion_weighting_mode,
+            "concat_modality_features": self.concat_modality_features,
             "n_context_tokens": self.n_context_tokens,
             "n_steps": self.n_steps,
             "tuning_lr": self.tuning_lr,

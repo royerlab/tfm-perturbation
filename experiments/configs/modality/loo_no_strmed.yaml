@@ -1,0 +1,8 @@
+# @package model
+modality_pickle_paths:
+  ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl
+  funk_cellprofiler: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/funk.cellprofiler.embeddings.pkl
+  biogpt_gene2biogpt: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/biogpt_emb_gene2biogpt.pkl
+  esm_gene2esm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/esm_emb_gene2esm.pkl
+  stringdb_human_highest: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl
+  crispr_gene_effect_depmap: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl

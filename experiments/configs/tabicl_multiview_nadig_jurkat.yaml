@@ -4,7 +4,7 @@
 defaults:
   - data: transcriptomics/presage/nadig_jurkat
   - model: transcriptomics/tabicl_multiview_base
-  - modality: top_modalities
+  - modality: subset_pathway
   - datamodule: presage
   - logger: tabicl_wandb
   - launcher: default
@@ -13,8 +13,18 @@ defaults:
 seed: 42
 mode: train_and_eval
 
-logger.project: tabicl_multiview_nadig_autoresearch
+logger:
+  project: tabicl_best_recipes
 
+model:
+  scale_genes: false
+  concat_modality_features: true
+  x_pca_n_components: 64
+  tabicl_regressor:
+    n_estimators: 16
+    norm_methods: robust
+    feat_shuffle_method: none
+    outlier_threshold: 3.5
 
 hydra:
   run:

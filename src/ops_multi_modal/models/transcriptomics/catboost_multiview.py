@@ -11,7 +11,6 @@ from typing import Any, Mapping
 
 import anndata as ad  # type: ignore[import-untyped]
 import numpy as np
-import scanpy as sc  # type: ignore[import-untyped]
 import torch
 from catboost import CatBoostRegressor  # type: ignore[import-untyped]
 from omegaconf import DictConfig, OmegaConf
@@ -19,12 +18,12 @@ from sklearn.decomposition import PCA  # type: ignore[import-untyped]
 from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 
 from ops_multi_modal.evaluation import (
-    PresageEvaluatorWrapper,
     compute_or_load_presage_degs,
 )
 from ops_multi_modal.models.base import BaseModel
 from ops_multi_modal.models.transcriptomics.tabicl_multiview import (
     _build_pickle_modality_table,
+    _build_presage_evaluator,
     _build_rna_logfc_adata,
     _fuse_equal_weight_split,
     _fuse_stacking_split,
@@ -32,7 +31,6 @@ from ops_multi_modal.models.transcriptomics.tabicl_multiview import (
     _learn_modality_uncertainty_calibration,
     _learn_stacking_weights,
     _normalize_labels,
-    _resolve_eval_aux_files,
     _split_labels_for_modality,
     _to_json_safe,
     _validate_eval_payload,
@@ -99,6 +97,8 @@ class CatBoostMultiviewModel(BaseModel):
         log_timing: bool = True,
         log_device_info: bool = True,
         strict_split_checks: bool = True,
+        pct_train: float = 1.0,
+        pct_train_seed: int = 42,
     ) -> None:
         super().__init__(modality=modality)
         self.split_json_path = (
@@ -145,6 +145,8 @@ class CatBoostMultiviewModel(BaseModel):
         self.log_timing = bool(log_timing)
         self.log_device_info = bool(log_device_info)
         self.strict_split_checks = bool(strict_split_checks)
+        self.pct_train = float(pct_train)
+        self.pct_train_seed = int(pct_train_seed)
         self._last_run_payload: dict[str, Any] | None = None
 
     # ------------------------------------------------------------------
@@ -188,37 +190,6 @@ class CatBoostMultiviewModel(BaseModel):
     # ------------------------------------------------------------------
     # Logging helpers (same as TabICLMultiviewModel)
     # ------------------------------------------------------------------
-
-    @staticmethod
-    def _log_metrics(logger: Any | None, metrics: dict[str, float], step: int) -> None:
-        if logger is None:
-            return
-        try:
-            if hasattr(logger, "log_metrics"):
-                logger.log_metrics(metrics=metrics, step=step)
-                return
-            experiment = getattr(logger, "experiment", None)
-            if experiment is not None and hasattr(experiment, "log"):
-                payload = dict(metrics)
-                payload["step"] = step
-                experiment.log(payload)
-        except Exception as exc:
-            log.warning("Metric logging failed at step %s: %s", step, exc)
-
-    @staticmethod
-    def _sanitize_metric_key(key: str) -> str:
-        return str(key).replace("/", "_").replace(" ", "_")
-
-    def _build_metric_log_payload(
-        self, prefix: str, metrics: dict[str, Any]
-    ) -> dict[str, float]:
-        payload: dict[str, float] = {}
-        for key, value in metrics.items():
-            if not isinstance(value, (int, float, np.integer, np.floating)):
-                continue
-            metric_key = self._sanitize_metric_key(key)
-            payload[f"{prefix}/{metric_key}"] = float(value)
-        return payload
 
     def _prepare_adata_from_datamodule(self, datamodule: Any) -> ad.AnnData:
         if getattr(datamodule, "adata_rna", None) is not None:
@@ -282,6 +253,17 @@ class CatBoostMultiviewModel(BaseModel):
             len(available),
         )
         train_labels = split_labels["train"]
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            n_keep = max(1, int(len(train_labels) * self.pct_train))
+            train_labels = sorted(rng.choice(train_labels, size=n_keep, replace=False))
+            log.info(
+                "[CatBoost][%s] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                modality_name,
+                self.pct_train,
+                len(split_labels["train"]),
+                len(train_labels),
+            )
         if not train_labels:
             raise ValueError("No train perturbations available for this modality.")
 
@@ -599,9 +581,6 @@ class CatBoostMultiviewModel(BaseModel):
                 alpha=self.stacking_alpha,
                 method=method,
             )
-            ref_modality = stacking_modality_order[0]
-            reference_gene_pca = modality_results[ref_modality]["gene_pca"]
-            reference_gene_scaler = modality_results[ref_modality]["gene_scaler"]
             modality_weights = {
                 m: {"stacking_weight": float(stacking_weights[i])}
                 for i, m in enumerate(stacking_modality_order)
@@ -614,8 +593,6 @@ class CatBoostMultiviewModel(BaseModel):
                     gene_matrix=gene_matrix,
                     weights=stacking_weights,
                     modality_order=stacking_modality_order,
-                    reference_gene_pca=reference_gene_pca,
-                    reference_gene_scaler=reference_gene_scaler,
                 )
                 for split_name in ("val", "test")
             }
@@ -662,7 +639,9 @@ class CatBoostMultiviewModel(BaseModel):
 
         # -- PRESAGE evaluation --
         dataset_name = str(getattr(datamodule, "dataset", "presage"))
-        deg_cache_dir = self.degs_cache_dir or (logs_dir / "catboost_multiview_degs")
+        deg_cache_dir = self.degs_cache_dir or (
+            logs_dir / "catboost_multiview_degs"
+        )
         degs = compute_or_load_presage_degs(
             adata=adata,
             perturbation_key=self.perturbation_key,
@@ -670,45 +649,24 @@ class CatBoostMultiviewModel(BaseModel):
             cache_dir=deg_cache_dir,
             top_n_genes=2000,
         )
-        single_cells = adata.copy()
-        sc.pp.normalize_total(single_cells, inplace=True)
-        sc.pp.log1p(single_cells)
-        single_cells.obs["gene"] = single_cells.obs[self.perturbation_key].astype(str)
-        ctrl_cells = single_cells[single_cells.obs["gene"] == self.control_label].copy()
-        ctrl_mean = np.mean(to_dense_float32(ctrl_cells.X), axis=0)
-        single_cells.X = to_dense_float32(single_cells.X) - ctrl_mean
-        train_splits = np.array(
-            [p for p in fold_splits["train"] if p != self.control_label], dtype=object
-        )
-        aux_files = _resolve_eval_aux_files(
-            presage_data_root=self.presage_data_root,
-            dataset_name=dataset_name,
-            seed=seed,
-        )
-        evaluator = PresageEvaluatorWrapper(
-            var_names=gene_names,
-            degs=degs,
-            ctrl_cells=ctrl_cells,
-            train_splits=train_splits,
-            single_cells=single_cells,
-            dataset=dataset_name,
-            seed=seed,
-            geneset_file=aux_files["geneset_file"],
-            perturbation_cluster_file=aux_files["perturbation_cluster_file"],
-            ncells_per_perturbation_file=aux_files["ncells_per_perturbation_file"],
-        )
-        log.info("[CatBoost] Running PRESAGE-style evaluation on fused val/test predictions...")
-        # Training ground truth for phenocopy evaluation.
-        _train_eval_perts = [p for p in train_splits if p in degs and p in gene_index]
-        _train_eval_keys = (
-            np.asarray(_train_eval_perts, dtype=object) if _train_eval_perts else None
-        )
-        _train_eval_tgts = (
-            np.vstack([gene_matrix[gene_index[p]] for p in _train_eval_perts]).astype(
-                np.float32
+        evaluator, _train_eval_keys, _train_eval_tgts = (
+            _build_presage_evaluator(
+                adata=adata,
+                perturbation_key=self.perturbation_key,
+                control_label=self.control_label,
+                gene_names=gene_names,
+                fold_splits=fold_splits,
+                gene_index=gene_index,
+                gene_matrix=gene_matrix,
+                degs=degs,
+                presage_data_root=self.presage_data_root,
+                dataset_name=dataset_name,
+                seed=seed,
             )
-            if _train_eval_perts
-            else None
+        )
+        log.info(
+            "[CatBoost] Running PRESAGE-style evaluation "
+            "on fused val/test predictions..."
         )
 
         val_raw, val_summary = evaluator.evaluate_split(
@@ -743,44 +701,51 @@ class CatBoostMultiviewModel(BaseModel):
                     modality_name,
                 )
                 continue
-            mod_eval: dict[str, dict[str, float | None] | dict[str, float]] = {}
-            if val_perts.size > 0:
-                mod_val_raw, mod_val_summary = evaluator.evaluate_split(
-                    pert_keys=val_perts,
-                    tgts=np.asarray(mod_val["true_values"], dtype=np.float32),
-                    preds=np.asarray(mod_val["mean_predictions"], dtype=np.float32),
-                    test=False,
+            try:
+                mod_eval: dict[str, dict[str, float | None] | dict[str, float]] = {}
+                if val_perts.size > 0:
+                    mod_val_raw, mod_val_summary = evaluator.evaluate_split(
+                        pert_keys=val_perts,
+                        tgts=np.asarray(mod_val["true_values"], dtype=np.float32),
+                        preds=np.asarray(mod_val["mean_predictions"], dtype=np.float32),
+                        test=False,
+                    )
+                    mod_eval["val_raw"] = mod_val_raw
+                    mod_eval["val_summary"] = mod_val_summary
+                else:
+                    mod_eval["val_raw"] = {}
+                    mod_eval["val_summary"] = {}
+                if test_perts.size > 0:
+                    mod_test_raw, mod_test_summary = evaluator.evaluate_split(
+                        pert_keys=test_perts,
+                        tgts=np.asarray(mod_test["true_values"], dtype=np.float32),
+                        preds=np.asarray(mod_test["mean_predictions"], dtype=np.float32),
+                        test=True,
+                        train_pert_keys=_train_eval_keys,
+                        train_tgts=_train_eval_tgts,
+                    )
+                    mod_eval["test_raw"] = mod_test_raw
+                    mod_eval["test_summary"] = mod_test_summary
+                else:
+                    mod_eval["test_raw"] = {}
+                    mod_eval["test_summary"] = {}
+                eval_out_per_modality[modality_name] = mod_eval
+                log.info(
+                    "[CatBoost] Per-modality '%s' val summary: %s",
+                    modality_name,
+                    mod_eval["val_summary"],
                 )
-                mod_eval["val_raw"] = mod_val_raw
-                mod_eval["val_summary"] = mod_val_summary
-            else:
-                mod_eval["val_raw"] = {}
-                mod_eval["val_summary"] = {}
-            if test_perts.size > 0:
-                mod_test_raw, mod_test_summary = evaluator.evaluate_split(
-                    pert_keys=test_perts,
-                    tgts=np.asarray(mod_test["true_values"], dtype=np.float32),
-                    preds=np.asarray(mod_test["mean_predictions"], dtype=np.float32),
-                    test=True,
-                    train_pert_keys=_train_eval_keys,
-                    train_tgts=_train_eval_tgts,
+                log.info(
+                    "[CatBoost] Per-modality '%s' test summary: %s",
+                    modality_name,
+                    mod_eval["test_summary"],
                 )
-                mod_eval["test_raw"] = mod_test_raw
-                mod_eval["test_summary"] = mod_test_summary
-            else:
-                mod_eval["test_raw"] = {}
-                mod_eval["test_summary"] = {}
-            eval_out_per_modality[modality_name] = mod_eval
-            log.info(
-                "[CatBoost] Per-modality '%s' val summary: %s",
-                modality_name,
-                mod_eval["val_summary"],
-            )
-            log.info(
-                "[CatBoost] Per-modality '%s' test summary: %s",
-                modality_name,
-                mod_eval["test_summary"],
-            )
+            except Exception as exc:
+                log.warning(
+                    "[CatBoost] Per-modality evaluation failed for '%s': %s",
+                    modality_name,
+                    exc,
+                )
 
         # -- Logger payloads --
         val_log: dict[str, float] = {}

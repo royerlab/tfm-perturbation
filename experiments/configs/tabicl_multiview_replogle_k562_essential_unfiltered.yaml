@@ -4,7 +4,7 @@
 defaults:
   - data: transcriptomics/presage/replogle_k562_essential_unfiltered
   - model: transcriptomics/tabicl_multiview_base
-  - modality: fine_tuning
+  - modality: top_modalities
   - datamodule: presage
   - logger: tabicl_wandb
   - launcher: default
@@ -13,7 +13,18 @@ defaults:
 seed: 42
 mode: train_and_eval
 
-logger.project: tabicl_reproducible
+logger:
+  project: tabicl_best_recipes
+
+model:
+  scale_genes: false
+  concat_modality_features: true
+  x_pca_n_components: 32
+  tabicl_regressor:
+    n_estimators: 16
+    norm_methods: robust
+    feat_shuffle_method: none
+    outlier_threshold: 3.5
 
 hydra:
   run:

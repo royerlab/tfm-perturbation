@@ -259,8 +259,9 @@ class _LocalScPerturbData(Dataset):
         )
         if "sum" in pseudobulk.layers:
             pseudobulk.X = _LocalScPerturbData._to_dense_array(pseudobulk.layers["sum"])
-        sc.pp.normalize_total(pseudobulk, inplace=True)
-        sc.pp.log1p(pseudobulk)
+        if pseudobulk.X.max() > 1000:
+            sc.pp.normalize_total(pseudobulk, inplace=True)
+            sc.pp.log1p(pseudobulk)
 
         pert_pseudobulk = pseudobulk[pseudobulk.obs[perturb_field].astype(str) != control_key].copy()
         control_pseudobulk = pseudobulk[
@@ -276,6 +277,11 @@ class _LocalScPerturbData(Dataset):
                 control_pseudobulk.obs[batch_field].astype(str) == batch
             ]
             if control_batch.n_obs == 0:
+                log.warning(
+                    "No control cells for batch '%s'; skipping "
+                    "batch-shift correction.",
+                    batch,
+                )
                 continue
             pert_block = _LocalScPerturbData._to_dense_array(pert_pseudobulk.X[batch_mask])
             ctrl_block = _LocalScPerturbData._to_dense_array(control_batch.X)
@@ -356,6 +362,8 @@ class PRESAGEModel(BaseModel):
         shift_pseudobulk_datasets: tuple[str, ...] = ("cellxstate",),
         degs_cache_dir: str | None = None,
         log_raw_eval_metrics: bool = False,
+        pct_train: float = 1.0,
+        pct_train_seed: int = 42,
     ) -> None:
         super().__init__(modality=modality)
         repo_path_raw = presage_repo_path or os.environ.get("PRESAGE_REPO_PATH")
@@ -406,6 +414,8 @@ class PRESAGEModel(BaseModel):
             Path(degs_cache_dir) if degs_cache_dir not in (None, "None", "") else None
         )
         self.log_raw_eval_metrics = bool(log_raw_eval_metrics)
+        self.pct_train = float(pct_train)
+        self.pct_train_seed = int(pct_train_seed)
 
         self._presage_model: Any | None = None
         self._local_dm: _LocalPresageDataModule | None = None
@@ -623,38 +633,6 @@ class PRESAGEModel(BaseModel):
             "node2vec_batchsize": self.node2vec_batchsize,
         }
 
-    @staticmethod
-    def _log_metrics(logger: Any | None, metrics: dict[str, float], step: int) -> None:
-        if logger is None:
-            return
-        try:
-            if hasattr(logger, "log_metrics"):
-                logger.log_metrics(metrics=metrics, step=step)
-                return
-            experiment = getattr(logger, "experiment", None)
-            if experiment is not None and hasattr(experiment, "log"):
-                payload = dict(metrics)
-                payload["step"] = step
-                experiment.log(payload)
-        except Exception as exc:  # pragma: no cover - defensive logging
-            log.warning("Metric logging failed at step %s: %s", step, exc)
-
-    @staticmethod
-    def _sanitize_metric_key(key: str) -> str:
-        """Sanitize metric names for logger backends like W&B."""
-        return str(key).replace("/", "_").replace(" ", "_")
-
-    def _build_metric_log_payload(
-        self, prefix: str, metrics: dict[str, Any]
-    ) -> dict[str, float]:
-        payload: dict[str, float] = {}
-        for key, value in metrics.items():
-            if not isinstance(value, (int, float, np.integer, np.floating)):
-                continue
-            metric_key = self._sanitize_metric_key(key)
-            payload[f"{prefix}/{metric_key}"] = float(value)
-        return payload
-
     def fit(
         self,
         output_dir: str | Path,
@@ -701,6 +679,17 @@ class PRESAGEModel(BaseModel):
         dataset_name = str(getattr(datamodule, "dataset", "presage"))
         adata = self._prepare_adata_from_datamodule(datamodule)
         fold_splits = self._load_fold_splits(fold_id, split_json_path=split_json_path)
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            train_all = fold_splits["train"]
+            n_keep = max(1, int(len(train_all) * self.pct_train))
+            fold_splits["train"] = sorted(rng.choice(train_all, size=n_keep, replace=False))
+            log.info(
+                "[PRESAGE] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                self.pct_train,
+                len(train_all),
+                len(fold_splits["train"]),
+            )
         local_dm = self._build_local_dm(
             adata=adata,
             fold_splits=fold_splits,
@@ -770,8 +759,7 @@ class PRESAGEModel(BaseModel):
                     best_ckpt = torch.load(checkpoint_cb.best_model_path, map_location=device)
                     lit_model.load_state_dict(best_ckpt["state_dict"])
                     log.info(
-                        "Restored best model from epoch %s (val/loss=%.6f, path=%s)",
-                        checkpoint_cb.best_model_score,
+                        "Restored best model (val/loss=%.6f, path=%s)",
                         checkpoint_cb.best_model_score,
                         checkpoint_cb.best_model_path,
                     )
@@ -808,8 +796,9 @@ class PRESAGEModel(BaseModel):
                 top_n_genes=2000,
             )
             single_cells = adata.copy()
-            sc.pp.normalize_total(single_cells, inplace=True)
-            sc.pp.log1p(single_cells)
+            if single_cells.X.max() > 1000:
+                sc.pp.normalize_total(single_cells, inplace=True)
+                sc.pp.log1p(single_cells)
             single_cells.obs["gene"] = single_cells.obs[self.perturbation_key].astype(str)
             ctrl_cells = single_cells[single_cells.obs["gene"] == self.control_label].copy()
             ctrl_mean = np.asarray(ctrl_cells.X.mean(axis=0), dtype=np.float32).ravel()

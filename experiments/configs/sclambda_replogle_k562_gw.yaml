@@ -1,0 +1,13 @@
+# scLAMBDA on replogle_k562_gw
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/replogle_k562_gw
+  - model: transcriptomics/sclambda/replogle_k562_gw
+  - datamodule: presage
+  - logger: presage_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval

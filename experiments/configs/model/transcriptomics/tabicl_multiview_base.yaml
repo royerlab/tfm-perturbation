@@ -11,9 +11,22 @@ perturbation_key: perturbation
 # If this key is missing in AnnData.obs, model falls back to global-control logFC.
 batch_key: Batch
 
-# TabICL + PCA behavior
+# TabICL + dimensionality reduction behavior
+# decomposition: pca (default), ica, nmf
 x_pca_n_components: 128
 y_pca_n_components: 128
+x_decomposition: pca
+y_decomposition: pca
+cross_decomposition: none
+cross_decomp_max_iter: 500
+cross_decomp_tol: 1.0e-6
+cross_decomp_scale: false
+ica_algorithm: parallel
+ica_fun: logcosh
+ica_n_seeds: 1
+ica_r2_threshold: 0.0
+ica_ensemble_y_values: null
+concat_modality_features: false
 scale_representation: true
 scale_genes: true
 # Fusion behavior:
@@ -21,6 +34,7 @@ scale_genes: true
 # - global: fixed modality weights learned on val, applied to val/test
 # - variance_modulated: val-learned calibration further modulates per-sample by predicted variance
 fusion_weighting_mode: none
+stacking_alpha: 1.0
 uncertainty_weight_epsilon: 1.0e-8
 
 # TabICLRegressor constructor arguments (exposed for experimentation)

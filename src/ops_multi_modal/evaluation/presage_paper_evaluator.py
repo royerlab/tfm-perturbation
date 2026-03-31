@@ -88,7 +88,14 @@ class PresagePaperEvaluator:
             index=pd.Index(["tgt", "pred"], name=pert),
             columns=self.var_names,
         )
-        degs = [x for x in self.degs[result.index.name] if x in result]
+        pert_degs = self.degs.get(result.index.name)
+        if pert_degs is None:
+            # Perturbation has no DEGs entry — return full result as both
+            # filtered and unfiltered so downstream metrics still work.
+            return result, result
+        degs = [x for x in pert_degs if x in result]
+        if not degs:
+            return result, result
         return result[degs], result
 
     def __call__(

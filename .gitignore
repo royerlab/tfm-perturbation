@@ -214,3 +214,9 @@ experiments/multirun/
 outputs/
 multirun/
 catboost_info/*
+
+# Autoresearch outputs
+autoresearch_results.tsv
+run*.log
+*.out
+*.err
