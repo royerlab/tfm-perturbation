@@ -1,0 +1,13 @@
+# Bootstrap experimental error on cd4_gw_d1
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/cd4_gw_d1
+  - model: transcriptomics/bootstrap_error
+  - datamodule: presage
+  - logger: presage_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval
