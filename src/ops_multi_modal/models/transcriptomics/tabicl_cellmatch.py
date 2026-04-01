@@ -316,6 +316,8 @@ class TabICLCellMatchModel(BaseModel):
         # --- Run per target cell type ---
         all_results: dict[str, Any] = {}
         global_step = 0
+        # Accumulator: drug → [(target_ct, counts_array, n_cells), ...]
+        drug_cell_preds: dict[str, list[tuple[str, np.ndarray, int]]] = {}
 
         for target_ct in self.target_cell_types:
             log.info("=" * 60)
@@ -329,8 +331,10 @@ class TabICLCellMatchModel(BaseModel):
             tgt_ctrl_dense = to_dense_float32(adata[tgt_ctrl_mask].X)
             log.info("Target ctrl cells: %d", tgt_ctrl_dense.shape[0])
 
-            # Ground truth: pseudobulk logFC per drug (skip drugs with 0 target cells)
-            ctrl_pseudo_log1p = np.log1p(tgt_ctrl_dense.mean(axis=0))
+            # Ground truth: mean log-normalized expression per drug (skip 0-cell drugs)
+            # adata.X is already log-normalized, so mean(X) gives pseudobulk in
+            # log-normalized space. logFC = mean(drug) - mean(ctrl).
+            ctrl_pseudo = tgt_ctrl_dense.mean(axis=0)
             true_logfc: dict[str, np.ndarray] = {}
             skipped_drugs: list[str] = []
             for drug in drugs:
@@ -343,9 +347,7 @@ class TabICLCellMatchModel(BaseModel):
                     skipped_drugs.append(drug)
                     continue
                 drug_dense = to_dense_float32(adata[drug_mask].X)
-                true_logfc[drug] = (
-                    np.log1p(drug_dense.mean(axis=0)) - ctrl_pseudo_log1p
-                )
+                true_logfc[drug] = drug_dense.mean(axis=0) - ctrl_pseudo
             if skipped_drugs:
                 log.info(
                     "Skipped %d drugs with 0 %s cells",
@@ -355,25 +357,22 @@ class TabICLCellMatchModel(BaseModel):
             eval_drugs = [d for d in drugs if d not in skipped_drugs]
 
             # --- Shared PCA on control cells ---
-            combined_log1p = np.log1p(
-                np.vstack([src_ctrl_dense, tgt_ctrl_dense])
-            )
+            # adata.X is already log-normalized; fit PCA directly.
+            combined = np.vstack([src_ctrl_dense, tgt_ctrl_dense])
             pca = PCA(n_components=self.n_pca)
-            pca.fit(combined_log1p)
+            pca.fit(combined)
             log.info(
                 "Shared PCA: %d components, %.1f%% variance",
                 self.n_pca,
                 pca.explained_variance_ratio_.sum() * 100,
             )
 
-            src_ctrl_pca = pca.transform(np.log1p(src_ctrl_dense))
-            tgt_ctrl_pca = pca.transform(np.log1p(tgt_ctrl_dense))
+            src_ctrl_pca = pca.transform(src_ctrl_dense)
+            tgt_ctrl_pca = pca.transform(tgt_ctrl_dense)
 
             src_drug_pca: dict[str, np.ndarray] = {}
             for drug in eval_drugs:
-                src_drug_pca[drug] = pca.transform(
-                    np.log1p(src_drug_cells[drug])
-                )
+                src_drug_pca[drug] = pca.transform(src_drug_cells[drug])
 
             # --- Match ---
             t0 = time.perf_counter()
@@ -404,17 +403,26 @@ class TabICLCellMatchModel(BaseModel):
             pca_preds = self._predict_per_component(X_train, Y_train, test_dict)
             log.info("TabICL prediction done in %.1fs", time.perf_counter() - t0)
 
-            # --- Inverse PCA → gene space → pseudobulk logFC ---
-            pred_ctrl_gene = pca.inverse_transform(pca_preds["__ctrl__"])
-            pred_ctrl_pseudo = np.expm1(pred_ctrl_gene).clip(min=0).mean(axis=0)
-            pred_ctrl_pseudo_log1p = np.log1p(pred_ctrl_pseudo)
+            # --- Inverse PCA → log-normalized gene space → pseudobulk logFC ---
+            # Inverse PCA returns to the same log-normalized space as adata.X.
+            pred_ctrl = pca.inverse_transform(pca_preds["__ctrl__"])
+            pred_ctrl_pseudo = pred_ctrl.mean(axis=0)
 
             pred_logfc: dict[str, np.ndarray] = {}
+            pred_lognorm: dict[str, np.ndarray] = {}
             for drug in eval_drugs:
-                pred_drug_gene = pca.inverse_transform(pca_preds[drug])
-                pred_drug_pseudo = np.expm1(pred_drug_gene).clip(min=0).mean(axis=0)
-                pred_logfc[drug] = (
-                    np.log1p(pred_drug_pseudo) - pred_ctrl_pseudo_log1p
+                pred_drug = pca.inverse_transform(pca_preds[drug])
+                pred_lognorm[drug] = pred_drug
+                pred_logfc[drug] = pred_drug.mean(axis=0) - pred_ctrl_pseudo
+
+            # Store control predictions too
+            pred_lognorm[self.control_label] = pred_ctrl
+
+            # Accumulate per-drug cell-level predictions (for saving)
+            for drug_key, lognorm_arr in pred_lognorm.items():
+                n_cells = lognorm_arr.shape[0]
+                drug_cell_preds.setdefault(drug_key, []).append(
+                    (target_ct, lognorm_arr, n_cells)
                 )
 
             # --- Evaluate ---
@@ -465,13 +473,65 @@ class TabICLCellMatchModel(BaseModel):
                 "n_drugs_skipped": len(skipped_drugs),
             }
 
-        # --- Save artifact ---
+        # --- Save metrics artifact ---
         artifact_path = output_dir / "cellmatch_results.pkl"
         with open(artifact_path, "wb") as f:
             pickle.dump(all_results, f)
         log.info("Saved results to %s", artifact_path)
 
+        # --- Save cell-level predictions as h5ad (one per drug) ---
+        self._save_cell_predictions(
+            drug_cell_preds, adata.var_names, output_dir / "predictions"
+        )
+
         return all_results
+
+    @staticmethod
+    def _save_cell_predictions(
+        drug_cell_preds: dict[str, list[tuple[str, np.ndarray, int]]],
+        var_names: Any,
+        pred_dir: Path,
+    ) -> None:
+        """Save per-drug cell-level predicted counts as h5ad files.
+
+        One h5ad per drug, containing predicted expression for all target
+        cell types (rows = predicted cells, columns = genes).  The
+        ``obs`` dataframe carries ``predicted_cell_type`` so downstream
+        evaluation can stratify by cell type.
+        """
+        import anndata as ad
+        from scipy.sparse import csr_matrix
+
+        pred_dir.mkdir(parents=True, exist_ok=True)
+
+        for drug, target_entries in drug_cell_preds.items():
+            arrays, obs_ct = [], []
+            for target_ct, counts, n_cells in target_entries:
+                arrays.append(counts)
+                obs_ct.extend([target_ct] * n_cells)
+
+            X = np.vstack(arrays)
+            obs = {"predicted_cell_type": obs_ct, "sm_name": [drug] * len(obs_ct)}
+            pred_adata = ad.AnnData(
+                X=csr_matrix(X.astype(np.float32)),
+                obs=obs,
+                var={"gene": list(var_names)},
+            )
+            pred_adata.var_names = list(var_names)
+            safe_drug = drug.replace(" ", "_").replace("/", "_")
+            pred_adata.write_h5ad(pred_dir / f"{safe_drug}.h5ad")
+
+        log.info(
+            "Saved cell-level predictions for %d drugs to %s",
+            len(drug_cell_preds),
+            pred_dir,
+        )
+
+    # ------------------------------------------------------------------
+    # Checkpoint stub (called by train.py)
+    # ------------------------------------------------------------------
+    def save_checkpoint(self, output_dir: str | Path, **kwargs: Any) -> None:
+        """No-op: cell-match models have no persistent weights to save."""
 
     # ------------------------------------------------------------------
     # BaseModel abstract stubs

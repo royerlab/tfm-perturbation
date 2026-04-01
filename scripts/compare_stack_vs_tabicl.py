@@ -40,10 +40,14 @@ def compute_ground_truth_logfc(
     cell_type: str,
     drugs: list[str],
 ) -> dict[str, np.ndarray]:
-    """Compute pseudobulk logFC vs DMSO control for each drug."""
+    """Compute pseudobulk logFC vs DMSO control for each drug.
+
+    adata.X is assumed to be log-normalized (normalize_total + log1p).
+    logFC = mean(X_drug) - mean(X_ctrl) in this space.
+    """
     ct_mask = adata.obs[CT_COL] == cell_type
     ctrl_mask = ct_mask & (adata.obs[DRUG_COL] == CONTROL_LABEL)
-    ctrl_pseudo = np.log1p(to_dense(adata[ctrl_mask].X).mean(axis=0))
+    ctrl_pseudo = to_dense(adata[ctrl_mask].X).mean(axis=0)
 
     logfc = {}
     for drug in drugs:
@@ -51,9 +55,23 @@ def compute_ground_truth_logfc(
         n = drug_mask.sum()
         if n == 0:
             continue
-        drug_pseudo = np.log1p(to_dense(adata[drug_mask].X).mean(axis=0))
+        drug_pseudo = to_dense(adata[drug_mask].X).mean(axis=0)
         logfc[drug] = drug_pseudo - ctrl_pseudo
     return logfc
+
+
+def _lognorm_pseudobulk(X: np.ndarray | sparse.spmatrix) -> np.ndarray:
+    """Normalize raw counts per cell (target_sum=1e4), log1p, then mean.
+
+    STACK outputs raw counts.  To compare with ground truth (which lives in
+    normalize_total + log1p space), we apply the same transform per cell
+    before averaging.
+    """
+    X = to_dense(X)
+    lib_sizes = X.sum(axis=1, keepdims=True)
+    lib_sizes = np.where(lib_sizes == 0, 1, lib_sizes)
+    normed = X / lib_sizes * 1e4
+    return np.log1p(normed).mean(axis=0)
 
 
 def evaluate_stack_donor(
@@ -79,17 +97,15 @@ def evaluate_stack_donor(
     stack_idx = [stack_genes.index(g) for g in common]
 
     for target_ct in target_cts:
-        # Ground truth
+        # Ground truth (adata.X is already log-normalized)
         gt_logfc = compute_ground_truth_logfc(adata, target_ct, drugs)
 
-        # STACK control pseudobulk
+        # STACK control pseudobulk (raw counts → normalize_total + log1p)
         ct_mask = stack_ctrl.obs[CT_COL] == target_ct
         if ct_mask.sum() == 0:
             log.warning("No %r cells in STACK control output", target_ct)
             continue
-        stack_ctrl_pseudo = np.log1p(
-            to_dense(stack_ctrl[ct_mask].X).mean(axis=0)
-        )
+        stack_ctrl_pseudo = _lognorm_pseudobulk(stack_ctrl[ct_mask].X)
 
         for drug in drugs:
             if drug not in gt_logfc:
@@ -103,8 +119,8 @@ def evaluate_stack_donor(
             ct_mask_drug = stack_drug.obs[CT_COL] == target_ct
             if ct_mask_drug.sum() == 0:
                 continue
-            stack_drug_pseudo = np.log1p(
-                to_dense(stack_drug[ct_mask_drug].X).mean(axis=0)
+            stack_drug_pseudo = _lognorm_pseudobulk(
+                stack_drug[ct_mask_drug].X
             )
             stack_logfc = stack_drug_pseudo[stack_idx] - stack_ctrl_pseudo[stack_idx]
 
@@ -200,33 +216,22 @@ def main() -> None:
         tabicl_paths = sorted(results_base.rglob("cellmatch_results.pkl"))
         log.info("Found %d TabICL result files", len(tabicl_paths))
 
-    # Build pkl → donor mapping by reading Hydra overrides from sibling config
-    def _match_pkl_to_donor(pkl_path: Path, donor_names: list[str]) -> str | None:
-        """Match a pkl to a donor by checking Hydra override config."""
-        import yaml
-
-        config_dir = pkl_path.parent
-        for cfg_file in config_dir.glob("*.yaml"):
-            try:
-                with open(cfg_file) as f:
-                    cfg = yaml.safe_load(f)
-                data_path = (cfg or {}).get("model", {}).get("data_file_path", "")
-                for dn in donor_names:
-                    if dn in str(data_path):
-                        return dn
-            except Exception:
-                continue
-        return None
-
+    # Map pkl → donor. When --tabicl-results are passed in the same order
+    # as donor files (sorted alphabetically), use positional matching.
     donor_names = [f.stem for f in donor_files]
     pkl_to_donor: dict[str, Path] = {}
-    for pkl_path in tabicl_paths:
-        matched = _match_pkl_to_donor(pkl_path, donor_names)
-        if matched:
-            pkl_to_donor[matched] = pkl_path
-            log.info("Matched %s → %s", pkl_path.parent.name, matched)
-        else:
-            log.info("Unmatched pkl: %s", pkl_path)
+
+    if len(tabicl_paths) == len(donor_files):
+        for donor_name, pkl_path in zip(donor_names, tabicl_paths):
+            pkl_to_donor[donor_name] = pkl_path
+            log.info("Mapped %s → %s", donor_name, pkl_path.parent.name)
+    elif tabicl_paths:
+        log.warning(
+            "Got %d pkl files for %d donors — cannot match. "
+            "Pass --tabicl-results in same order as donor files (sorted).",
+            len(tabicl_paths),
+            len(donor_files),
+        )
 
     all_rows: list[dict] = []
 

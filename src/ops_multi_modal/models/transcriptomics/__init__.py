@@ -76,3 +76,12 @@ try:
     __all__.append("TabICLCellMatchModel")
 except ImportError:
     pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.catboost_cellmatch import (  # noqa: F401
+        CatBoostCellMatchModel,
+    )
+
+    __all__.append("CatBoostCellMatchModel")
+except ImportError:
+    pass

@@ -1,0 +1,29 @@
+# CatBoost cell-match: zero-shot cross-cell-type drug response prediction
+_target_: ops_multi_modal.models.transcriptomics.catboost_cellmatch.CatBoostCellMatchModel
+modality: transcriptomics
+
+# Data
+data_file_path: ???
+source_cell_type: ???
+target_cell_types: ???
+cell_type_col: broad_cell_class
+drug_col: sm_name
+control_label: "Dimethyl Sulfoxide"
+
+# Matching
+matching_method: ot
+ot_max_size: 2000
+n_pca: 50
+
+# CatBoost params
+catboost_params:
+  iterations: 1000
+  depth: 6
+  l2_leaf_reg: 3.0
+  task_type: CPU
+
+# train.py compatibility
+batch_size: 128
+max_epochs: 1
+accelerator: auto
+devices: auto
