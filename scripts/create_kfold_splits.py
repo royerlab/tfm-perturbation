@@ -24,6 +24,9 @@ from sklearn.model_selection import KFold
 DATA_ROOT = Path("/hpc/projects/icd.fast.ops/multpert/presage/data")
 SPLITS_ROOT = Path("/hpc/projects/icd.fast.ops/multpert/presage/splits")
 CONTROL_LABEL = "control"
+# Perturbation labels that normalize_perturbation_label() maps to "control"
+# (gene CTRL exists in genome-wide screens but collides with control alias)
+CONTROL_ALIASES = {"control", "CTRL"}
 N_FOLDS = 5
 SEED = 42
 
@@ -33,10 +36,11 @@ def main(dataset: str) -> None:
     adata = ad.read_h5ad(h5ad_path, backed="r")
     all_perts = adata.obs["perturbation"].unique().tolist()
 
-    # Separate control from perturbations to split
-    non_control = sorted([p for p in all_perts if p != CONTROL_LABEL])
+    # Separate control/aliases from perturbations to split
+    always_train = sorted([p for p in all_perts if p in CONTROL_ALIASES])
+    non_control = sorted([p for p in all_perts if p not in CONTROL_ALIASES])
     assert CONTROL_LABEL in all_perts, f"'{CONTROL_LABEL}' not found in {dataset}"
-    print(f"{dataset}: {len(all_perts)} total perturbations, {len(non_control)} non-control")
+    print(f"{dataset}: {len(all_perts)} total, {len(non_control)} non-control, always_train={always_train}")
 
     # KFold on non-control perturbations
     non_control_arr = np.array(non_control)
@@ -56,7 +60,7 @@ def main(dataset: str) -> None:
 
         test_perts = non_control_arr[test_idx].tolist()
         val_perts = non_control_arr[val_idx].tolist()
-        train_perts = [CONTROL_LABEL] + non_control_arr[train_idx].tolist()
+        train_perts = always_train + non_control_arr[train_idx].tolist()
 
         split = {"train": train_perts, "val": val_perts, "test": test_perts}
         out_path = out_dir / f"seed_{i}.json"
