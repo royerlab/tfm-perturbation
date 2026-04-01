@@ -1,0 +1,4 @@
+defaults:
+  - /model/transcriptomics/scgpt/base@_here_
+
+batch_size: 16

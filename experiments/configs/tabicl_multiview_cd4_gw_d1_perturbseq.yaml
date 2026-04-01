@@ -17,7 +17,7 @@ model:
   concat_modality_features: true
 
 logger:
-  project: tabicl-presage-perturb-seq
+  project: cd4_gw
 
 hydra:
   run:
