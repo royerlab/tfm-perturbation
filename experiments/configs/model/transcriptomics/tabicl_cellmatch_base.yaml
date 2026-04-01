@@ -1,0 +1,44 @@
+# TabICL cell-match: zero-shot cross-cell-type drug response prediction
+_target_: ops_multi_modal.models.transcriptomics.tabicl_cellmatch.TabICLCellMatchModel
+modality: transcriptomics
+
+# Data
+data_file_path: ???
+source_cell_type: ???
+target_cell_types: ???
+cell_type_col: broad_cell_class
+drug_col: sm_name
+control_label: "Dimethyl Sulfoxide"
+
+# Matching
+matching_method: ot
+ot_max_size: 2000
+n_pca: 50
+
+# TabICL regressor
+tabicl_regressor:
+  n_estimators: 8
+  norm_methods: null
+  feat_shuffle_method: latin
+  outlier_threshold: 4.0
+  batch_size: null
+  model_path: /hpc/projects/icd.fast.ops/multpert/presage/cache/tabicl-regressor-v2-20260212.ckpt
+  allow_auto_download: true
+  checkpoint_version: tabicl-regressor-v2-20260212.ckpt
+  device: null
+  use_amp: false
+  use_fa3: false
+  offload_mode: auto
+  disk_offload_dir: null
+  random_state: 42
+  n_jobs: null
+  verbose: false
+  inference_config: null
+
+log_progress_every_components: 10
+
+# train.py compatibility
+batch_size: 128
+max_epochs: 1
+accelerator: auto
+devices: auto

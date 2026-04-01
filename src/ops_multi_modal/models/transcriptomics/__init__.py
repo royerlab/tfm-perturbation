@@ -67,3 +67,12 @@ try:
     __all__.append("ScLAMBDAModel")
 except ImportError:
     pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.tabicl_cellmatch import (  # noqa: F401
+        TabICLCellMatchModel,
+    )
+
+    __all__.append("TabICLCellMatchModel")
+except ImportError:
+    pass
