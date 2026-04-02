@@ -561,7 +561,8 @@ class EvaluationSuite:
                 pred_topk = np.argsort(pred_cos_vec)[-k:]
                 recall = len(set(tgt_topk).intersection(set(pred_topk))) / len(tgt_topk)
                 all_recall.append(recall)
-                self.each_perturbation_eval[p][f"phenocopy_recall_{k}"] = all_recall[-1]
+                if p in self.each_perturbation_eval:
+                    self.each_perturbation_eval[p][f"phenocopy_recall_{k}"] = all_recall[-1]
             eval_metric[f"phenocopy_recall_{k}"] = np.mean(all_recall)
         return eval_metric
 
