@@ -96,6 +96,33 @@ logger:
 **Problem:** scGPT's transformer has max_seq_len=1200 tokens. Feeding all ~15k vocab genes causes CUDA OOM.
 **Fix:** Select top 1199 genes by absolute control-mean expression. This covers most of the signal while staying within the model's capacity.
 
+## CD4 GW Dataset (2026-04-01)
+
+### CTRL gene collides with control label normalization
+**Problem:** The gene `CTRL` (a serine protease) normalizes to `"control"` via `normalize_perturbation_label()`, causing train/test overlap validation to fail.
+**Fix:** Exclude both `"control"` and `"CTRL"` from KFold splitting; always place both in train.
+
+### BootstrapErrorModel is incompatible with pseudobulk data
+**Problem:** `_pseudobulk_from_counts` applies `sum → normalize_total → log1p` to data that is already logFC (values can be negative). `np.log1p` on negative sums produces NaN, which propagates to sklearn's `mean_squared_error`.
+**Root cause:** CD4 GW data is 1 row per perturbation (pseudobulk logFC), not single-cell counts. The bootstrap model's cell-level resampling is inapplicable.
+**Fix:** Exclude `bootstrap_error` configs from pseudobulk dataset sweeps.
+
+### Parallel Hydra submissions cause multirun dir collisions
+**Problem:** Background `&` processes that start within the same second get the same `${now:%Y-%m-%d}/${now:%H-%M-%S}` Hydra output dir. submitit result pickles get mixed up, causing spurious errors.
+**Fix:** Stagger parallel submissions with `sleep 2` between each `&` backgrounded Hydra command.
+
+### ALWAYS verify data format BEFORE running any model sweep
+**Problem:** CD4 GW `perturb_processed.h5ad` stores logFC in `.X` (log2(Stim48hr_CPM+1) - log2(Rest_CPM+1)), not raw/normalized counts. ALL models in the benchmark assume `.X` contains expression counts (or log-normalized counts). This caused:
+- PRESAGE: subtracted control mean from logFC (double-centering), training never converged (20h, no improvement)
+- BootstrapError: applied `sum → normalize_total → log1p` to logFC values, producing NaN from `log1p` on negative sums
+- All other models: ran but produced meaningless metrics (evaluated logFC as if it were expression)
+
+**Root cause:** The processing script `scripts/process_cd4_gw.py` puts logFC in `.X` and CPM values in `.layers['rest_cpm']` and `.layers['stim48hr_cpm']`. But the benchmark models read `.X` and assume it's expression data.
+
+**Fix:** Either (a) restructure the h5ad so `.X` contains expression counts (e.g. stim48hr_cpm) and logFC goes in a layer, or (b) create model configs that point to the correct layer. The data format MUST match what models expect BEFORE submitting any sweep.
+
+**Signpost:** Always check `adata.X.min()`, `adata.X.max()`, and the processing script to confirm `.X` contains what models expect. If `.X` has negative values, it's NOT expression counts. This should be the FIRST check before creating configs.
+
 ### scGPT ExprDecoder is `model.decoder`, not `model.expr_decoder`
 **Problem:** The expression prediction head in scGPT's TransformerModel is stored as `self.decoder` (an `ExprDecoder` instance), not `self.expr_decoder`.
 **Fix:** Use `model.decoder(hidden_states)["pred"]` to get predicted expression values.
