@@ -5,6 +5,9 @@ cells with assigned targeting/non-targeting guides, applies normalize_total +
 log1p, and saves as perturb_processed.h5ad matching the benchmark format
 (like nadig_hepg2).
 
+Also extracts DEGs from precomputed DE_stats h5ad (DESeq2 results, Stim48hr
+condition) and saves as merged.degs.json per dataset.
+
 Usage:
     python scripts/process_cd4_gw_singlecell.py
     python scripts/process_cd4_gw_singlecell.py --donor D1
@@ -14,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -28,34 +32,54 @@ OUTPUT_BASE = Path("/hpc/projects/icd.fast.ops/multpert/presage/data")
 
 DONORS = {"D1": "cd4_gw_d1", "D2": "cd4_gw_d2"}
 CONDITION = "Stim48hr"
+DE_STATS_PATH = Path("/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.DE_stats.h5ad")
+TOP_N_DEGS = 2000
 
 
-def download_h5ad(donor: str) -> Path:
-    """Download single-cell h5ad from S3 if not already present."""
-    filename = f"{donor}_{CONDITION}.assigned_guide.h5ad"
-    local_path = DOWNLOAD_DIR / filename
-    if local_path.exists():
-        print(f"  Already downloaded: {local_path}")
-        return local_path
+def extract_degs(perturbations: list[str], dataset_name: str) -> None:
+    """Extract DEGs from precomputed DE_stats for Stim48hr perturbations.
 
-    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    s3_path = f"{S3_BUCKET}/{filename}"
-    print(f"  Downloading {s3_path} ...")
-    subprocess.run(
-        [
-            sys.executable.replace("python", "aws").replace(
-                "bin/aws", "bin/aws"
-            ),
-            "s3",
-            "cp",
-            "--no-sign-request",
-            s3_path,
-            str(local_path),
-        ],
-        check=True,
-    )
-    print(f"  Downloaded: {local_path}")
-    return local_path
+    Ranks genes by |log_fc| from DESeq2 results and saves as merged.degs.json.
+    """
+    print("  Extracting DEGs from DE_stats...")
+    de = ad.read_h5ad(DE_STATS_PATH)
+
+    # Filter to Stim48hr condition
+    de = de[de.obs["culture_condition"] == CONDITION].copy()
+
+    # Map gene IDs to gene names for output
+    gene_names = de.var["gene_name"].values
+
+    # Get logFC matrix
+    logfc = de.layers["log_fc"]
+    if hasattr(logfc, "toarray"):
+        logfc = logfc.toarray()
+    logfc = np.asarray(logfc, dtype=np.float64)
+
+    # Build DEG dict: for each perturbation, rank genes by |logFC|
+    pert_names = de.obs["target_contrast_gene_name"].astype(str).values
+    de_pert_set = set(pert_names)
+
+    degs: dict[str, list[str]] = {}
+    n_found = 0
+    for pert in perturbations:
+        if pert == "control" or pert not in de_pert_set:
+            continue
+        idx = np.where(pert_names == pert)[0]
+        if len(idx) == 0:
+            continue
+        row = logfc[idx[0]]
+        # Replace NaN with 0 for ranking
+        row = np.nan_to_num(row, nan=0.0)
+        order = np.argsort(-np.abs(row))[:TOP_N_DEGS]
+        degs[pert] = [str(g) for g in gene_names[order]]
+        n_found += 1
+
+    out_dir = OUTPUT_BASE / dataset_name / "degs"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / "merged.degs.json"
+    out_path.write_text(json.dumps(degs, indent=2), encoding="utf-8")
+    print(f"  Saved DEGs for {n_found}/{len(perturbations) - 1} perturbations to {out_path}")
 
 
 def download_h5ad_aws(donor: str) -> Path:
@@ -133,6 +157,10 @@ def process_donor(donor: str, dataset_name: str) -> None:
     print(f"  Saving to {out_path}...")
     adata.write_h5ad(out_path)
     print(f"  Saved: {out_path} ({adata.shape})")
+
+    # Extract DEGs from precomputed DE_stats
+    perturbations = adata.obs["perturbation"].unique().tolist()
+    extract_degs(perturbations, dataset_name)
 
 
 def main() -> None:
