@@ -2,4 +2,4 @@ defaults:
   - /model/transcriptomics/sclambda/base@_here_
 
 batch_size: 256
-ctrl_size: 5000
+ctrl_size: null
