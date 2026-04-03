@@ -100,6 +100,10 @@ def process_donor(
     n_ctrl = (adata.obs["perturbation"] == "control").sum()
     print(f"  Unique perturbations: {n_perts}, control guides: {n_ctrl}")
 
+    # Set var_names to gene symbols (perturbation names are gene symbols)
+    adata.var_names = adata.var["gene_name"]
+    adata.var_names_make_unique()
+
     # Normalize guide-level pseudobulk (raw summed counts → log-normalized)
     print("  Normalizing (normalize_total + log1p)...")
     sc.pp.normalize_total(adata, target_sum=1e4)
