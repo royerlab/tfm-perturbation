@@ -266,3 +266,34 @@ openproblems_hvg/                          # HVG results (separate)
 | 2026-04-04 | HVG (5k) data preparation, STACK-HVG + TabICL-HVG-pca100 + CatBoost-HVG-pca100 runs |
 | 2026-04-04 | cell-eval HVG evaluation completed, comparison notebook created |
 | 2026-04-05 | Research log finalized with full results |
+| 2026-04-05 | HVG sweep submitted: TabICL + CatBoost x {gene-level, pca50, pca100, pca200} |
+
+---
+
+## In-Progress: HVG Sweep (2026-04-05)
+
+Full sweep of TabICL and CatBoost on HVG (5k genes) across 4 prediction modes.
+
+### Job status
+
+| Model | gene-level | pca50 | pca100 | pca200 |
+|-------|:---:|:---:|:---:|:---:|
+| TabICL HVG | RUNNING (29986447–49) | DONE | DONE | RUNNING (29986454) |
+| CatBoost HVG | DONE | DONE | DONE | DONE |
+
+Output dirs in `openproblems_hvg/`: `{tabicl,catboost}_hvg_{gene,pca50,pca100,pca200}_Donor_{1,2,3}/`
+
+### Next steps when all jobs finish
+
+1. **Update `run_cell_eval_hvg.py`** — add the new model variants to the `MODELS` dict:
+   ```python
+   "TabICL-HVG-gene": tabicl_hvg_gene_{d}/predictions
+   "TabICL-HVG-pca50": tabicl_hvg_pca50_{d}/predictions
+   "TabICL-HVG-pca200": tabicl_hvg_pca200_{d}/predictions
+   "CatBoost-HVG-gene": catboost_hvg_gene_{d}/predictions
+   "CatBoost-HVG-pca50": catboost_hvg_pca50_{d}/predictions
+   "CatBoost-HVG-pca200": catboost_hvg_pca200_{d}/predictions
+   ```
+2. **Re-run cell-eval** via `submit_cell_eval_hvg.sh` (output to `openproblems_hvg/cell_eval_sweep/` to keep previous results)
+3. **Update notebook** and research log with sweep results
+4. **Key question**: does gene-level (no PCA bottleneck on Y) beat pca100 on HVG, mirroring the v7 ablation finding?
