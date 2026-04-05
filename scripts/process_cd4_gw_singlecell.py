@@ -109,6 +109,10 @@ def process_donor(
     sc.pp.normalize_total(adata, target_sum=1e4)
     sc.pp.log1p(adata)
 
+    # Filter to top 5000 highly variable genes
+    sc.pp.highly_variable_genes(adata, n_top_genes=5000)
+    adata = adata[:, adata.var["highly_variable"]].copy()
+
     X = to_dense_float32(adata.X[:10])
     print(f"  X range (sample): [{X.min():.3f}, {X.max():.3f}]")
 

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Submit CD4 GW benchmark models (5 models x 2 donors x 5 folds = 50 jobs)
-# EXCLUDED: bootstrap_error (needs cell-level resampling), scLAMBDA (VAE needs many cells)
+# Submit CD4 GW benchmark models (6 models x 2 donors x 5 folds = 60 jobs)
+# EXCLUDED: scLAMBDA (VAE needs many cells)
 # Data: guide-level pseudobulk, log-normalized. Models aggregate guides → genes internally.
 set -euo pipefail
 
@@ -27,6 +27,10 @@ sleep 2
 $PYTHON $TRAIN --config-name catboost_topmod_cd4_gw_d1_perturbseq --multirun launcher=slurm $SPLITS &
 sleep 2
 $PYTHON $TRAIN --config-name catboost_topmod_cd4_gw_d2_perturbseq --multirun launcher=slurm $SPLITS &
+sleep 2
+$PYTHON $TRAIN --config-name bootstrap_error_cd4_gw_d1 --multirun launcher=slurm $SPLITS &
+sleep 2
+$PYTHON $TRAIN --config-name bootstrap_error_cd4_gw_d2 --multirun launcher=slurm $SPLITS &
 
 wait
-echo "All 50 jobs submitted. Monitor with: squeue -u \$USER"
+echo "All 60 jobs submitted. Monitor with: squeue -u \$USER"

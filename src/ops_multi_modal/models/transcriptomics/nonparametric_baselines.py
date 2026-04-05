@@ -542,8 +542,16 @@ class BootstrapErrorModel(_NonParametricPresageBaseline):
             # Resample cells with replacement
             boot_p = rng.choice(p_idx, size=n_inner_p, replace=True)
             boot_c = rng.choice(c_idx, size=n_inner_c, replace=True)
-            pert_profiles.append(_pseudobulk_from_counts(adata.X[boot_p]))
-            ctrl_profiles.append(_pseudobulk_from_counts(adata.X[boot_c]))
+            if self._data_is_lognorm:
+                pert_profiles.append(
+                    np.asarray(adata.X[boot_p].mean(axis=0), dtype=np.float32).ravel()
+                )
+                ctrl_profiles.append(
+                    np.asarray(adata.X[boot_c].mean(axis=0), dtype=np.float32).ravel()
+                )
+            else:
+                pert_profiles.append(_pseudobulk_from_counts(adata.X[boot_p]))
+                ctrl_profiles.append(_pseudobulk_from_counts(adata.X[boot_c]))
 
         # Average across bootstrap batches, then subtract control
         pert_mean = np.mean(pert_profiles, axis=0).astype(np.float32)
@@ -564,6 +572,12 @@ class BootstrapErrorModel(_NonParametricPresageBaseline):
     ) -> dict[str, dict[str, Any]]:
         del gene_names
         rng = np.random.default_rng(self.bootstrap_seed)
+
+        # Detect if data is already log-normalized (guide-level pseudobulk)
+        X_sample = to_dense_float32(adata.X[: min(100, adata.n_obs)])
+        self._data_is_lognorm = float(X_sample.max()) <= 1000
+        if self._data_is_lognorm:
+            log.info("[Bootstrap] Detected log-normalized data; using mean aggregation")
 
         result: dict[str, dict[str, Any]] = {}
         for split_name in ("val", "test"):
