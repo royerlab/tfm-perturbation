@@ -107,18 +107,22 @@ def main(cfg: DictConfig) -> None:
     pl.seed_everything(cfg.seed, workers=True)
     log.info(f"Set random seed: {cfg.seed}")
 
-    # Build deterministic output path: {base_output_dir}/{project}/{sweep_values}/
-    sweep_folder = _build_sweep_folder_name()
-    project = (
-        cfg.logger.project
-        if cfg.get("logger") and cfg.logger.get("project")
-        else "default"
-    )
-    output_dir = Path(cfg.data.base_output_dir) / project / sweep_folder
+    # Build output path: explicit override or deterministic hash-based naming
+    if cfg.get("output_dir"):
+        output_dir = Path(cfg.output_dir)
+        sweep_folder = output_dir.name
+    else:
+        sweep_folder = _build_sweep_folder_name()
+        project = (
+            cfg.logger.project
+            if cfg.get("logger") and cfg.logger.get("project")
+            else "default"
+        )
+        output_dir = Path(cfg.data.base_output_dir) / project / sweep_folder
     output_dir.mkdir(parents=True, exist_ok=True)
     checkpoint_dir = output_dir
 
-    log.info(f"\nSweep folder: {sweep_folder}")
+    log.info(f"\nOutput folder: {sweep_folder}")
     log.info(f"Output directory: {output_dir}")
 
     wandb_logger = None

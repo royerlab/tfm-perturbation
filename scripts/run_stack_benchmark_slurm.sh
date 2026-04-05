@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Run STACK predictions for all donors via SLURM (one job per donor, parallel).
 # Expects prepare_openproblems_benchmark.py to have been run first.
+#
+# Output: $OUTPUT_ROOT/stack_${donor}/ per donor
 set -euo pipefail
 
 CKPT=/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/stack_data/tutorial-pred-model/bc_large_aligned.ckpt
 GENES=/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/stack_data/tutorial-pred-model/basecount_1000per_15000max.pkl
 DATA_DIR=/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/stack_data/openproblems-full
+OUTPUT_ROOT=/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/openproblems
 STACK_BIN=/hpc/mydata/giovanni.palla/venv/py312/bin/stack-generation
 VENV_ACTIVATE=/hpc/mydata/giovanni.palla/venv/py312/bin/activate
 
@@ -27,7 +30,7 @@ echo "Submitting ${#DONORS[@]} SLURM jobs: ${DONORS[*]}"
 for donor in "${DONORS[@]}"; do
     ctx="$DATA_DIR/${donor}_context.h5ad"
     test="$DATA_DIR/${donor}_test.h5ad"
-    outdir="$DATA_DIR/stack_output/${donor}"
+    outdir="$OUTPUT_ROOT/stack_${donor}"
 
     mkdir -p "$outdir"
 

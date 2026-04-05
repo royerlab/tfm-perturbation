@@ -10,6 +10,9 @@ defaults:
 
 # Global settings
 seed: 42
+
+# Explicit output directory override (bypasses hash-based naming when set)
+output_dir: null
 checkpoint_dir: ${data.output_dir}/checkpoints
 representation_dir: ${data.output_dir}/representations
 

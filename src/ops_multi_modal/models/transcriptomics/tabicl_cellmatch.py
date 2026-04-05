@@ -61,6 +61,9 @@ class TabICLCellMatchModel(BaseModel):
         Maximum source cells for OT cost matrix (subsampled if larger).
     n_pca : int
         Number of shared PCA components.
+    y_pca : bool
+        If True (default), predict in PCA space and inverse-transform back.
+        If False, predict gene expression directly (one TabICL per gene).
     tabicl_regressor : Mapping or None
         Overrides for :class:`TabICLRegressor` constructor. Merged with
         ``TABICL_REGRESSOR_DEFAULTS``.
@@ -87,6 +90,7 @@ class TabICLCellMatchModel(BaseModel):
         matching_method: str = "ot",
         ot_max_size: int = 2000,
         n_pca: int = 50,
+        y_pca: bool = True,
         tabicl_regressor: Mapping[str, Any] | None = None,
         log_progress_every_components: int = 10,
         # train.py compatibility stubs
@@ -107,6 +111,7 @@ class TabICLCellMatchModel(BaseModel):
         self.matching_method = matching_method
         self.ot_max_size = ot_max_size
         self.n_pca = n_pca
+        self.y_pca = y_pca
         self.tabicl_regressor_config = self._coerce_regressor_config(tabicl_regressor)
         self.log_progress_every_components = log_progress_every_components
 
@@ -205,18 +210,18 @@ class TabICLCellMatchModel(BaseModel):
         -------
         ``{key: (n_cells, k)}`` predicted target PCA scores.
         """
-        n_pca = self.n_pca
+        n_outputs = Y_train.shape[1]
         x_scaler = StandardScaler()
         X_train_s = x_scaler.fit_transform(X_train).astype(np.float32)
 
         predictions: dict[str, np.ndarray] = {
-            key: np.zeros((Xt.shape[0], n_pca), dtype=np.float32)
+            key: np.zeros((Xt.shape[0], n_outputs), dtype=np.float32)
             for key, Xt in X_test_dict.items()
         }
 
         reg = TabICLRegressor(**self.tabicl_regressor_config)
 
-        for j in range(n_pca):
+        for j in range(n_outputs):
             y_j = Y_train[:, j].astype(np.float32).ravel()
             reg.fit(X_train_s, y_j, kv_cache=True)
 
@@ -227,9 +232,9 @@ class TabICLCellMatchModel(BaseModel):
 
             if (
                 (j + 1) % self.log_progress_every_components == 0
-                or j == n_pca - 1
+                or j == n_outputs - 1
             ):
-                log.info("  [TabICL] fitted component %d/%d", j + 1, n_pca)
+                log.info("  [TabICL] fitted component %d/%d", j + 1, n_outputs)
 
         return predictions
 
@@ -394,7 +399,10 @@ class TabICLCellMatchModel(BaseModel):
             )
 
             X_train = src_ctrl_pca[src_idx]
-            Y_train = tgt_ctrl_pca[tgt_idx]
+            if self.y_pca:
+                Y_train = tgt_ctrl_pca[tgt_idx]
+            else:
+                Y_train = tgt_ctrl_dense[tgt_idx]
 
             # --- TabICL prediction ---
             t0 = time.perf_counter()
@@ -403,15 +411,22 @@ class TabICLCellMatchModel(BaseModel):
             pca_preds = self._predict_per_component(X_train, Y_train, test_dict)
             log.info("TabICL prediction done in %.1fs", time.perf_counter() - t0)
 
-            # --- Inverse PCA → log-normalized gene space → pseudobulk logFC ---
-            # Inverse PCA returns to the same log-normalized space as adata.X.
-            pred_ctrl = pca.inverse_transform(pca_preds["__ctrl__"])
+            # --- Map predictions to gene space → pseudobulk logFC ---
+            if self.y_pca:
+                # Inverse PCA returns to the same log-normalized space as adata.X.
+                pred_ctrl = pca.inverse_transform(pca_preds["__ctrl__"])
+            else:
+                # Already in gene space — no inverse transform needed.
+                pred_ctrl = pca_preds["__ctrl__"]
             pred_ctrl_pseudo = pred_ctrl.mean(axis=0)
 
             pred_logfc: dict[str, np.ndarray] = {}
             pred_lognorm: dict[str, np.ndarray] = {}
             for drug in eval_drugs:
-                pred_drug = pca.inverse_transform(pca_preds[drug])
+                if self.y_pca:
+                    pred_drug = pca.inverse_transform(pca_preds[drug])
+                else:
+                    pred_drug = pca_preds[drug]
                 pred_lognorm[drug] = pred_drug
                 pred_logfc[drug] = pred_drug.mean(axis=0) - pred_ctrl_pseudo
 

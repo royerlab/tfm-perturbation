@@ -6,6 +6,7 @@ set -euo pipefail
 CKPT=/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/stack_data/tutorial-pred-model/bc_large_aligned.ckpt
 GENES=/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/stack_data/tutorial-pred-model/basecount_1000per_15000max.pkl
 DATA_DIR=/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/stack_data/openproblems-full
+OUTPUT_ROOT=/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/openproblems
 STACK_BIN=/hpc/mydata/giovanni.palla/venv/py312/bin/stack-generation
 
 # Auto-detect donor files
@@ -33,7 +34,7 @@ for donor in "${DONORS[@]}"; do
 
     ctx="$DATA_DIR/${donor}_context.h5ad"
     test="$DATA_DIR/${donor}_test.h5ad"
-    outdir="$DATA_DIR/stack_output/${donor}"
+    outdir="$OUTPUT_ROOT/stack_${donor}"
 
     mkdir -p "$outdir"
 
@@ -52,5 +53,5 @@ for donor in "${DONORS[@]}"; do
 done
 
 echo "All donors complete."
-echo "Output: $DATA_DIR/stack_output/"
-ls -la "$DATA_DIR/stack_output/"
+echo "Output: $OUTPUT_ROOT/"
+ls -la "$OUTPUT_ROOT/stack_"*

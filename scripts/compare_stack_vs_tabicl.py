@@ -171,27 +171,33 @@ def main() -> None:
         help="Directory with per-donor h5ad files",
     )
     parser.add_argument(
+        "--results-dir",
+        default="/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/openproblems",
+        help="Root directory with model prediction folders (stack_Donor_1/, tabicl_pca50_Donor_1/, etc.)",
+    )
+    parser.add_argument(
         "--stack-dir",
         default=None,
-        help="STACK output base dir (default: {data-dir}/stack_output)",
+        help="STACK output base dir (default: {results-dir}, using stack_{donor}/ naming)",
     )
     parser.add_argument(
         "--tabicl-results",
         nargs="+",
         default=None,
         help="Paths to cellmatch_results.pkl files (one per donor). "
-        "If not set, searches {data-dir}/../**/cellmatch_results.pkl",
+        "If not set, searches {results-dir}/tabicl_pca50_*/cellmatch_results.pkl",
     )
     parser.add_argument(
         "--output-csv",
         default=None,
-        help="Output CSV path (default: {data-dir}/benchmark_comparison.csv)",
+        help="Output CSV path (default: {results-dir}/benchmark_comparison.csv)",
     )
     args = parser.parse_args()
 
     data_dir = Path(args.data_dir)
-    stack_base = Path(args.stack_dir) if args.stack_dir else data_dir / "stack_output"
-    output_csv = Path(args.output_csv) if args.output_csv else data_dir / "benchmark_comparison.csv"
+    results_dir = Path(args.results_dir)
+    stack_base = Path(args.stack_dir) if args.stack_dir else results_dir
+    output_csv = Path(args.output_csv) if args.output_csv else results_dir / "benchmark_comparison.csv"
 
     # Find donor h5ad files
     donor_files = sorted(
@@ -205,15 +211,12 @@ def main() -> None:
 
     log.info("Donor files: %s", [f.name for f in donor_files])
 
-    # Find TabICL results and map to donors via Hydra config
+    # Find TabICL results and map to donors
     tabicl_paths = []
     if args.tabicl_results:
         tabicl_paths = [Path(p) for p in args.tabicl_results]
     else:
-        results_base = Path(
-            "/hpc/projects/icd.fast.ops/multpert/gexp_pred_results"
-        )
-        tabicl_paths = sorted(results_base.rglob("cellmatch_results.pkl"))
+        tabicl_paths = sorted(results_dir.glob("tabicl_pca50_*/cellmatch_results.pkl"))
         log.info("Found %d TabICL result files", len(tabicl_paths))
 
     # Map pkl → donor. When --tabicl-results are passed in the same order
@@ -263,7 +266,7 @@ def main() -> None:
         log.info("Drugs: %d", len(drugs))
 
         # --- STACK evaluation ---
-        stack_donor_dir = stack_base / donor_name
+        stack_donor_dir = stack_base / f"stack_{donor_name}"
         if stack_donor_dir.exists():
             stack_rows = evaluate_stack_donor(
                 stack_donor_dir, adata, target_cts, drugs
