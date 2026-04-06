@@ -226,3 +226,106 @@ All 70/70 jobs completed successfully (2026-04-04). Each produced both val and t
 5. **Hydra multirun directory collisions** (2026-04-01): Parallel `&` submissions within the same second got identical output dirs. Fixed with `sleep 2` staggering.
 
 6. **scGPT decoder attribute** (2026-04-02): Expression prediction head is `model.decoder`, not `model.expr_decoder`. Fixed in model wrapper.
+
+## 11. Effect size stratification analysis (2026-04-06)
+
+To test the "weak training signal" hypothesis, we stratified test perturbations by effect size (L2 norm of logFC across 5000 genes) and recomputed per-group metrics for the Mean Baseline.
+
+**Script**: `scripts/stratify_cd4_gw_by_effect_size.py`
+
+### Effect size distribution
+
+| Statistic | D1 (11,154 perts) | D2 (11,293 perts) |
+|-----------|-------------------|-------------------|
+| Mean | 4.84 | 4.22 |
+| Median | 4.30 | 3.68 |
+| Max | 24.76 | 24.14 |
+| 90th percentile | 7.21 | 6.35 |
+
+### Mean Baseline stratified by effect size (aggregated across 5 folds)
+
+**Donor D1:**
+
+| Bin | N perts | Mean effect size | Cosine Sim | Normalized MSE |
+|-----|---------|-----------------|------------|----------------|
+| Bottom 50% | 1116 | 3.50 | 0.002 +/- 0.005 | 1.012 +/- 0.001 |
+| 50-75% | 557 | 4.85 | 0.057 +/- 0.006 | 0.997 +/- 0.001 |
+| 75-90% | 335 | 6.22 | 0.099 +/- 0.011 | 0.992 +/- 0.001 |
+| Top 10% | 223 | 9.41 | 0.185 +/- 0.020 | 0.987 +/- 0.002 |
+
+**Donor D2:**
+
+| Bin | N perts | Mean effect size | Cosine Sim | Normalized MSE |
+|-----|---------|-----------------|------------|----------------|
+| Bottom 50% | 1129 | 3.06 | -0.006 +/- 0.003 | 1.026 +/- 0.001 |
+| 50-75% | 564 | 4.14 | 0.085 +/- 0.006 | 0.994 +/- 0.001 |
+| 75-90% | 339 | 5.41 | 0.167 +/- 0.008 | 0.979 +/- 0.001 |
+| Top 10% | 226 | 8.41 | 0.257 +/- 0.010 | 0.975 +/- 0.001 |
+
+### Signal concentration
+
+| Bin | % of perturbations | % of total signal (sum of squared L2 norms) |
+|-----|--------------------|---------------------------------------------|
+| Bottom 50% | 50% | ~22.5% |
+| 50-75% | 25% | ~21% |
+| 75-90% | 15% | ~21% |
+| Top 10% | 10% | **~35%** |
+
+### Interpretation
+
+The effect sizes are not actually tiny (L2 norms range 3-25), but there is a clear gradient: cosine similarity for Mean Baseline goes from ~0.00 (bottom 50%) to 0.19-0.26 (top 10%). The top 10% of perturbations hold ~35% of total signal. However, even the strongest perturbations are poorly predicted (cosine 0.19-0.26), meaning the problem is not purely signal dilution — **models cannot generalize across perturbations** in this cell type, regardless of effect size.
+
+## 12. Modality ablation: Perturb-seq only vs all modalities (2026-04-06)
+
+Tested whether adding non-Perturb-seq modalities (ESM, BioGPT, CellProfiler, StringDB, DepMap CRISPR) improves predictions for CatBoost, TabICL, and PRESAGE.
+
+**W&B project**: `cd4gw_plus_topmod`
+**Results directory**: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/cd4gw_plus_topmod/`
+
+### New configs
+
+- PRESAGE: `presage_cd4_gw_d{1,2}_topmod_perturbseq` (new model configs with all 11 modalities)
+- TabICL/CatBoost: same configs with `logger.project=cd4gw_plus_topmod` override (modality configs already updated in-place)
+
+### Submission
+
+```bash
+# PRESAGE (new configs, project baked in)
+$PYTHON $TRAIN --config-name presage_cd4_gw_d1_topmod_perturbseq --multirun launcher=slurm $SPLITS
+$PYTHON $TRAIN --config-name presage_cd4_gw_d2_topmod_perturbseq --multirun launcher=slurm $SPLITS
+
+# TabICL & CatBoost (override project on CLI)
+$PYTHON $TRAIN --config-name tabicl_multiview_cd4_gw_d{1,2}_perturbseq --multirun launcher=slurm $SPLITS logger.project=cd4gw_plus_topmod
+$PYTHON $TRAIN --config-name catboost_topmod_cd4_gw_d{1,2}_perturbseq --multirun launcher=slurm $SPLITS logger.project=cd4gw_plus_topmod
+```
+
+**Total: 30 jobs** (3 models × 2 donors × 5 folds).
+
+### Completion status
+
+| Model | d1 folds | d2 folds |
+|-------|----------|----------|
+| CatBoost (+all mod) | 5/5 | 5/5 |
+| TabICL (+all mod) | 5/5 | 5/5 |
+| PRESAGE (+all mod) | 5/5 | 5/5 |
+
+### Results — Perturb-seq only vs all modalities (mean +/- std across folds)
+
+| Metric | Model | Perturb-seq only | +All modalities | Delta |
+|--------|-------|-----------------|-----------------|-------|
+| **Relative MSE DE** | CatBoost | 0.932 +/- 0.013 | 0.946 +/- 0.011 | +0.014 (worse) |
+| | TabICL | 0.828 +/- 0.056 | 0.834 +/- 0.063 | +0.006 (worse) |
+| | PRESAGE | 0.980 +/- 0.010 | 0.979 +/- 0.011 | -0.001 (~same) |
+| **Cosine Sim DE** | CatBoost | 0.076 +/- 0.018 | 0.068 +/- 0.021 | -0.008 (worse) |
+| | TabICL | 0.262 +/- 0.069 | 0.265 +/- 0.068 | +0.003 (~same) |
+| | PRESAGE | -0.123 +/- 0.093 | -0.117 +/- 0.097 | +0.006 (~same) |
+| **AUROC** | CatBoost | 0.531 +/- 0.008 | 0.532 +/- 0.007 | ~same |
+| | TabICL | 0.564 +/- 0.021 | 0.565 +/- 0.018 | ~same |
+| | PRESAGE | 0.507 +/- 0.008 | 0.508 +/- 0.009 | ~same |
+| **Recall@10** | CatBoost | 0.012 +/- 0.002 | 0.010 +/- 0.002 | -0.002 (worse) |
+| | TabICL | 0.078 +/- 0.009 | 0.090 +/- 0.011 | +0.012 (better) |
+| | PRESAGE | 0.017 +/- 0.001 | 0.017 +/- 0.001 | ~same |
+
+### Interpretation
+
+Adding ESM, BioGPT, CellProfiler, StringDB, and DepMap CRISPR modalities makes **essentially no difference** across all three models. CatBoost slightly worsens, TabICL is unchanged (except a small Recall@10 gain), and PRESAGE shows negligible movement (cosine -0.123 → -0.117). This is consistent with the v5 Jurkat modality selection findings: non-Perturb-seq modalities add noise rather than signal for perturbation prediction. The fundamental bottleneck is not insufficient prior information but inability to generalize across perturbations in this cell type.

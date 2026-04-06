@@ -1,0 +1,16 @@
+# PRESAGE (+top modalities + Perturb-seq) on cd4_gw_d2
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/cd4_gw_d2
+  - model: transcriptomics/presage/cd4_gw_d2_topmod_perturbseq
+  - datamodule: presage
+  - logger: presage_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval
+
+logger:
+  project: cd4gw_plus_topmod
