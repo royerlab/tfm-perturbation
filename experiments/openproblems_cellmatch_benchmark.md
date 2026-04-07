@@ -59,7 +59,12 @@ The pipeline per model per donor:
 
 ### Cell matching
 
-TabICL-CellMatch and CatBoost-CellMatch use **optimal transport (OT)** to match source and target cells in PCA space. For each drug, treated source cells are matched to untreated target cells, and a regressor is trained on the matched pairs. The `ot_max_size=2000` parameter caps the number of cells used in the OT computation.
+TabICL-CellMatch, CatBoost-CellMatch, and NB-MLP-CellMatch match source and target **control** cells in PCA space. Two matching methods are supported:
+
+- **OT**: Exact optimal transport via POT's `ot.emd` (network simplex). Squared Euclidean cost, normalised, uniform marginals. Updated 2026-04-06 from scipy's Hungarian algorithm (`linear_sum_assignment`).
+- **NN**: Nearest-neighbour (1-NN) — for each target cell, find closest source cell.
+
+The `ot_max_size=2000` parameter caps the number of source cells used in the OT cost matrix.
 
 STACK uses its own internal matching mechanism based on its foundation model architecture.
 
@@ -94,7 +99,8 @@ STACK uses its own internal matching mechanism based on its foundation model arc
 | TabICL-pca100 | 100 | true (100) | Full (21k) | |
 | TabICL-pca200 | 200 | true (200) | Full (21k) | |
 | TabICL-gene | 50 | **false** | Full (21k) | Gene-level prediction, no PCA bottleneck on Y |
-| TabICL-HVG-pca100 | 100 | true (100) | HVG (5k) | HVG experiment |
+| TabICL-HVG-pca100 | 100 | true (100) | HVG (5k) | HVG experiment (OT matching) |
+| TabICL-HVG-pca100-NN | 100 | true (100) | HVG (5k) | NN matching ablation |
 
 ### CatBoost-CellMatch
 
@@ -103,10 +109,25 @@ STACK uses its own internal matching mechanism based on its foundation model arc
 - **Params**: 1000 iterations, depth 6, l2_leaf_reg 3.0, CPU
 - **Input/Output**: Same as TabICL (log-normalized, PCA)
 
-| Variant | n_pca | Gene set |
-|---------|-------|----------|
-| CatBoost-pca50 | 50 | Full (21k) |
-| CatBoost-HVG-pca100 | 100 | HVG (5k) |
+| Variant | n_pca | Matching | Gene set |
+|---------|-------|----------|----------|
+| CatBoost-pca50 | 50 | OT | Full (21k) |
+| CatBoost-HVG-pca100 | 100 | OT | HVG (5k) |
+| CatBoost-HVG-pca100-NN | 100 | NN | HVG (5k) |
+
+### NB-MLP CellMatch (new, 2026-04-06)
+
+- **Type**: MLP trained with Negative Binomial log-likelihood
+- **Matching**: Same OT/NN matching as TabICL
+- **Architecture**: PCA → StandardScaler → MLP [256] → log(mu) per gene; learnable log(theta) per gene
+- **Loss**: NB NLL on `expm1(log_normalized)` targets (continuous relaxation)
+- **Training**: Adam (lr=1e-3, weight_decay=1e-5), 200 epochs, batch=256, grad clipping=1.0
+- **Input**: Log-normalized expression
+- **Output**: Log-normalized expression via `log1p(exp(log_mu))`
+
+| Variant | n_pca | Hidden dims | Gene set |
+|---------|-------|-------------|----------|
+| NB-MLP-HVG-pca100 | 100 | [256] | HVG (5k) |
 
 ---
 
@@ -183,7 +204,7 @@ The agg results CSV contains descriptive statistics (count, mean, std, min, 25%,
 | **TabICL-HVG-pca100** | **0.518** | **0.639** | 0.373 | 0.712 | 0.014 | 0.017 | **0.763** | 0.646 | 0.472 |
 | CatBoost-HVG-pca100 | 0.504 | 0.602 | 0.365 | 0.731 | 0.014 | 0.017 | 0.727 | 0.605 | 0.412 |
 
-### Key observations (HVG vs full genes)
+### Key observations (HVG vs full genes, original 3 models)
 
 1. **HVG filtering improves every model substantially.** TabICL pearson_delta jumps from 0.403 → 0.518 (+28%), STACK from 0.354 → 0.441 (+25%). Removing noise genes concentrates signal.
 2. **TabICL-HVG-pca100 is the best model overall** — highest pearson_delta (0.518), de_spearman (0.639), and discrimination_cosine (0.763).
@@ -192,6 +213,39 @@ The agg results CSV contains descriptive statistics (count, mean, std, min, 25%,
 5. **STACK best on direction matching** (0.417) and pearson_edistance (0.524) — better distributional fidelity, consistent with full-gene results.
 6. **TabICL/CatBoost best on DE recall** (~0.71–0.73) — PCA-based models call more genes as significant, improving recall at the cost of precision (low overlap scores).
 7. **Discrimination scores roughly comparable** across all models (0.72–0.76 cosine), suggesting all models separate perturbations from control similarly well.
+
+### Updated HVG results: 6-model comparison (2026-04-06)
+
+Cell-eval with full profile on all 6 HVG models (3 donors × 3 cell types each):
+
+| Model | pearson_delta | de_spearman_sig | direction_match | DE_recall | overlap@50 | overlap@100 | discrim_cos | discrim_l2 | pearson_edist |
+|-------|--------------|-----------------|-----------------|-----------|-----------|------------|------------|-----------|--------------|
+| **TabICL OT** | **0.519** | **0.632** | 0.375 | 0.730 | 0.011 | 0.015 | **0.763** | 0.653 | 0.489 |
+| CatBoost OT | 0.507 | 0.603 | 0.367 | 0.750 | 0.012 | 0.016 | 0.732 | 0.619 | 0.411 |
+| NB-MLP OT | 0.460 | 0.038 | 0.356 | **0.894** | 0.011 | 0.014 | 0.741 | 0.661 | 0.504 |
+| STACK | 0.441 | 0.487 | **0.417** | 0.238 | **0.069** | **0.107** | 0.716 | **0.670** | **0.524** |
+| TabICL NN | 0.434 | 0.579 | 0.339 | 0.701 | 0.008 | 0.012 | 0.725 | 0.607 | 0.424 |
+| CatBoost NN | 0.417 | 0.490 | 0.326 | 0.658 | 0.010 | 0.015 | 0.668 | 0.542 | 0.400 |
+
+**Per-cell-type pearson_delta:**
+
+| Model | NK cells | B cells | Myeloid |
+|-------|---------|---------|---------|
+| TabICL OT | 0.478 | 0.592 | 0.487 |
+| CatBoost OT | 0.465 | 0.578 | 0.478 |
+| NB-MLP OT | 0.405 | 0.528 | 0.447 |
+| STACK | 0.414 | 0.493 | 0.415 |
+| TabICL NN | 0.454 | 0.572 | 0.275 |
+| CatBoost NN | 0.426 | 0.537 | 0.287 |
+
+### Key observations (6-model comparison)
+
+1. **OT vs NN confirmed by cell-eval.** TabICL OT beats NN by +0.085 pearson_delta, CatBoost by +0.090. The gap is largest on Myeloid cells (0.487 vs 0.275 for TabICL, 0.478 vs 0.287 for CatBoost).
+2. **NB-MLP has a DE specificity problem.** `de_spearman_sig` is near zero (0.038) — the model produces good overall correlation (pearson_delta=0.460, above STACK) but DE gene ranking is essentially random. Very high DE recall (0.894) confirms it calls almost everything as DE (all genes shift similarly). The MLP is smoothing gene-specific differential effects.
+3. **NB-MLP beats STACK on pearson_delta** (0.460 vs 0.441) and on Myeloid (0.447 vs 0.415), but lacks gene-level DE resolution.
+4. **NB-MLP has strong distributional metrics** — pearson_edistance (0.504) and discrim_l2 (0.661) are second only to STACK (0.524, 0.670). The NB likelihood helps with distributional fidelity.
+5. **STACK still dominates DEG overlap** (0.069 vs 0.011–0.012) and direction matching (0.417) — gene-space prediction preserves DE structure that PCA/MLP-based models lose.
+6. **TabICL OT is the overall winner** — best on pearson_delta, de_spearman, and discrimination_cosine.
 
 ---
 
@@ -267,10 +321,145 @@ openproblems_hvg/                          # HVG results (separate)
 | 2026-04-04 | cell-eval HVG evaluation completed, comparison notebook created |
 | 2026-04-05 | Research log finalized with full results |
 | 2026-04-05 | HVG sweep submitted: TabICL + CatBoost x {gene-level, pca50, pca100, pca200} |
+| 2026-04-06 | OT matching upgraded: scipy Hungarian → POT `ot.emd` (network simplex) |
+| 2026-04-06 | Matching ablation: OT vs NN for TabICL + CatBoost on HVG — OT wins by large margin |
+| 2026-04-06 | New model: NB-MLP CellMatch — MLP with NB loss, first HVG run complete (R²=0.193) |
+| 2026-04-06 | Cell-eval completed for 6 models (STACK, TabICL OT/NN, CatBoost OT/NN, NB-MLP) |
+| 2026-04-07 | Gene-level HVG approach dropped (wall-time exceeded). Research log finalized |
 
 ---
 
-## In-Progress: HVG Sweep (2026-04-05)
+## OT Matching Upgrade & Matching Ablation (2026-04-06)
+
+### OT solver: scipy → POT
+
+Replaced the OT matching implementation in `_match_ot()` across TabICL-CellMatch, CatBoost-CellMatch (inherited), and the new NB-MLP model:
+
+| | Before | After |
+|--|--------|-------|
+| **Solver** | `scipy.optimize.linear_sum_assignment` (Hungarian) | `ot.emd` (POT, network simplex) |
+| **Cost** | Euclidean distance (`cdist`) | Squared Euclidean (`ot.dist`), normalised |
+| **Marginals** | None (pure assignment) | Uniform marginals (proper OT) |
+| **Plan** | 1-to-1 (min-cost bipartite matching) | Sparse transport plan (~1-to-1 with uniform marginals) |
+
+POT 0.9.6 was already installed. Typical cost matrix: 2000 × 600–1900. The change is a drop-in replacement — same method signature, same downstream data flow.
+
+### Matching method ablation: OT vs NN
+
+Ran all HVG-pca100 models with both OT and nearest-neighbour (1-NN) matching to quantify the impact of matching strategy.
+
+**Internal metrics (mean R² / Pearson across 3 donors × 3 cell types):**
+
+| Model | Matching | Mean R² | Mean Pearson |
+|-------|----------|--------:|-------------:|
+| **TabICL** | **OT (POT)** | **0.2718** | **0.5182** |
+| CatBoost | OT (POT) | 0.2509 | 0.5069 |
+| NB-MLP | OT (POT) | 0.1928 | 0.4599 |
+| TabICL | NN | 0.2010 | 0.4326 |
+| CatBoost | NN | 0.1153 | 0.4165 |
+
+**Per-cell-type breakdown:**
+
+| Model | Matching | NK cells R² | B cells R² | Myeloid R² |
+|-------|----------|------------:|-----------:|-----------:|
+| TabICL | OT | 0.2356 | 0.3498 | 0.2300 |
+| TabICL | NN | 0.2075 | 0.3203 | 0.0752 |
+| CatBoost | OT | 0.2152 | 0.3178 | 0.2197 |
+| CatBoost | NN | 0.1020 | 0.1988 | 0.0449 |
+| NB-MLP | OT | 0.1551 | 0.2582 | 0.1651 |
+
+**Key observations:**
+
+1. **OT consistently and substantially beats NN** — +35% R² for TabICL, +117% for CatBoost.
+2. **Myeloid is where OT helps most** — NN matching collapses on Myeloid cells (R²=0.08 for TabICL, 0.04 for CatBoost) while OT maintains reasonable performance (~0.22).
+3. **B cells are easiest** for all models and matching methods — closest to T cell source transcriptionally.
+4. **CatBoost is more sensitive to matching quality** than TabICL (NN degrades CatBoost more).
+
+---
+
+## New Model: NB-MLP CellMatch (2026-04-06)
+
+### Motivation
+
+Replace the per-component TabICL regressor + inverse PCA approach with an MLP trained under Negative Binomial likelihood. This:
+- Models gene expression counts directly (proper generative model with overdispersion)
+- Maps source PCA embeddings → NB rate per gene in a single forward pass
+- Learns one dispersion parameter per gene jointly with the MLP
+
+### Architecture
+
+```
+Source PCA (n_pca) → StandardScaler → MLP → log(mu) per gene
+                                        ↓
+                              exp(log_mu) = NB rate
+                                        ↓
+                              NB NLL loss vs expm1(target)
+                                        ↓
+                    Prediction: log1p(mu) → log-normalized space
+```
+
+- **MLP**: `n_pca → [256] → n_genes` (ReLU, dropout=0.1)
+- **Dispersion**: learnable `log(theta)` per gene, init at `log(10)`
+- **Bias init**: last-layer bias set to `log(mean_counts)` for stable convergence
+- **Training**: Adam (lr=1e-3), grad clipping (1.0), 200 epochs, batch=256
+- **Loss**: continuous NB NLL on `expm1(log_normalized)` targets
+
+### Implementation
+
+- **Module**: `src/ops_multi_modal/models/transcriptomics/nb_cellmatch.py`
+- **Config**: `experiments/configs/model/transcriptomics/nb_cellmatch_base.yaml`
+- **Tests**: `tests/test_nb_cellmatch.py` (11 tests, all passing) — covers NB NLL math, MLP shapes, training convergence, end-to-end fit with synthetic h5ad
+
+### Initial results (HVG, OT matching, default hyperparams)
+
+NB-MLP sits between TabICL-OT and TabICL-NN on internal metrics (R²=0.193, Pearson=0.460). This is a first pass with default architecture — room for improvement via:
+- Deeper MLP / wider hidden layers
+- Learning rate scheduling
+- Validation-based early stopping
+- Tuning n_epochs and dropout
+
+---
+
+## Cell-Eval: Expanded HVG Comparison (2026-04-06)
+
+### Status: Complete
+
+Cell-eval job **30034911** completed for all 6 model variants:
+- STACK-HVG
+- TabICL-HVG-pca100 (OT, POT solver)
+- TabICL-HVG-pca100-NN
+- CatBoost-HVG-pca100 (OT, POT solver)
+- CatBoost-HVG-pca100-NN
+- NB-MLP-HVG-pca100 (OT)
+
+Output: `openproblems_hvg/cell_eval/` — see "Updated HVG results" section above for full tables.
+
+---
+
+## Updated File Layout
+
+```
+openproblems_hvg/
+├── stack_hvg_Donor_{1,2,3}/
+├── tabicl_hvg_pca100_Donor_{1,2,3}/predictions/      # OT (POT)
+├── tabicl_hvg_pca100_nn_Donor_{1,2,3}/predictions/   # NN
+├── catboost_hvg_pca100_Donor_{1,2,3}/predictions/     # OT (POT)
+├── catboost_hvg_pca100_nn_Donor_{1,2,3}/predictions/  # NN
+├── nb_hvg_pca100_Donor_{1,2,3}/predictions/           # NB-MLP, OT
+└── cell_eval/                                          # cell-eval results
+```
+
+## New Scripts
+
+| Script | Purpose |
+|--------|---------|
+| `scripts/run_tabicl_cellmatch_hvg_nn_benchmark.sh` | TabICL pca100 with NN matching on HVG |
+| `scripts/run_catboost_cellmatch_hvg_nn_benchmark.sh` | CatBoost pca100 with NN matching on HVG |
+| `scripts/run_nb_cellmatch_hvg_benchmark.sh` | NB-MLP pca100 on HVG |
+
+---
+
+## HVG Sweep (2026-04-05) — Closed
 
 Full sweep of TabICL and CatBoost on HVG (5k genes) across 4 prediction modes.
 
@@ -278,22 +467,30 @@ Full sweep of TabICL and CatBoost on HVG (5k genes) across 4 prediction modes.
 
 | Model | gene-level | pca50 | pca100 | pca200 |
 |-------|:---:|:---:|:---:|:---:|
-| TabICL HVG | RUNNING (29986447–49) | DONE | DONE | RUNNING (29986454) |
+| TabICL HVG | DROPPED (wall-time) | DONE | DONE | DONE |
 | CatBoost HVG | DONE | DONE | DONE | DONE |
 
-Output dirs in `openproblems_hvg/`: `{tabicl,catboost}_hvg_{gene,pca50,pca100,pca200}_Donor_{1,2,3}/`
+**Gene-level prediction (`y_pca=false`) dropped.** TabICL gene-level HVG jobs (29986447–49) exceeded the 24h wall-time limit — predicting one TabICL regressor per gene (~5000) is ~50x slower than per-PCA-component (~100). The approach is impractical for HVG and not pursued further.
 
-### Next steps when all jobs finish
+---
 
-1. **Update `run_cell_eval_hvg.py`** — add the new model variants to the `MODELS` dict:
-   ```python
-   "TabICL-HVG-gene": tabicl_hvg_gene_{d}/predictions
-   "TabICL-HVG-pca50": tabicl_hvg_pca50_{d}/predictions
-   "TabICL-HVG-pca200": tabicl_hvg_pca200_{d}/predictions
-   "CatBoost-HVG-gene": catboost_hvg_gene_{d}/predictions
-   "CatBoost-HVG-pca50": catboost_hvg_pca50_{d}/predictions
-   "CatBoost-HVG-pca200": catboost_hvg_pca200_{d}/predictions
-   ```
-2. **Re-run cell-eval** via `submit_cell_eval_hvg.sh` (output to `openproblems_hvg/cell_eval_sweep/` to keep previous results)
-3. **Update notebook** and research log with sweep results
-4. **Key question**: does gene-level (no PCA bottleneck on Y) beat pca100 on HVG, mirroring the v7 ablation finding?
+## Current Status (2026-04-07)
+
+### Completed experiments
+
+All results are final and available in `openproblems_hvg/cell_eval/`.
+
+| Model | Matching | pearson_delta | de_spearman | Status |
+|-------|----------|--------------|-------------|--------|
+| TabICL-HVG-pca100 | OT (POT) | **0.519** | **0.632** | Best overall |
+| CatBoost-HVG-pca100 | OT (POT) | 0.507 | 0.603 | Competitive, faster |
+| NB-MLP-HVG-pca100 | OT | 0.460 | 0.038 | Good correlation, no DE specificity |
+| STACK-HVG | — | 0.441 | 0.487 | Best DEG overlap + direction |
+| TabICL-HVG-pca100 | NN | 0.434 | 0.579 | OT clearly better |
+| CatBoost-HVG-pca100 | NN | 0.417 | 0.490 | OT clearly better |
+
+### Open questions / next steps
+
+1. **NB-MLP DE specificity**: The model achieves good pearson_delta (above STACK) but near-zero de_spearman — the single hidden layer smooths gene-specific effects. Possible fixes: deeper/wider MLP, gene-group heads, or a hybrid approach combining PCA-component prediction with NB loss.
+2. **NB-MLP hyperparameter tuning**: Current results are with defaults (1×256, 200 epochs, lr=1e-3). Systematic sweep not yet done.
+3. **Full-gene cell-eval**: Only run for STACK + TabICL PCA sweep. Could extend to CatBoost and NB-MLP on full genes if needed.

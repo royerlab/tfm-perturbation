@@ -17,8 +17,7 @@ from typing import Any
 
 import numpy as np
 import torch
-from scipy.optimize import linear_sum_assignment
-from scipy.spatial.distance import cdist
+import ot
 from sklearn.decomposition import PCA
 from sklearn.metrics import r2_score
 from sklearn.neighbors import NearestNeighbors
@@ -168,13 +167,11 @@ class TabICLCellMatchModel(BaseModel):
         target_pca: np.ndarray,
         max_size: int = 2000,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Optimal transport matching via linear sum assignment.
+        """OT matching via POT exact solver (network simplex).
 
-        Subsamples source to *max_size* if needed.
-
-        Returns
-        -------
-        src_idx, tgt_idx : arrays of matched indices (equal length).
+        Computes the exact optimal transport plan between source and target
+        control cells in PCA space using uniform marginals. The sparse
+        transport plan naturally yields ~1-to-1 matching.
         """
         n_src = len(source_pca)
         if n_src > max_size:
@@ -185,8 +182,19 @@ class TabICLCellMatchModel(BaseModel):
             src_subset = np.arange(n_src)
             source_sub = source_pca
 
-        cost = cdist(source_sub, target_pca, metric="euclidean")
-        row_ind, col_ind = linear_sum_assignment(cost)
+        # Cost matrix: squared euclidean (POT convention)
+        M = ot.dist(source_sub, target_pca, metric="sqeuclidean")
+        M = M / M.max()  # normalize for numerical stability
+
+        # Uniform marginals
+        a = np.ones(len(source_sub), dtype=np.float64) / len(source_sub)
+        b = np.ones(len(target_pca), dtype=np.float64) / len(target_pca)
+
+        # Exact OT plan (sparse)
+        T = ot.emd(a, b, M)
+
+        # Extract matched pairs from non-zero entries
+        row_ind, col_ind = np.nonzero(T)
         return src_subset[row_ind], col_ind
 
     # ------------------------------------------------------------------

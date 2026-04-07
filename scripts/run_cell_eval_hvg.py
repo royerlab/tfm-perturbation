@@ -38,8 +38,17 @@ MODELS: dict[str, dict[str, Path]] = {
     "TabICL-HVG-pca100": {
         d: OUTPUT_ROOT / f"tabicl_hvg_pca100_{d}" / "predictions" for d in DONORS
     },
+    "TabICL-HVG-pca100-NN": {
+        d: OUTPUT_ROOT / f"tabicl_hvg_pca100_nn_{d}" / "predictions" for d in DONORS
+    },
     "CatBoost-HVG-pca100": {
         d: OUTPUT_ROOT / f"catboost_hvg_pca100_{d}" / "predictions" for d in DONORS
+    },
+    "CatBoost-HVG-pca100-NN": {
+        d: OUTPUT_ROOT / f"catboost_hvg_pca100_nn_{d}" / "predictions" for d in DONORS
+    },
+    "NB-MLP-HVG-pca100": {
+        d: OUTPUT_ROOT / f"nb_hvg_pca100_{d}" / "predictions" for d in DONORS
     },
 }
 

@@ -1,0 +1,32 @@
+# NB cell-match: cross-cell-type drug response prediction with NB regressor MLP
+_target_: ops_multi_modal.models.transcriptomics.nb_cellmatch.NBCellMatchModel
+modality: transcriptomics
+
+# Data
+data_file_path: ???
+source_cell_type: ???
+target_cell_types: ???
+cell_type_col: broad_cell_class
+drug_col: sm_name
+control_label: "Dimethyl Sulfoxide"
+
+# Matching
+matching_method: ot
+ot_max_size: 2000
+n_pca: 50
+
+# MLP architecture
+hidden_dims: [256]
+dropout: 0.1
+
+# Training
+lr: 0.001
+weight_decay: 0.00001
+n_epochs: 200
+train_batch_size: 256
+
+# train.py compatibility
+batch_size: 128
+max_epochs: 1
+accelerator: auto
+devices: auto
