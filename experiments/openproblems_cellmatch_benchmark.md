@@ -326,6 +326,7 @@ openproblems_hvg/                          # HVG results (separate)
 | 2026-04-06 | New model: NB-MLP CellMatch — MLP with NB loss, first HVG run complete (R²=0.193) |
 | 2026-04-06 | Cell-eval completed for 6 models (STACK, TabICL OT/NN, CatBoost OT/NN, NB-MLP) |
 | 2026-04-07 | Gene-level HVG approach dropped (wall-time exceeded). Research log finalized |
+| 2026-04-08 | Context cell count sweep: subsampled data prep, 36 SLURM jobs (TabICL + CatBoost + STACK × 4 fracs × 3 donors), cell-eval submitted |
 
 ---
 
@@ -474,11 +475,11 @@ Full sweep of TabICL and CatBoost on HVG (5k genes) across 4 prediction modes.
 
 ---
 
-## Current Status (2026-04-07)
+## Current Status (2026-04-08)
 
 ### Completed experiments
 
-All results are final and available in `openproblems_hvg/cell_eval/`.
+All baseline results are final and available in `openproblems_hvg/cell_eval/`. Context cell count sweep predictions complete; cell-eval running.
 
 | Model | Matching | pearson_delta | de_spearman | Status |
 |-------|----------|--------------|-------------|--------|
@@ -494,3 +495,111 @@ All results are final and available in `openproblems_hvg/cell_eval/`.
 1. **NB-MLP DE specificity**: The model achieves good pearson_delta (above STACK) but near-zero de_spearman — the single hidden layer smooths gene-specific effects. Possible fixes: deeper/wider MLP, gene-group heads, or a hybrid approach combining PCA-component prediction with NB loss.
 2. **NB-MLP hyperparameter tuning**: Current results are with defaults (1×256, 200 epochs, lr=1e-3). Systematic sweep not yet done.
 3. **Full-gene cell-eval**: Only run for STACK + TabICL PCA sweep. Could extend to CatBoost and NB-MLP on full genes if needed.
+
+---
+
+## Context Cell Count Sweep (2026-04-08)
+
+### Motivation
+
+Measure how model performance degrades as fewer source cells are available "in context". All subsampling is done at the data level — no model code changes. Existing full-data runs serve as the 1.0 baseline.
+
+### Sweep fractions
+
+`[0.1, 0.25, 0.5, 0.75]` (+ existing runs as 1.0 baseline)
+
+### Data subsampling
+
+**Script**: `scripts/prepare_openproblems_hvg_subsample.py` (seed=42)
+
+For each donor × fraction:
+- **TabICL/CatBoost**: Load `{Donor}_hvg.h5ad`, subsample source control cells (T cells + DMSO) to `fraction × n_source_ctrl`, keep all other cells (drug-treated source, all target cells) intact. Output: `{Donor}_hvg_sub{frac}.h5ad`.
+- **STACK**: Load `{Donor}_hvg_context.h5ad`, subsample all cells to `fraction × n_total`. Output: `{Donor}_hvg_context_sub{frac}.h5ad`. Test files (`{Donor}_hvg_test.h5ad`) unchanged.
+
+All files written to same directory as originals.
+
+### Source control cell counts
+
+| Donor | Full (1.0) | 0.75 | 0.5 | 0.25 | 0.1 |
+|-------|-----------|------|-----|------|-----|
+| Donor_1 | 4,696 | 3,522 | 2,348 | 1,174 | 469 |
+| Donor_2 | 6,631 | 4,973 | 3,315 | 1,657 | 663 |
+| Donor_3 | 5,537 | 4,152 | 2,768 | 1,384 | 553 |
+
+### STACK context cell counts
+
+| Donor | Full (1.0) | 0.75 | 0.5 | 0.25 | 0.1 |
+|-------|-----------|------|-----|------|-----|
+| Donor_1 | 53,981 | 40,485 | 26,990 | 13,495 | 5,398 |
+| Donor_2 | 67,695 | 50,771 | 33,847 | 16,923 | 6,769 |
+| Donor_3 | 63,526 | 47,644 | 31,763 | 15,881 | 6,352 |
+
+### Jobs submitted
+
+| Sweep | Models | Jobs | SLURM IDs | Status |
+|-------|--------|------|-----------|--------|
+| TabICL + CatBoost | 2 × 3 donors × 4 fracs | 24 | 30160225–30160251 | Complete |
+| STACK | 3 donors × 4 fracs | 12 | 30160253–30160265 | Complete |
+| **Cell-eval** | 3 models × 4 fracs × 3 donors × 3 CTs | 1 | 30255856 | **Complete** |
+
+### Evaluation
+
+**Script**: `scripts/run_cell_eval_hvg_subsample.py`
+**Submitter**: `scripts/submit_cell_eval_subsample.sh`
+**Output**: `openproblems_hvg/cell_eval_subsample/`
+
+Ground truth is always the full (unsubsampled) donor files. Results include a `fraction` column for analysis.
+
+### Results — Mean metrics across donors and cell types
+
+| Model | Fraction | pearson_delta | de_spearman | de_spearman_lfc | direction_match | DE_recall | overlap@50 | pr_auc | discrim_cos | discrim_l1 | edist | mae |
+|-------|----------|--------------|-------------|-----------------|-----------------|-----------|-----------|--------|------------|-----------|-------|-----|
+| TabICL OT | 0.10 | 0.508 | 0.612 | 0.386 | 0.374 | 0.633 | 0.017 | 0.068 | 0.753 | 0.624 | 0.472 | 0.036 |
+| TabICL OT | 0.25 | 0.516 | 0.627 | 0.297 | 0.374 | 0.682 | 0.015 | 0.066 | 0.761 | 0.624 | 0.470 | 0.036 |
+| TabICL OT | 0.50 | 0.519 | 0.633 | 0.296 | 0.375 | 0.707 | 0.013 | 0.065 | 0.763 | 0.623 | 0.476 | 0.036 |
+| TabICL OT | 0.75 | 0.523 | 0.632 | 0.298 | 0.376 | 0.720 | 0.011 | 0.065 | 0.767 | 0.623 | 0.481 | 0.036 |
+| TabICL OT | **1.00** | **0.519** | **0.632** | **0.301** | **0.375** | **0.730** | **0.011** | **0.064** | **0.763** | **0.624** | **0.489** | **0.036** |
+| CatBoost OT | 0.10 | 0.489 | 0.565 | 0.076 | 0.360 | 0.576 | 0.010 | 0.075 | 0.698 | 0.578 | 0.385 | 0.037 |
+| CatBoost OT | 0.25 | 0.502 | 0.590 | 0.025 | 0.364 | 0.676 | 0.010 | 0.070 | 0.722 | 0.590 | 0.409 | 0.036 |
+| CatBoost OT | 0.50 | 0.506 | 0.602 | 0.070 | 0.365 | 0.716 | 0.013 | 0.065 | 0.731 | 0.594 | 0.403 | 0.036 |
+| CatBoost OT | 0.75 | 0.509 | 0.599 | 0.122 | 0.368 | 0.738 | 0.013 | 0.063 | 0.736 | 0.595 | 0.410 | 0.036 |
+| CatBoost OT | **1.00** | **0.507** | **0.603** | **0.154** | **0.367** | **0.750** | **0.012** | **0.062** | **0.732** | **0.594** | **0.410** | **0.036** |
+| STACK | 0.10 | 0.400 | 0.380 | 0.489 | 0.429 | 0.268 | 0.054 | 0.162 | 0.711 | 0.620 | 0.475 | 0.075 |
+| STACK | 0.25 | 0.425 | 0.479 | 0.475 | 0.419 | 0.247 | 0.068 | 0.169 | 0.715 | 0.623 | 0.479 | 0.074 |
+| STACK | 0.50 | 0.435 | 0.480 | 0.483 | 0.418 | 0.240 | 0.071 | 0.169 | 0.718 | 0.624 | 0.488 | 0.074 |
+| STACK | 0.75 | 0.439 | 0.482 | 0.479 | 0.419 | 0.241 | 0.068 | 0.167 | 0.713 | 0.624 | 0.522 | 0.074 |
+| STACK | **1.00** | **0.441** | **0.488** | **0.479** | **0.418** | **0.238** | **0.069** | **0.168** | **0.716** | **0.625** | **0.524** | **0.074** |
+
+### Key observations
+
+1. **All models are remarkably robust to context reduction.** TabICL loses only 2% pearson_delta going from 100% → 10% of source control cells (0.519 → 0.508). CatBoost drops 3.6% (0.507 → 0.489). Even at 10% context, both outperform STACK at 100%.
+
+2. **STACK is most sensitive to context size.** pearson_delta drops 9.3% (0.441 → 0.400) at 10%, and de_spearman drops 22% (0.487 → 0.380). This makes sense: STACK operates on raw cell populations, so fewer cells directly degrade its generative conditioning.
+
+3. **DE recall degrades more than correlation.** TabICL DE_recall drops from 0.730 → 0.634 (−13%) at 10% while pearson_delta barely moves. CatBoost shows a similar pattern (0.750 → 0.576, −23%). Fewer context cells reduce statistical power for detecting DE genes.
+
+4. **TabICL saturates early.** Performance at 25% context is within 1% of full data on pearson_delta (0.516 vs 0.519) and de_spearman (0.627 vs 0.632). Diminishing returns beyond ~25% of source cells.
+
+5. **CatBoost needs more context than TabICL.** CatBoost continues to improve from 25% to 75% on most metrics, while TabICL plateaus earlier. The gradient-boosted trees benefit more from additional training examples.
+
+6. **STACK's DEG overlap is stable.** overlap@50 stays ~0.054–0.071 across all fractions — the foundation model's gene-level predictions maintain structural DE patterns even with reduced context.
+
+### File layout (subsampled)
+
+```
+openproblems_hvg/
+├── tabicl_hvg_pca100_sub{0.1,0.25,0.5,0.75}_Donor_{1,2,3}/predictions/
+├── catboost_hvg_pca100_sub{0.1,0.25,0.5,0.75}_Donor_{1,2,3}/predictions/
+├── stack_hvg_sub{0.1,0.25,0.5,0.75}_Donor_{1,2,3}/
+└── cell_eval_subsample/
+```
+
+### New scripts
+
+| Script | Purpose |
+|--------|---------|
+| `scripts/prepare_openproblems_hvg_subsample.py` | Create subsampled h5ad files |
+| `scripts/run_cellmatch_context_sweep.sh` | SLURM sweep for TabICL + CatBoost |
+| `scripts/run_stack_context_sweep.sh` | SLURM sweep for STACK |
+| `scripts/run_cell_eval_hvg_subsample.py` | cell-eval driver for sweep predictions |
+| `scripts/submit_cell_eval_subsample.sh` | SLURM submitter for cell-eval |
