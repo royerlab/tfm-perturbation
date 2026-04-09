@@ -90,6 +90,13 @@ class TabICLCellMatchModel(BaseModel):
         ot_max_size: int = 2000,
         n_pca: int = 50,
         y_pca: bool = True,
+        ot_cost_metric: str = "sqeuclidean",
+        ot_cost_scale: bool = False,
+        ot_solver: str = "emd",
+        ot_reg: float = 0.1,
+        match_n_pca: int | None = None,
+        pca_whiten: bool = False,
+        scale_y: bool = False,
         tabicl_regressor: Mapping[str, Any] | None = None,
         log_progress_every_components: int = 10,
         # train.py compatibility stubs
@@ -111,6 +118,13 @@ class TabICLCellMatchModel(BaseModel):
         self.ot_max_size = ot_max_size
         self.n_pca = n_pca
         self.y_pca = y_pca
+        self.ot_cost_metric = ot_cost_metric
+        self.ot_cost_scale = ot_cost_scale
+        self.ot_solver = ot_solver
+        self.ot_reg = ot_reg
+        self.match_n_pca = match_n_pca
+        self.pca_whiten = pca_whiten
+        self.scale_y = scale_y
         self.tabicl_regressor_config = self._coerce_regressor_config(tabicl_regressor)
         self.log_progress_every_components = log_progress_every_components
 
@@ -166,12 +180,23 @@ class TabICLCellMatchModel(BaseModel):
         source_pca: np.ndarray,
         target_pca: np.ndarray,
         max_size: int = 2000,
+        cost_metric: str = "sqeuclidean",
+        cost_scale: bool = False,
+        solver: str = "emd",
+        reg: float = 0.1,
     ) -> tuple[np.ndarray, np.ndarray]:
-        """OT matching via POT exact solver (network simplex).
+        """OT matching via POT solver.
 
-        Computes the exact optimal transport plan between source and target
-        control cells in PCA space using uniform marginals. The sparse
-        transport plan naturally yields ~1-to-1 matching.
+        Parameters
+        ----------
+        cost_metric : str
+            Distance metric for cost matrix (``"sqeuclidean"`` or ``"cosine"``).
+        cost_scale : bool
+            If True, StandardScaler on PCA before computing cost.
+        solver : str
+            ``"emd"`` (exact) or ``"sinkhorn"`` (entropic regularization).
+        reg : float
+            Sinkhorn regularization epsilon (ignored for emd).
         """
         n_src = len(source_pca)
         if n_src > max_size:
@@ -182,19 +207,30 @@ class TabICLCellMatchModel(BaseModel):
             src_subset = np.arange(n_src)
             source_sub = source_pca
 
-        # Cost matrix: squared euclidean (POT convention)
-        M = ot.dist(source_sub, target_pca, metric="sqeuclidean")
+        # Optional scaling before cost computation
+        if cost_scale:
+            scaler = StandardScaler()
+            source_sub = scaler.fit_transform(source_sub)
+            target_pca = scaler.transform(target_pca)
+
+        # Cost matrix
+        M = ot.dist(source_sub, target_pca, metric=cost_metric)
         M = M / M.max()  # normalize for numerical stability
 
         # Uniform marginals
         a = np.ones(len(source_sub), dtype=np.float64) / len(source_sub)
         b = np.ones(len(target_pca), dtype=np.float64) / len(target_pca)
 
-        # Exact OT plan (sparse)
-        T = ot.emd(a, b, M)
+        if solver == "sinkhorn":
+            T = ot.sinkhorn(a, b, M, reg=reg)
+            # Dense plan: extract best match per target cell (argmax per column)
+            col_ind = np.arange(T.shape[1])
+            row_ind = T.argmax(axis=0)
+        else:
+            # Exact OT plan (sparse)
+            T = ot.emd(a, b, M)
+            row_ind, col_ind = np.nonzero(T)
 
-        # Extract matched pairs from non-zero entries
-        row_ind, col_ind = np.nonzero(T)
         return src_subset[row_ind], col_ind
 
     # ------------------------------------------------------------------
@@ -372,28 +408,50 @@ class TabICLCellMatchModel(BaseModel):
             # --- Shared PCA on control cells ---
             # adata.X is already log-normalized; fit PCA directly.
             combined = np.vstack([src_ctrl_dense, tgt_ctrl_dense])
-            pca = PCA(n_components=self.n_pca)
-            pca.fit(combined)
+            pred_pca = PCA(n_components=self.n_pca)
+            pred_pca.fit(combined)
             log.info(
-                "Shared PCA: %d components, %.1f%% variance",
+                "Prediction PCA: %d components, %.1f%% variance",
                 self.n_pca,
-                pca.explained_variance_ratio_.sum() * 100,
+                pred_pca.explained_variance_ratio_.sum() * 100,
             )
 
-            src_ctrl_pca = pca.transform(src_ctrl_dense)
-            tgt_ctrl_pca = pca.transform(tgt_ctrl_dense)
+            # Separate matching PCA if configured
+            use_separate_match_pca = (
+                self.match_n_pca is not None or self.pca_whiten
+            )
+            if use_separate_match_pca:
+                match_n = self.match_n_pca or self.n_pca
+                match_pca = PCA(n_components=match_n, whiten=self.pca_whiten)
+                match_pca.fit(combined)
+                log.info(
+                    "Matching PCA: %d components, whiten=%s, %.1f%% variance",
+                    match_n, self.pca_whiten,
+                    match_pca.explained_variance_ratio_.sum() * 100,
+                )
+            else:
+                match_pca = pred_pca
+
+            src_ctrl_pca = pred_pca.transform(src_ctrl_dense)
+            tgt_ctrl_pca = pred_pca.transform(tgt_ctrl_dense)
+            src_ctrl_match = match_pca.transform(src_ctrl_dense)
+            tgt_ctrl_match = match_pca.transform(tgt_ctrl_dense)
 
             src_drug_pca: dict[str, np.ndarray] = {}
             for drug in eval_drugs:
-                src_drug_pca[drug] = pca.transform(src_drug_cells[drug])
+                src_drug_pca[drug] = pred_pca.transform(src_drug_cells[drug])
 
-            # --- Match ---
+            # --- Match (using matching PCA space) ---
             t0 = time.perf_counter()
             if self.matching_method == "nn":
-                src_idx, tgt_idx = self._match_nn(src_ctrl_pca, tgt_ctrl_pca)
+                src_idx, tgt_idx = self._match_nn(src_ctrl_match, tgt_ctrl_match)
             elif self.matching_method == "ot":
                 src_idx, tgt_idx = self._match_ot(
-                    src_ctrl_pca, tgt_ctrl_pca, self.ot_max_size
+                    src_ctrl_match, tgt_ctrl_match, self.ot_max_size,
+                    cost_metric=self.ot_cost_metric,
+                    cost_scale=self.ot_cost_scale,
+                    solver=self.ot_solver,
+                    reg=self.ot_reg,
                 )
             else:
                 raise ValueError(
@@ -412,17 +470,28 @@ class TabICLCellMatchModel(BaseModel):
             else:
                 Y_train = tgt_ctrl_dense[tgt_idx]
 
+            # --- Optional Y scaling ---
+            y_scaler = None
+            if self.scale_y:
+                y_scaler = StandardScaler()
+                Y_train = y_scaler.fit_transform(Y_train)
+
             # --- TabICL prediction ---
             t0 = time.perf_counter()
             # Predict for all drugs + ctrl in one pass
             test_dict = {**src_drug_pca, "__ctrl__": src_ctrl_pca}
             pca_preds = self._predict_per_component(X_train, Y_train, test_dict)
+
+            # Inverse Y scaling if applied
+            if y_scaler is not None:
+                for key in pca_preds:
+                    pca_preds[key] = y_scaler.inverse_transform(pca_preds[key])
             log.info("TabICL prediction done in %.1fs", time.perf_counter() - t0)
 
             # --- Map predictions to gene space → pseudobulk logFC ---
             if self.y_pca:
                 # Inverse PCA returns to the same log-normalized space as adata.X.
-                pred_ctrl = pca.inverse_transform(pca_preds["__ctrl__"])
+                pred_ctrl = pred_pca.inverse_transform(pca_preds["__ctrl__"])
             else:
                 # Already in gene space — no inverse transform needed.
                 pred_ctrl = pca_preds["__ctrl__"]
@@ -432,7 +501,7 @@ class TabICLCellMatchModel(BaseModel):
             pred_lognorm: dict[str, np.ndarray] = {}
             for drug in eval_drugs:
                 if self.y_pca:
-                    pred_drug = pca.inverse_transform(pca_preds[drug])
+                    pred_drug = pred_pca.inverse_transform(pca_preds[drug])
                 else:
                     pred_drug = pca_preds[drug]
                 pred_lognorm[drug] = pred_drug

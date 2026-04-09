@@ -14,6 +14,14 @@ control_label: "Dimethyl Sulfoxide"
 matching_method: ot
 ot_max_size: 2000
 n_pca: 50
+y_pca: true
+ot_cost_metric: sqeuclidean
+ot_cost_scale: false
+ot_solver: emd
+ot_reg: 0.1
+match_n_pca: null
+pca_whiten: false
+scale_y: false
 
 # TabICL regressor
 tabicl_regressor:
