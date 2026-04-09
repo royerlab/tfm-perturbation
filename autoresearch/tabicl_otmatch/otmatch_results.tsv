@@ -1,11 +1,14 @@
 exp_id	key_params	val_r2	val_pearson	test_r2	test_pearson	n_runs	status	source	ot_max_size	n_pca	ot_cost_metric	ot_cost_scale	ot_solver	ot_reg	match_n_pca	pca_whiten	scale_y	n_estimators
-0	ot_cost_metric=cosine	0.311463	0.559178	0.279977	0.534133	2	keep	autoresearch	2000	100	cosine	false	emd	0.1	null	false	false	8
-1	ot_cost_scale=true	0.311463	0.559178	0.279977	0.534133	2	keep	autoresearch	2000	100	sqeuclidean	true	emd	0.1	null	false	false	8
-2	ot_max_size=4000	0.290115	0.538846	0.266821	0.514378	3	keep	autoresearch	4000	100	sqeuclidean	false	emd	0.1	null	false	false	8
-3	ot_max_size=3000	0.289553	0.538198	0.266417	0.513356	3	keep	autoresearch	3000	100	sqeuclidean	false	emd	0.1	null	false	false	8
-4	defaults	0.289225	0.537357	0.265525	0.512853	3	keep	baseline	2000	100					null			
+0	pca_whiten=true, n_estimators=32	0.310087	0.549473	0.251793	0.505638	1	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1	null	true	false	32
+1	ot_max_size=4000	0.290115	0.538846	0.266821	0.514378	3	keep	autoresearch	4000	100	sqeuclidean	false	emd	0.1	null	false	false	8
+2	ot_max_size=3000	0.289553	0.538198	0.266417	0.513356	3	keep	autoresearch	3000	100	sqeuclidean	false	emd	0.1	null	false	false	8
+3	n_estimators=32	0.289235	0.537484	0.26562	0.512983	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1	null	false	false	32
+4	ot_cost_scale=true	0.289233	0.537368	0.26553	0.512862	3	keep	autoresearch	2000	100	sqeuclidean	true	emd	0.1	null	false	false	8
 5	pca_whiten=true	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1	null	true	false	8
-6	defaults	0.289142	0.537298	0.265494	0.512821	9	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1	null	false	false	8
-7	ot_max_size=8000	0.28855	0.538232	0.265043	0.513269	3	keep	autoresearch	8000	100	sqeuclidean	false	emd	0.1	null	false	false	8
-8	ot_max_size=1000	0.287985	0.535842	0.264444	0.51047	3	keep	autoresearch	1000	100	sqeuclidean	false	emd	0.1	null	false	false	8
-9	ot_max_size=500	0.282914	0.530778	0.259952	0.505476	3	keep	autoresearch	500	100	sqeuclidean	false	emd	0.1	null	false	false	8
+6	defaults	0.289225	0.537357	0.265525	0.512853	3	keep	baseline	2000	100					null			
+7	ot_cost_metric=cosine	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	cosine	false	emd	0.1	null	false	false	8
+8	defaults	0.289142	0.537298	0.265494	0.512821	9	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1	null	false	false	8
+9	ot_cost_metric=cosine, ot_cost_scale=true	0.288974	0.537181	0.265434	0.512758	3	keep	autoresearch	2000	100	cosine	true	emd	0.1	null	false	false	8
+10	ot_max_size=8000	0.28855	0.538232	0.265043	0.513269	3	keep	autoresearch	8000	100	sqeuclidean	false	emd	0.1	null	false	false	8
+11	ot_max_size=1000	0.287985	0.535842	0.264444	0.51047	3	keep	autoresearch	1000	100	sqeuclidean	false	emd	0.1	null	false	false	8
+12	ot_max_size=500	0.282914	0.530778	0.259952	0.505476	3	keep	autoresearch	500	100	sqeuclidean	false	emd	0.1	null	false	false	8
