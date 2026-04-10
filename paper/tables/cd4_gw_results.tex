@@ -1,0 +1,20 @@
+\begin{table}[t]
+\caption{Genome-wide CD4$^{+}$ T~cell screen. Models evaluated across two donors with 5-fold CV. Values are mean $\pm$ std. Best learned model per column in \textbf{bold}; Mean and Bootstrap are reference baselines.}
+\label{tab:cd4_gw}
+\centering
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Model & Rel.~MSE$\downarrow$ & Cosine$\uparrow$ & AUROC$\uparrow$ & Recall@10$\uparrow$ \\
+\midrule
+Mean Baseline & 0.966\tiny{$\pm$0.008} & 0.066\tiny{$\pm$0.104} & 0.500\tiny{$\pm$0.001} & 0.004\tiny{$\pm$0.000} \\
+Bootstrap & 0.176\tiny{$\pm$0.016} & 0.917\tiny{$\pm$0.004} & 0.976\tiny{$\pm$0.001} & 0.607\tiny{$\pm$0.013} \\
+\midrule
+CatBoost & 0.931\tiny{$\pm$0.013} & 0.076\tiny{$\pm$0.018} & 0.531\tiny{$\pm$0.008} & 0.012\tiny{$\pm$0.002} \\
+PRESAGE & 0.980\tiny{$\pm$0.010} & -0.123\tiny{$\pm$0.093} & 0.507\tiny{$\pm$0.008} & 0.017\tiny{$\pm$0.001} \\
+scGPT & 0.992\tiny{$\pm$0.001} & -0.161\tiny{$\pm$0.020} & 0.500\tiny{$\pm$0.002} & 0.016\tiny{$\pm$0.001} \\
+scLAMBDA & 0.968\tiny{$\pm$0.012} & -0.251\tiny{$\pm$0.040} & 0.514\tiny{$\pm$0.005} & 0.007\tiny{$\pm$0.001} \\
+TabICL & \textbf{0.828\tiny{$\pm$0.056}} & \textbf{0.262\tiny{$\pm$0.069}} & \textbf{0.564\tiny{$\pm$0.021}} & \textbf{0.078\tiny{$\pm$0.009}} \\
+\bottomrule
+\end{tabular}
+\end{table}

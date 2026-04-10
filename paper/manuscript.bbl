@@ -1,0 +1,55 @@
+\begin{thebibliography}{6}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Bühler et~al.(2026)Bühler, Purucker, and Hutter]{Buhler2026-da}
+M.~Bühler, L.~Purucker, and F.~Hutter.
+\newblock Causal data augmentation for robust fine-tuning of tabular foundation
+  models.
+\newblock \emph{arXiv [cs.LG]}, Jan. 2026.
+
+\bibitem[Dong et~al.(2026)Dong, Adduri, Gautam, Carpenter, Shah, Ricci-Tam,
+  Kluger, Burke, and Roohani]{Dong2026.01.09.698608}
+M.~Dong, A.~Adduri, D.~Gautam, C.~Carpenter, R.~Shah, C.~Ricci-Tam, Y.~Kluger,
+  D.~P. Burke, and Y.~H. Roohani.
+\newblock Stack: In-context learning of single-cell biology.
+\newblock \emph{bioRxiv}, 2026.
+\newblock \doi{10.64898/2026.01.09.698608}.
+\newblock URL
+  \url{https://www.biorxiv.org/content/early/2026/01/09/2026.01.09.698608}.
+
+\bibitem[Feuer et~al.(2024)Feuer, Schirrmeister, Cherepanova, Hegde, Hutter,
+  Goldblum, Cohen, and White]{Feuer2024-su}
+B.~Feuer, R.~T. Schirrmeister, V.~Cherepanova, C.~Hegde, F.~Hutter,
+  M.~Goldblum, N.~Cohen, and C.~White.
+\newblock {TuneTables}: Context optimization for scalable prior-data fitted
+  networks.
+\newblock \emph{arXiv [cs.LG]}, Feb. 2024.
+
+\bibitem[Qu et~al.(2026)Qu, Holzmüller, Varoquaux, and Morvan]{Qu2026-oa}
+J.~Qu, D.~Holzmüller, G.~Varoquaux, and M.~L. Morvan.
+\newblock {TabICLv2}: A better, faster, scalable, and open tabular foundation
+  model.
+\newblock \emph{arXiv [cs.LG]}, Feb. 2026.
+
+\bibitem[Swelam et~al.(2025)Swelam, Purucker, Robertson, Raum, Boedecker, and
+  Hutter]{Swelam2025-eo}
+O.~Swelam, L.~Purucker, J.~Robertson, H.~Raum, J.~Boedecker, and F.~Hutter.
+\newblock Does {TabPFN} understand causal structures?
+\newblock \emph{arXiv [cs.LG]}, Nov. 2025.
+
+\bibitem[Zhu et~al.(2025)Zhu, Dann, Yan, Retana, Goto, Guitche, Petersen, Ota,
+  Pritchard, and Marson]{Zhu2025.12.23.696273}
+R.~Zhu, E.~Dann, J.~Yan, J.~R. Retana, R.~Goto, R.~C. Guitche, L.~K. Petersen,
+  M.~Ota, J.~K. Pritchard, and A.~Marson.
+\newblock Genome-scale perturb-seq in primary human cd4+ t cells maps
+  context-specific regulators of t cell programs and human immune traits.
+\newblock \emph{bioRxiv}, 2025.
+\newblock \doi{10.64898/2025.12.23.696273}.
+\newblock URL
+  \url{https://www.biorxiv.org/content/early/2025/12/24/2025.12.23.696273}.
+
+\end{thebibliography}

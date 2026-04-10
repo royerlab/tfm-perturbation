@@ -126,3 +126,27 @@ logger:
 ### scGPT ExprDecoder is `model.decoder`, not `model.expr_decoder`
 **Problem:** The expression prediction head in scGPT's TransformerModel is stored as `self.decoder` (an `ExprDecoder` instance), not `self.expr_decoder`.
 **Fix:** Use `model.decoder(hidden_states)["pred"]` to get predicted expression values.
+
+## Paper Figures & Tables (2026-04-10)
+
+### Bootstrap MSE measures experimental noise, not an oracle upper bound
+**Problem:** Bootstrap has worse Rel. MSE than TabICL on HepG2 (0.608 vs 0.421). Confusing because Bootstrap IS an oracle that uses the actual test perturbation's cells.
+**Root cause:** Bootstrap (`BootstrapErrorModel`) hierarchically resamples cells for each perturbation and computes a SINGLE noisy pseudobulk replicate. With median 46 cells/perturbation in HepG2 (no batch structure), a single resample deviates meaningfully from the full-data mean. The bootstrap MSE quantifies **experimental noise** — how much a cell-level resample deviates from the complete pseudobulk.
+**Why TabICL beats it:** TabICL learns the perturbation manifold from training data. Its predictions are effectively denoised — exploiting the structure that similar perturbations have similar effects. This lets it predict the true full-data treatment effect more accurately than a single noisy cell resample.
+**Takeaway:** For MSE, bootstrap measures the noise floor (not an oracle). Models CAN and SHOULD beat it by learning smooth perturbation structure. For cosine/AUROC/Recall (ranking metrics), bootstrap remains the positive control because it produces realistic profiles preserving neighborhood structure.
+
+### CatBoost perturbseq results missing
+**Problem:** `catboost_perturb_seq/` directories have empty `logs/` folders. Only `catboost_topmodalities/` (multi-modal) has complete JSON metrics.
+**Consequence:** The combined boxplot figure mixes feature types: CatBoost uses multi-modal features while all other models use Perturb-seq only.
+
+### Result directory dataset name conventions
+**Problem:** CatBoost uses shortened dataset names (e.g., `k562_essential` instead of `replogle_k562_essential_unfiltered`). Other models use full names.
+**Fix:** Map via `DATASET_ALIASES` dict in plotting scripts.
+
+### LaTeX compilation requires sandbox bypass
+**Problem:** `pdflatex` fails under the default sandbox with `pivot_root: Invalid argument`.
+**Fix:** Use `dangerouslyDisableSandbox: true` for all LaTeX compilation commands.
+
+### Missing bib entries
+**Problem:** `references.bib` only has 4 entries (Feuer, Swelam, Buhler, Qu). Dataset/model citations (Nadig, Replogle, Zhu, Connell, Cui, Lotfollahi) are missing. Using `\citet{}` causes undefined reference warnings.
+**Fix:** Use plain text references (e.g., "Nadig et al.") in the appendix until bib entries are added.

@@ -1,0 +1,40 @@
+\begin{table}[t]
+\caption{Pseudobulk perturbation prediction across five Perturb-seq datasets (multi-modal features). Values are mean $\pm$ std across 5-fold CV. Best model per row in \textbf{bold}; Mean and Bootstrap are control baselines.}
+\label{tab:pseudobulk_multimodal}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcc@{\hspace{8pt}}ccc}
+\toprule
+Dataset & Mean Baseline & Bootstrap & CatBoost & PRESAGE & TabICL \\
+\midrule
+\multicolumn{6}{l}{\textit{Rel.~MSE$\downarrow$}} \\
+Nadig HepG2 & 0.810\tiny{$\pm$0.010} & 0.608\tiny{$\pm$0.028} & 0.671\tiny{$\pm$0.015} & 0.605\tiny{$\pm$0.015} & \textbf{0.594\tiny{$\pm$0.017}} \\
+Nadig Jurkat & 0.903\tiny{$\pm$0.007} & 0.457\tiny{$\pm$0.015} & 0.773\tiny{$\pm$0.011} & 0.675\tiny{$\pm$0.030} & \textbf{0.591\tiny{$\pm$0.020}} \\
+Replogle K562 Essential & 0.913\tiny{$\pm$0.002} & 0.310\tiny{$\pm$0.007} & 0.754\tiny{$\pm$0.005} & 0.653\tiny{$\pm$0.009} & \textbf{0.518\tiny{$\pm$0.029}} \\
+Replogle K562 GW & 0.980\tiny{$\pm$0.001} & 0.448\tiny{$\pm$0.010} & 0.906\tiny{$\pm$0.004} & 0.824\tiny{$\pm$0.015} & \textbf{0.639\tiny{$\pm$0.026}} \\
+Replogle RPE1 Essential & 0.696\tiny{$\pm$0.015} & 0.320\tiny{$\pm$0.008} & 0.629\tiny{$\pm$0.025} & 0.581\tiny{$\pm$0.041} & \textbf{0.484\tiny{$\pm$0.036}} \\
+\midrule
+\multicolumn{6}{l}{\textit{Cosine$\uparrow$}} \\
+Nadig HepG2 & 0.005\tiny{$\pm$0.008} & 0.894\tiny{$\pm$0.007} & 0.339\tiny{$\pm$0.027} & 0.288\tiny{$\pm$0.037} & \textbf{0.358\tiny{$\pm$0.022}} \\
+Nadig Jurkat & -0.061\tiny{$\pm$0.022} & 0.855\tiny{$\pm$0.007} & 0.304\tiny{$\pm$0.014} & 0.309\tiny{$\pm$0.048} & \textbf{0.347\tiny{$\pm$0.022}} \\
+Replogle K562 Essential & 0.015\tiny{$\pm$0.023} & 0.877\tiny{$\pm$0.005} & 0.431\tiny{$\pm$0.012} & 0.395\tiny{$\pm$0.008} & \textbf{0.475\tiny{$\pm$0.023}} \\
+Replogle K562 GW & -0.084\tiny{$\pm$0.008} & 0.895\tiny{$\pm$0.003} & 0.188\tiny{$\pm$0.021} & 0.145\tiny{$\pm$0.024} & \textbf{0.404\tiny{$\pm$0.019}} \\
+Replogle RPE1 Essential & -0.117\tiny{$\pm$0.036} & 0.836\tiny{$\pm$0.012} & 0.411\tiny{$\pm$0.053} & 0.422\tiny{$\pm$0.051} & \textbf{0.545\tiny{$\pm$0.056}} \\
+\midrule
+\multicolumn{6}{l}{\textit{AUROC$\uparrow$}} \\
+Nadig HepG2 & 0.499\tiny{$\pm$0.008} & 0.965\tiny{$\pm$0.003} & 0.795\tiny{$\pm$0.011} & 0.780\tiny{$\pm$0.007} & \textbf{0.804\tiny{$\pm$0.008}} \\
+Nadig Jurkat & 0.499\tiny{$\pm$0.006} & 0.969\tiny{$\pm$0.002} & 0.796\tiny{$\pm$0.010} & 0.781\tiny{$\pm$0.013} & \textbf{0.821\tiny{$\pm$0.016}} \\
+Replogle K562 Essential & 0.499\tiny{$\pm$0.013} & 0.976\tiny{$\pm$0.002} & 0.849\tiny{$\pm$0.007} & 0.835\tiny{$\pm$0.013} & \textbf{0.866\tiny{$\pm$0.019}} \\
+Replogle K562 GW & 0.501\tiny{$\pm$0.001} & 0.950\tiny{$\pm$0.001} & 0.625\tiny{$\pm$0.007} & 0.639\tiny{$\pm$0.005} & \textbf{0.756\tiny{$\pm$0.014}} \\
+Replogle RPE1 Essential & 0.506\tiny{$\pm$0.009} & 0.979\tiny{$\pm$0.001} & 0.816\tiny{$\pm$0.015} & 0.798\tiny{$\pm$0.017} & \textbf{0.822\tiny{$\pm$0.031}} \\
+\midrule
+\multicolumn{6}{l}{\textit{Recall@10$\uparrow$}} \\
+Nadig HepG2 & 0.023\tiny{$\pm$0.002} & 0.513\tiny{$\pm$0.011} & 0.256\tiny{$\pm$0.011} & 0.255\tiny{$\pm$0.015} & \textbf{0.269\tiny{$\pm$0.012}} \\
+Nadig Jurkat & 0.027\tiny{$\pm$0.004} & 0.525\tiny{$\pm$0.018} & 0.234\tiny{$\pm$0.021} & 0.264\tiny{$\pm$0.017} & \textbf{0.295\tiny{$\pm$0.025}} \\
+Replogle K562 Essential & 0.030\tiny{$\pm$0.005} & 0.582\tiny{$\pm$0.010} & 0.301\tiny{$\pm$0.009} & 0.314\tiny{$\pm$0.013} & \textbf{0.391\tiny{$\pm$0.019}} \\
+Replogle K562 GW & 0.005\tiny{$\pm$0.001} & 0.299\tiny{$\pm$0.005} & 0.066\tiny{$\pm$0.003} & 0.072\tiny{$\pm$0.005} & \textbf{0.211\tiny{$\pm$0.007}} \\
+Replogle RPE1 Essential & 0.045\tiny{$\pm$0.005} & 0.640\tiny{$\pm$0.009} & 0.315\tiny{$\pm$0.016} & 0.282\tiny{$\pm$0.016} & \textbf{0.390\tiny{$\pm$0.030}} \\
+\bottomrule
+\end{tabular}
+\end{table}

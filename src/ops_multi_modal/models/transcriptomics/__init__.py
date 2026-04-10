@@ -94,3 +94,12 @@ try:
     __all__.append("NBCellMatchModel")
 except ImportError:
     pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.tabpfn_cellmatch import (  # noqa: F401
+        TabPFNCellMatchModel,
+    )
+
+    __all__.append("TabPFNCellMatchModel")
+except ImportError:
+    pass
