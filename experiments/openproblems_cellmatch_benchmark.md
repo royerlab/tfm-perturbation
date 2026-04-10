@@ -327,6 +327,7 @@ openproblems_hvg/                          # HVG results (separate)
 | 2026-04-06 | Cell-eval completed for 6 models (STACK, TabICL OT/NN, CatBoost OT/NN, NB-MLP) |
 | 2026-04-07 | Gene-level HVG approach dropped (wall-time exceeded). Research log finalized |
 | 2026-04-08 | Context cell count sweep: subsampled data prep, 36 SLURM jobs (TabICL + CatBoost + STACK × 4 fracs × 3 donors), cell-eval submitted |
+| 2026-04-09 | 2k HVG experiment (matching STACK paper protocol): data prep, 9 model jobs, cell-eval complete. Confirms gene selection explains metric gap vs paper |
 
 ---
 
@@ -603,3 +604,54 @@ openproblems_hvg/
 | `scripts/run_stack_context_sweep.sh` | SLURM sweep for STACK |
 | `scripts/run_cell_eval_hvg_subsample.py` | cell-eval driver for sweep predictions |
 | `scripts/submit_cell_eval_subsample.sh` | SLURM submitter for cell-eval |
+
+---
+
+## 2k HVG Evaluation — Matching STACK Paper Protocol (2026-04-09)
+
+### Motivation
+
+The STACK paper states: *"All metrics were computed on top 2000 log-normalized highly variable genes, identified from the concatenation of target and query data."* Our standard pipeline uses 5000 HVGs. This experiment tests whether the gene count difference explains metric discrepancies vs the paper.
+
+### Data preparation
+
+**Script**: `scripts/prepare_openproblems_hvg2k.py` — same as `prepare_openproblems_hvg.py` but with `n_top_genes=2000` and `_hvg2k` suffix.
+
+### Results — 2k vs 5k HVG (mean across donors and cell types)
+
+| Model | Gene set | pearson_delta | de_spearman | de_spearman_lfc | direction_match | DE_recall | overlap@50 | pr_auc | discrim_cos | discrim_l1 | edist | mae |
+|-------|----------|--------------|-------------|-----------------|-----------------|-----------|-----------|--------|------------|-----------|-------|-----|
+| TabICL OT | 5k | 0.519 | 0.632 | 0.301 | 0.375 | 0.730 | 0.011 | 0.064 | 0.763 | 0.624 | 0.489 | 0.036 |
+| TabICL OT | **2k** | **0.564** | **0.667** | **0.417** | **0.463** | **0.749** | **0.023** | **0.110** | 0.763 | **0.637** | **0.543** | 0.050 |
+| CatBoost OT | 5k | 0.507 | 0.603 | 0.154 | 0.367 | 0.750 | 0.012 | 0.062 | 0.732 | 0.594 | 0.410 | 0.036 |
+| CatBoost OT | **2k** | **0.553** | **0.642** | **0.280** | **0.456** | **0.764** | **0.025** | **0.106** | 0.731 | **0.603** | **0.481** | 0.051 |
+| STACK | 5k | 0.441 | 0.488 | 0.479 | 0.418 | 0.238 | 0.069 | 0.168 | 0.716 | 0.625 | 0.524 | 0.074 |
+| STACK | **2k** | **0.476** | **0.525** | **0.490** | **0.484** | **0.300** | **0.116** | **0.230** | 0.706 | **0.640** | **0.567** | 0.102 |
+
+### Key observations
+
+1. **2k HVG boosts all models substantially.** Restricting to 2000 genes concentrates signal on the most variable genes, inflating correlation and DE metrics across the board.
+
+2. **Largest gains on DE-specific metrics.** `de_spearman_lfc` improves +39% for TabICL (0.301 → 0.417) and +82% for CatBoost (0.154 → 0.280). `direction_match` gains +23–24% for TabICL/CatBoost. `pr_auc` roughly doubles for TabICL/CatBoost (+72%) and gains +37% for STACK.
+
+3. **STACK's pr_auc now closer to paper values.** 0.230 on 2k HVG vs 0.168 on 5k, consistent with the paper's reported range. The 2k gene selection explains a large portion of the apparent gap.
+
+4. **MAE increases on 2k.** Expected: HVGs have higher variance, so absolute errors on these genes are larger. This is not a degradation — the gene set is different.
+
+5. **discrim_cosine unchanged.** Perturbation discrimination is gene-count-insensitive — it measures relative separation, not absolute expression accuracy.
+
+6. **Ranking of models preserved.** TabICL > CatBoost > STACK on `pearson_delta` and `de_spearman` regardless of HVG count. STACK dominates `overlap@50`, `pr_auc`, `direction_match`, and `edist` in both settings.
+
+### Notebook
+
+`notebooks/cell_eval_hvg2k_comparison.ipynb` — grouped bar plots, percentage change, per-cell-type and per-donor breakdowns, per-drug violin distributions.
+
+### New scripts
+
+| Script | Purpose |
+|--------|---------|
+| `scripts/prepare_openproblems_hvg2k.py` | Create 2k-HVG per-donor h5ad files |
+| `scripts/run_cellmatch_hvg2k_benchmark.sh` | SLURM: TabICL + CatBoost on 2k HVG |
+| `scripts/run_stack_hvg2k_benchmark.sh` | SLURM: STACK on 2k HVG |
+| `scripts/run_cell_eval_hvg2k.py` | cell-eval driver for 2k HVG |
+| `scripts/submit_cell_eval_hvg2k.sh` | SLURM submitter for 2k HVG cell-eval |

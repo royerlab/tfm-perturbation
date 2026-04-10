@@ -15,24 +15,56 @@ from pathlib import Path
 KEPT_STATUSES = {"baseline", "keep"}
 
 
-def _detect_columns(df: pd.DataFrame, metric: str = "val") -> tuple[str, str, str]:
-    """Auto-detect MSE, description, and ID column names."""
-    mse_col = f"{metric}_mse_top20" if f"{metric}_mse_top20" in df.columns else f"{metric}_mse"
-    desc_col = "description" if "description" in df.columns else "exp_type"
+def _detect_columns(
+    df: pd.DataFrame, metric: str = "val",
+) -> tuple[str, str, str, bool]:
+    """Auto-detect metric, description, and ID column names.
+
+    Returns (metric_col, desc_col, id_col, higher_is_better).
+    """
+    higher_is_better = False
+    if f"{metric}_mse_top20" in df.columns:
+        metric_col = f"{metric}_mse_top20"
+    elif f"{metric}_mse" in df.columns:
+        metric_col = f"{metric}_mse"
+    elif f"{metric}_r2" in df.columns:
+        metric_col = f"{metric}_r2"
+        higher_is_better = True
+    else:
+        raise KeyError(f"No metric column found for '{metric}' split. "
+                       f"Available columns: {list(df.columns)}")
+    if "description" in df.columns:
+        desc_col = "description"
+    elif "exp_type" in df.columns:
+        desc_col = "exp_type"
+    elif "key_params" in df.columns:
+        desc_col = "key_params"
+    else:
+        desc_col = None
     if "id" in df.columns:
         id_col = "id"
     elif "exp_id" in df.columns:
         id_col = "exp_id"
     else:
         id_col = None
-    return mse_col, desc_col, id_col
+    return metric_col, desc_col, id_col, higher_is_better
 
 
-def _compute_pareto(kept: pd.DataFrame, mse_col: str) -> pd.DataFrame:
+def _compute_pareto(
+    kept: pd.DataFrame, metric_col: str, higher_is_better: bool = False,
+) -> pd.DataFrame:
     """Compute running-best (Pareto frontier) from kept experiments."""
-    vals = kept[mse_col].values
-    running_min = np.minimum.accumulate(vals)
-    is_new_best = np.concatenate([[True], vals[1:] < running_min[:-1]])
+    vals = kept[metric_col].values
+    if higher_is_better:
+        running_best = np.maximum.accumulate(vals)
+        is_new_best = np.concatenate(
+            [[True], vals[1:] > running_best[:-1]],
+        )
+    else:
+        running_best = np.minimum.accumulate(vals)
+        is_new_best = np.concatenate(
+            [[True], vals[1:] < running_best[:-1]],
+        )
     return kept[is_new_best]
 
 
@@ -43,8 +75,13 @@ def _is_plottable(tsv_path: Path) -> bool:
     except Exception:
         return False
     has_status = "status" in df.columns
-    has_mse = any(c for c in df.columns if c.endswith(("_mse_top20", "_mse")))
-    has_desc = "description" in df.columns or "exp_type" in df.columns
+    has_mse = any(
+        c for c in df.columns
+        if c.endswith(("_mse_top20", "_mse", "_r2"))
+    )
+    has_desc = any(
+        c in df.columns for c in ("description", "exp_type", "key_params")
+    )
     return has_status and has_mse and has_desc
 
 
@@ -56,9 +93,12 @@ def _discover_plottable_tsvs(root: Path) -> list[Path]:
 def plot_tsv(tsv_path: Path, metric: str = "val") -> None:
     """Plot autoresearch progress from a single TSV file."""
     df = pd.read_csv(tsv_path, sep="\t", comment="#")
-    mse_col, desc_col, id_col = _detect_columns(df, metric=metric)
+    metric_col, desc_col, id_col, higher_is_better = _detect_columns(
+        df, metric=metric,
+    )
+    direction = "higher is better" if higher_is_better else "lower is better"
 
-    df = df[(df["status"] != "crash") & (df[mse_col] > 0)].copy()
+    df = df[(df["status"] != "crash") & (df[metric_col] > 0)].copy()
 
     if id_col:
         df = df.sort_values(id_col).reset_index(drop=True)
@@ -93,27 +133,27 @@ def plot_tsv(tsv_path: Path, metric: str = "val") -> None:
 
             # Discarded (gray)
             ax.scatter(
-                discarded["_ds_id"], discarded[mse_col],
+                discarded["_ds_id"], discarded[metric_col],
                 c="silver", s=60, alpha=0.6, zorder=2, edgecolors="none",
                 label="Discarded",
             )
             # Kept
             ax.scatter(
-                kept["_ds_id"], kept[mse_col],
+                kept["_ds_id"], kept[metric_col],
                 color=color, s=80, alpha=0.9, zorder=3,
                 edgecolors="white", linewidths=0.5, label="Kept",
             )
             # Pareto
-            pareto = _compute_pareto(kept, mse_col)
+            pareto = _compute_pareto(kept, metric_col, higher_is_better)
             ax.step(
-                pareto["_ds_id"], pareto[mse_col],
+                pareto["_ds_id"], pareto[metric_col],
                 where="post", color=color, linewidth=2, alpha=0.7, zorder=2.5,
                 label="Running best",
             )
             for _, row in pareto.iterrows():
                 ax.annotate(
                     row[desc_col],
-                    xy=(row["_ds_id"], row[mse_col]),
+                    xy=(row["_ds_id"], row[metric_col]),
                     xytext=(6, -8), textcoords="offset points",
                     fontsize=7.5, ha="left", va="top",
                     color=color, alpha=0.85,
@@ -121,8 +161,12 @@ def plot_tsv(tsv_path: Path, metric: str = "val") -> None:
                 )
 
             # Per-subplot y-clipping
-            y_max = ds_df[mse_col].quantile(0.95) * 1.02
-            y_min = pareto[mse_col].min() - 0.015
+            if higher_is_better:
+                y_min = ds_df[metric_col].quantile(0.05) * 0.98
+                y_max = pareto[metric_col].max() + 0.015
+            else:
+                y_max = ds_df[metric_col].quantile(0.95) * 1.02
+                y_min = pareto[metric_col].min() - 0.015
             ax.set_ylim(y_min, y_max)
 
             ax.set_title(ds, fontsize=14, fontweight="bold", color=color)
@@ -130,7 +174,7 @@ def plot_tsv(tsv_path: Path, metric: str = "val") -> None:
             ax.legend(loc="upper right", fontsize=10, framealpha=0.9)
             sns.despine(ax=ax, left=False, bottom=True)
 
-        axes[0].set_ylabel(f"{mse_col} (lower is better)", fontsize=13)
+        axes[0].set_ylabel(f"{metric_col} ({direction})", fontsize=13)
         n_total = len(df)
         fig.suptitle(
             f"Autoresearch Progress: {n_total} Experiments across {n_ds} Datasets",
@@ -140,26 +184,26 @@ def plot_tsv(tsv_path: Path, metric: str = "val") -> None:
         fig, ax = plt.subplots(figsize=(22, 10))
         kept = df[df["status"].isin(KEPT_STATUSES)].copy()
         discarded = df[df["status"] == "discard"]
-        pareto = _compute_pareto(kept, mse_col)
+        pareto = _compute_pareto(kept, metric_col, higher_is_better)
 
         ax.scatter(
-            discarded[id_col], discarded[mse_col],
+            discarded[id_col], discarded[metric_col],
             c="silver", s=60, alpha=0.6, zorder=2, label="Discarded", edgecolors="none",
         )
         ax.scatter(
-            kept[id_col], kept[mse_col],
+            kept[id_col], kept[metric_col],
             c="#2ca02c", s=80, alpha=0.9, zorder=3, label="Kept",
             edgecolors="white", linewidths=0.5,
         )
         ax.step(
-            pareto[id_col], pareto[mse_col],
+            pareto[id_col], pareto[metric_col],
             where="post", color="#2ca02c", linewidth=2, alpha=0.7, zorder=2.5,
             label="Running best",
         )
         for _, row in pareto.iterrows():
             ax.annotate(
                 row[desc_col],
-                xy=(row[id_col], row[mse_col]),
+                xy=(row[id_col], row[metric_col]),
                 xytext=(6, -8), textcoords="offset points",
                 fontsize=7.5, ha="left", va="top",
                 color="#1a7a1a", alpha=0.85,
@@ -167,13 +211,17 @@ def plot_tsv(tsv_path: Path, metric: str = "val") -> None:
             )
 
         # Clip y-axis
-        y_max = df[mse_col].quantile(0.95) * 1.02
-        y_min = pareto[mse_col].min() - 0.015
+        if higher_is_better:
+            y_min = df[metric_col].quantile(0.05) * 0.98
+            y_max = pareto[metric_col].max() + 0.015
+        else:
+            y_max = df[metric_col].quantile(0.95) * 1.02
+            y_min = pareto[metric_col].min() - 0.015
         ax.set_ylim(y_min, y_max)
 
         n_total = len(df)
         ax.set_xlabel("Experiment #", fontsize=13)
-        ax.set_ylabel(f"{mse_col} (lower is better)", fontsize=13)
+        ax.set_ylabel(f"{metric_col} ({direction})", fontsize=13)
         ax.set_title(
             f"Autoresearch Progress: {n_total} Experiments",
             fontsize=15, fontweight="bold",
