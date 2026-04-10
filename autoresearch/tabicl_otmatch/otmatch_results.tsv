@@ -1,21 +1,21 @@
 exp_id	key_params	val_r2	val_pearson	test_r2	test_pearson	n_runs	status	source	ot_max_size	n_pca	ot_cost_metric	ot_cost_scale	ot_solver	ot_reg	match_n_pca	pca_whiten	scale_y	n_estimators
-0	ot_reg=0.05	0.311463	0.559178	0.279977	0.534133	2	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.05		false	false	8
-1	ot_reg=0.5	0.309714	0.548994	0.251421	0.505414	1	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.5		false	false	8
-2	n_pca=200	0.30837	0.557357	0.277926	0.533083	2	keep	autoresearch	2000	200	sqeuclidean	false	emd	0.1		false	false	8
-3	n_pca=200, match_n_pca=50	0.292578	0.537645	0.266741	0.512093	3	keep	autoresearch	2000	200	sqeuclidean	false	emd	0.1	50	false	false	8
-4	n_pca=50	0.29116	0.538415	0.266938	0.513704	3	keep	autoresearch	2000	50	sqeuclidean	false	emd	0.1		false	false	8
-5	match_n_pca=50	0.290662	0.537249	0.265768	0.511872	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1	50	false	false	8
-6	ot_max_size=4000	0.290115	0.538846	0.266821	0.514378	3	keep	autoresearch	4000	100	sqeuclidean	false	emd	0.1		false	false	8
-7	match_n_pca=30	0.289692	0.534945	0.264784	0.510321	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1	30	false	false	8
-8	ot_max_size=3000	0.289553	0.538198	0.266417	0.513356	3	keep	autoresearch	3000	100	sqeuclidean	false	emd	0.1		false	false	8
-9	pca_whiten=true, n_estimators=32	0.289235	0.537484	0.26562	0.512983	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1		true	false	32
-10	n_estimators=32	0.289235	0.537484	0.26562	0.512983	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1		false	false	32
-11	ot_cost_metric=cosine	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	cosine	false	emd	0.1		false	false	8
-12	scale_y=true	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1		false	true	8
+0	n_pca=200	0.30837	0.557357	0.277926	0.533083	2	keep	autoresearch	2000	200	sqeuclidean	false	emd	0.1		false	false	8
+1	n_pca=200, match_n_pca=50	0.292578	0.537645	0.266741	0.512093	3	keep	autoresearch	2000	200	sqeuclidean	false	emd	0.1	50	false	false	8
+2	n_pca=50	0.29116	0.538415	0.266938	0.513704	3	keep	autoresearch	2000	50	sqeuclidean	false	emd	0.1		false	false	8
+3	match_n_pca=50	0.290661	0.537248	0.265768	0.511872	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1	50	false	false	8
+4	ot_max_size=4000	0.290115	0.538846	0.266821	0.514378	3	keep	autoresearch	4000	100	sqeuclidean	false	emd	0.1		false	false	8
+5	match_n_pca=30	0.289692	0.534945	0.264784	0.510321	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1	30	false	false	8
+6	ot_max_size=3000	0.289553	0.538198	0.266417	0.513356	3	keep	autoresearch	3000	100	sqeuclidean	false	emd	0.1		false	false	8
+7	n_estimators=32	0.289235	0.537484	0.26562	0.512983	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1		false	false	32
+8	pca_whiten=true, n_estimators=32	0.289235	0.537484	0.26562	0.512983	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1		true	false	32
+9	ot_reg=0.5	0.289233	0.537368	0.26553	0.512862	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.5		false	false	8
+10	pca_whiten=true	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1		true	false	8
+11	scale_y=true	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1		false	true	8
+12	ot_reg=0.5, scale_y=true	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.5		false	true	8
 13	ot_reg=0.05, scale_y=true	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.05		false	true	8
-14	ot_reg=0.5, scale_y=true	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.5		false	true	8
-15	defaults	0.289225	0.537357	0.265525	0.512853	3	keep	baseline	2000	100								
-16	pca_whiten=true	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1		true	false	8
+14	ot_reg=0.05	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.05		false	false	8
+15	ot_cost_metric=cosine	0.289225	0.537357	0.265525	0.512853	3	keep	autoresearch	2000	100	cosine	false	emd	0.1		false	false	8
+16	defaults	0.289225	0.537357	0.265525	0.512853	3	keep	baseline	2000	100								
 17	defaults	0.289165	0.537315	0.265503	0.512831	12	keep	autoresearch	2000	100	sqeuclidean	false	emd	0.1		false	false	8
 18	ot_cost_metric=cosine, ot_cost_scale=true	0.288974	0.537181	0.265434	0.512758	3	keep	autoresearch	2000	100	cosine	true	emd	0.1		false	false	8
 19	ot_max_size=8000	0.28855	0.538232	0.265043	0.513269	3	keep	autoresearch	8000	100	sqeuclidean	false	emd	0.1		false	false	8
@@ -24,7 +24,10 @@ exp_id	key_params	val_r2	val_pearson	test_r2	test_pearson	n_runs	status	source	o
 22	n_pca=30	0.28651	0.532514	0.261665	0.507955	3	keep	autoresearch	2000	30	sqeuclidean	false	emd	0.1		false	false	8
 23	ot_max_size=500	0.282914	0.530778	0.259952	0.505476	3	keep	autoresearch	500	100	sqeuclidean	false	emd	0.1		false	false	8
 24	n_pca=200, match_n_pca=30	0.276214	0.516876	0.242902	0.485727	2	keep	autoresearch	2000	200	sqeuclidean	false	emd	0.1	30	false	false	8
-25	ot_solver=sinkhorn, ot_reg=0.05, scale_y=true	0.247171	0.530621	0.229335	0.505078	3	keep	autoresearch	2000	100	sqeuclidean	false	sinkhorn	0.05		false	true	8
-26	ot_solver=sinkhorn, scale_y=true	0.229026	0.528138	0.212578	0.50142	3	keep	autoresearch	2000	100	sqeuclidean	false	sinkhorn	0.1		false	true	8
-27	ot_solver=sinkhorn, ot_reg=0.5, scale_y=true	0.203326	0.518197	0.190618	0.490534	3	keep	autoresearch	2000	100	sqeuclidean	false	sinkhorn	0.5		false	true	8
-28	ot_cost_scale=true	0.106777	0.397263	0.100146	0.372402	3	keep	autoresearch	2000	100	sqeuclidean	true	emd	0.1		false	false	8
+25	ot_solver=sinkhorn, ot_reg=0.05	0.247171	0.530622	0.229334	0.505078	3	keep	autoresearch	2000	100	sqeuclidean	false	sinkhorn	0.05		false	false	8
+26	ot_solver=sinkhorn, ot_reg=0.05, scale_y=true	0.247171	0.530621	0.229335	0.505078	3	keep	autoresearch	2000	100	sqeuclidean	false	sinkhorn	0.05		false	true	8
+27	ot_solver=sinkhorn	0.229026	0.528138	0.212578	0.50142	3	keep	autoresearch	2000	100	sqeuclidean	false	sinkhorn	0.1		false	false	8
+28	ot_solver=sinkhorn, scale_y=true	0.229026	0.528138	0.212578	0.50142	3	keep	autoresearch	2000	100	sqeuclidean	false	sinkhorn	0.1		false	true	8
+29	ot_solver=sinkhorn, ot_reg=0.5	0.216888	0.536398	0.199145	0.508082	2	keep	autoresearch	2000	100	sqeuclidean	false	sinkhorn	0.5		false	false	8
+30	ot_solver=sinkhorn, ot_reg=0.5, scale_y=true	0.203326	0.518197	0.190618	0.490534	3	keep	autoresearch	2000	100	sqeuclidean	false	sinkhorn	0.5		false	true	8
+31	ot_cost_scale=true	0.106777	0.397263	0.100146	0.372402	3	keep	autoresearch	2000	100	sqeuclidean	true	emd	0.1		false	false	8
