@@ -28,4 +28,5 @@ hydra:
     additional_parameters: {}
     array_parallelism: 5
     setup:
+      - export SCIPY_ARRAY_API=1
       - source /hpc/mydata/giovanni.palla/venv/py312/bin/activate
