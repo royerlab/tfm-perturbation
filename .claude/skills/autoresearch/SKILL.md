@@ -44,7 +44,7 @@ Each campaign folder contains:
 
 ## Setup
 
-1. **Parse arguments**: The first token of `$ARGUMENTS` is `<config-name>` (e.g. `presage_cellxstate`). Remaining tokens are Hydra overrides (e.g. `modality=dinov3_phase data.split_id=0`). If no `data.split_id` override is provided, default to `data.split_id=0` for fast single-fold iteration.
+1. **Parse arguments**: The first token of `$ARGUMENTS` is `<config-name>` (e.g. `presage_nadig_jurkat`). Remaining tokens are Hydra overrides (e.g. `modality=funk_cellprofiler data.split_id=0`). If no `data.split_id` override is provided, default to `data.split_id=0` for fast single-fold iteration.
 
 2. **Create the branch**: `git checkout -b autoresearch/<config-name>-$(date +%Y%m%d)` from the current branch. The branch must not already exist.
 
@@ -235,7 +235,6 @@ These 7 modalities are the current best set. You may use all of them or subsets,
 
 | Key | Source | Type |
 |-----|--------|------|
-| `ops_dinov3_phase` | DINOv3 phase microscopy | Vision (OPS) |
 | `funk_cellprofiler` | CellProfiler features | Vision (OPS) |
 | `biogpt_gene2biogpt` | BioGPT gene embeddings | Text/NLP |
 | `esm_gene2esm` | ESM protein embeddings | Protein structure |
@@ -274,7 +273,6 @@ To drop a modality via Hydra CLI, use the delete syntax: `~model.modality_pickle
 | 12 | `stringdb_human_highest` | `~model.modality_pickle_paths.stringdb_human_highest` | Or medium has better coverage |
 | 13 | Both StringDB | `~model.modality_pickle_paths.stringdb_human_medium ~model.modality_pickle_paths.stringdb_human_highest` | PPI network may not help |
 | 14 | `crispr_gene_effect_depmap` | `~model.modality_pickle_paths.crispr_gene_effect_depmap` | DepMap may not transfer to this cell line |
-| 15 | `funk_cellprofiler` | `~model.modality_pickle_paths.funk_cellprofiler` | Redundant with DINOv3 phase (both morphology) |
 | 16 | Keep only top-3 | Drop all except the 3 with highest stacking weights | Simpler model, possibly better generalization |
 
 ### Tier 3 — Fine-Tuning (after modality selection)
