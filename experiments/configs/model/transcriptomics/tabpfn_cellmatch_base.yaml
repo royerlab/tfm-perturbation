@@ -1,0 +1,47 @@
+# TabPFN cell-match: zero-shot cross-cell-type drug response prediction
+_target_: ops_multi_modal.models.transcriptomics.tabpfn_cellmatch.TabPFNCellMatchModel
+modality: transcriptomics
+
+# Data
+data_file_path: ???
+source_cell_type: ???
+target_cell_types: ???
+cell_type_col: broad_cell_class
+drug_col: sm_name
+control_label: "Dimethyl Sulfoxide"
+
+# Matching
+matching_method: ot
+ot_max_size: 2000
+n_pca: 50
+y_pca: true
+ot_cost_metric: sqeuclidean
+ot_cost_scale: false
+ot_solver: emd
+ot_reg: 0.1
+match_n_pca: null
+pca_whiten: false
+scale_y: false
+
+# TabPFN regressor
+tabpfn_regressor:
+  n_estimators: 8
+  softmax_temperature: 0.9
+  average_before_softmax: false
+  model_path: auto
+  device: auto
+  ignore_pretraining_limits: false
+  inference_precision: auto
+  fit_mode: fit_preprocessors
+  memory_saving_mode: auto
+  random_state: 0
+  n_preprocessing_jobs: 1
+  inference_config: null
+
+log_progress_every_components: 10
+
+# train.py compatibility
+batch_size: 128
+max_epochs: 1
+accelerator: auto
+devices: auto

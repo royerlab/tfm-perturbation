@@ -36,6 +36,15 @@ except ImportError:
     pass
 
 try:
+    from ops_multi_modal.models.transcriptomics.tabpfn_multiview import (  # noqa: F401
+        TabPFNMultiviewModel,
+    )
+
+    __all__.append("TabPFNMultiviewModel")
+except ImportError:
+    pass
+
+try:
     from ops_multi_modal.models.transcriptomics.catboost_multiview import (  # noqa: F401
         CatBoostMultiviewModel,
     )
@@ -92,5 +101,14 @@ try:
     )
 
     __all__.append("NBCellMatchModel")
+except ImportError:
+    pass
+
+try:
+    from ops_multi_modal.models.transcriptomics.tabpfn_cellmatch import (  # noqa: F401
+        TabPFNCellMatchModel,
+    )
+
+    __all__.append("TabPFNCellMatchModel")
 except ImportError:
     pass

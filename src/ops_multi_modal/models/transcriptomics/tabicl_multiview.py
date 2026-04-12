@@ -1301,6 +1301,23 @@ class TabICLMultiviewModel(BaseModel):
     def _tabicl_regressor_kwargs(self) -> dict[str, Any]:
         return dict(self._tabicl_regressor_config)
 
+    def _make_regressor(self) -> Any:
+        """Create a regressor instance. Override in subclasses for different backends."""
+        return TabICLRegressor(**self._tabicl_regressor_kwargs())
+
+    def _fit_regressor(self, reg: Any, X: np.ndarray, y: np.ndarray) -> None:
+        """Fit regressor on one target component. Override for different APIs."""
+        reg.fit(X, y, kv_cache=True)
+
+    def _predict_regressor(
+        self, reg: Any, X: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Predict mean and variance for one component. Override for different APIs."""
+        bundled = reg.predict(X, output_type=["mean", "variance"])
+        mean = np.asarray(bundled["mean"], dtype=np.float32).reshape(-1)
+        variance = np.asarray(bundled["variance"], dtype=np.float32).reshape(-1)
+        return mean, variance
+
     def _prepare_adata_from_datamodule(self, datamodule: Any) -> ad.AnnData:
         if getattr(datamodule, "adata_rna", None) is not None:
             adata = datamodule.adata_rna.copy()
@@ -1571,18 +1588,13 @@ class TabICLMultiviewModel(BaseModel):
 
         # Fit one regressor per target PCA component once on train context,
         # then reuse it for val/test query predictions.
-        reg = TabICLRegressor(**self._tabicl_regressor_kwargs())
+        reg = self._make_regressor()
         for target_idx in range(y_effective_components):
-            reg.fit(x_train_pca, y_train_pca[:, target_idx].ravel(), kv_cache=True)
+            self._fit_regressor(reg, x_train_pca, y_train_pca[:, target_idx].ravel())
             for payload in split_payloads.values():
-                bundled = reg.predict(
-                    payload["x_query_pca"],
-                    output_type=["mean", "variance"],
+                mean_pred, variance_pred = self._predict_regressor(
+                    reg, payload["x_query_pca"]
                 )
-                mean_pred = np.asarray(bundled["mean"], dtype=np.float32).reshape(-1)
-                variance_pred = np.asarray(
-                    bundled["variance"], dtype=np.float32
-                ).reshape(-1)
                 payload["mean_pca"][:, target_idx] = mean_pred
                 payload["variance_pca"][:, target_idx] = np.clip(
                     variance_pred, a_min=0.0, a_max=None
@@ -1855,27 +1867,19 @@ class TabICLMultiviewModel(BaseModel):
                 ),
             }
 
-        # TabICL loop
-        reg = TabICLRegressor(**self._tabicl_regressor_kwargs())
+        # Regressor loop
+        reg = self._make_regressor()
         for target_idx in range(y_eff):
-            reg.fit(
-                x_train_concat,
-                y_train_pca[:, target_idx].ravel(),
-                kv_cache=True,
+            self._fit_regressor(
+                reg, x_train_concat, y_train_pca[:, target_idx].ravel()
             )
             for payload in split_payloads.values():
-                bundled = reg.predict(
-                    payload["x_query"], output_type=["mean", "variance"]
+                mean_pred, variance_pred = self._predict_regressor(
+                    reg, payload["x_query"]
                 )
-                payload["mean_pca"][:, target_idx] = np.asarray(
-                    bundled["mean"], dtype=np.float32
-                ).reshape(-1)
+                payload["mean_pca"][:, target_idx] = mean_pred
                 payload["variance_pca"][:, target_idx] = np.clip(
-                    np.asarray(bundled["variance"], dtype=np.float32).reshape(
-                        -1
-                    ),
-                    a_min=0.0,
-                    a_max=None,
+                    variance_pred, a_min=0.0, a_max=None
                 )
             done = target_idx + 1
             if (

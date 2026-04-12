@@ -36,6 +36,7 @@ dependencies = [
     "scikit-learn>=1.0.0",
     "catboost>=1.2",
     "tabicl==2.0.1",
+    "tabpfn",
     "torch>=2.0.0",
 ]
 
