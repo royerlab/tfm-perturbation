@@ -24,7 +24,7 @@ model:
     outlier_threshold: 3.5
 
 logger:
-  project: cd4_gw
+  project: cd4gw_final
 
 hydra:
   run:

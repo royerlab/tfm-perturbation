@@ -21,7 +21,7 @@ model:
     n_estimators: 16
 
 logger:
-  project: cd4_gw
+  project: cd4gw_final
 
 hydra:
   run:

@@ -15,7 +15,7 @@ model:
   pct_train: 1.0
 
 logger:
-  project: cd4_gw
+  project: cd4gw_final
 
 hydra:
   run:
