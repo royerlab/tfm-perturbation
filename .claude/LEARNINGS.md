@@ -150,3 +150,21 @@ logger:
 ### Missing bib entries
 **Problem:** `references.bib` only has 4 entries (Feuer, Swelam, Buhler, Qu). Dataset/model citations (Nadig, Replogle, Zhu, Connell, Cui, Lotfollahi) are missing. Using `\citet{}` causes undefined reference warnings.
 **Fix:** Use plain text references (e.g., "Nadig et al.") in the appendix until bib entries are added.
+
+## concat_modality_features drops perturbations (2026-04-12)
+
+### Intersection filter makes TabICL vs PRESAGE comparison unfair
+**Problem:** `_fit_concatenated` used `set.intersection()` across all modalities — only perturbations present in ALL modalities were kept. With `top_modalities`, funk_cellprofiler has only 40% coverage on k562_gw, so ~60% of perturbations were dropped from train/val/test. PRESAGE evaluates ALL perturbations, so metrics were computed on different sets.
+**Fix:** Added `concat_impute_missing=True` parameter (default). Uses union of perturbations; zero-fills missing modality features in PCA space (= mean imputation, same as TabICL's built-in `SimpleImputer` for DataFrames). Applied to `tabicl_multiview.py`, `tabicl_finetuned.py`, and added concat mode to `catboost_multiview.py`.
+
+### TabICL NaN handling only works with DataFrames
+**Problem:** TabICL v2.0.1 README claims mean imputation for NaN, but `EnsembleGenerator` rejects numpy arrays with NaN (`ValueError: Input X contains NaN`). The `SimpleImputer` in `TransformToNumerical` only activates when input is a pandas DataFrame (checked via `hasattr(X, "columns")`). Numpy arrays get a pass-through `FunctionTransformer`.
+**Fix:** Handle imputation upstream (zero-fill in PCA space) rather than relying on TabICL's built-in pipeline.
+
+### Package installed from wrong repo
+**Problem:** `ops_multi_modal` was installed from `/hpc/mydata/giovanni.palla/repos/tabpfn/` not the current repo. Code changes weren't picked up.
+**Fix:** `uv pip install -e "." --no-deps --python /hpc/mydata/giovanni.palla/venv/py312/bin/python`. Verify with `python -c "import ops_multi_modal; print(ops_multi_modal.__file__)"`.
+
+### Hydra submitit startup delay with many parallel submissions
+**Problem:** 60 concurrent `--multirun launcher=slurm` processes each take ~10 min to resolve configs and call sbatch. SLURM queue appears empty during this time.
+**Fix:** Be patient. Check `ps aux | grep train.py` to confirm processes are running. Jobs appear in `squeue` once sbatch is called.
