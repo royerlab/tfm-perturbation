@@ -14,11 +14,12 @@ seed: 42
 mode: train_and_eval
 
 logger:
-  project: tabicl_best_recipes
+  project: presage_final
 
 model:
   scale_genes: false
-  y_pca_n_components: 48
+  concat_modality_features: true
+  x_pca_n_components: 64
   tabpfn_regressor:
     n_estimators: 16
 

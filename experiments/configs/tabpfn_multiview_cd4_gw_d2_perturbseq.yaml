@@ -14,7 +14,11 @@ seed: 42
 mode: train_and_eval
 
 model:
+  scale_genes: false
   concat_modality_features: true
+  x_pca_n_components: 64
+  tabpfn_regressor:
+    n_estimators: 16
 
 logger:
   project: cd4_gw

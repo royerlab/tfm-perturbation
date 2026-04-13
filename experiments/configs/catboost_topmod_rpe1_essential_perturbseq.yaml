@@ -15,7 +15,7 @@ model:
   pct_train: 1.0
 
 logger:
-  project: catboost_perturb_seq
+  project: presage_final_perturbseq
 
 hydra:
   run:

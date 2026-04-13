@@ -1061,6 +1061,7 @@ class TabICLMultiviewModel(BaseModel):
         ica_r2_threshold: float = 0.0,
         ica_ensemble_y_values: list[int] | None = None,
         concat_modality_features: bool = False,
+        concat_impute_missing: bool = True,
         scale_representation: bool = True,
         scale_genes: bool = True,
         fusion_weighting_mode: str = "none",
@@ -1127,6 +1128,7 @@ class TabICLMultiviewModel(BaseModel):
         else:
             self.ica_ensemble_y_values = None
         self.concat_modality_features = bool(concat_modality_features)
+        self.concat_impute_missing = bool(concat_impute_missing)
         self.scale_representation = bool(scale_representation)
         self.scale_genes = bool(scale_genes)
         fusion_weighting_mode = str(fusion_weighting_mode).lower()
@@ -1723,18 +1725,27 @@ class TabICLMultiviewModel(BaseModel):
     ) -> dict[str, dict[str, Any]]:
         """Fit with concatenated per-modality features (single TabICL)."""
         concat_start = time.perf_counter()
-        # Find perturbations available in ALL modalities AND gene_index
+        # Build per-modality availability and union/intersection
+        per_mod_avail: dict[str, set[str]] = {}
+        any_avail: set[str] = set()
         all_avail: set[str] | None = None
-        for fm in feature_maps.values():
+        for mod_name, fm in feature_maps.items():
             mod_perts = set(fm.keys()) & set(gene_index.keys())
+            per_mod_avail[mod_name] = mod_perts
+            any_avail |= mod_perts
             all_avail = mod_perts if all_avail is None else all_avail & mod_perts
-        if not all_avail:
-            raise ValueError("No perturbations found in all modalities.")
+
+        if self.concat_impute_missing:
+            usable = any_avail  # union: keep all, impute missing
+        else:
+            usable = all_avail or set()  # intersection: original behavior
+        if not usable:
+            raise ValueError("No perturbations found in modalities.")
 
         split_labels: dict[str, list[str]] = {}
         for sn in ("train", "val", "test"):
             normalized = _normalize_labels(list(fold_splits[sn]), self.control_label)
-            split_labels[sn] = sorted(set(normalized) & all_avail)
+            split_labels[sn] = sorted(set(normalized) & usable)
 
         train_labels = split_labels["train"]
         if self.pct_train < 1.0:
@@ -1766,15 +1777,19 @@ class TabICLMultiviewModel(BaseModel):
 
         # Per-modality X decomposition + concatenation
         mod_names = sorted(feature_maps.keys())
-        modality_decomps: dict[str, tuple[Any, Any, np.ndarray | None]] = {}
+        modality_decomps: dict[str, tuple[Any, Any, np.ndarray | None, int]] = {}
         x_train_parts: list[np.ndarray] = []
 
         for mod_name in mod_names:
             fm = feature_maps[mod_name]
-            x_mod = np.vstack([fm[p] for p in train_labels]).astype(np.float32)
+            avail = per_mod_avail[mod_name]
+            avail_train = [p for p in train_labels if p in avail]
+            x_mod_fit = np.vstack(
+                [fm[p] for p in avail_train]
+            ).astype(np.float32)
             scaler = StandardScaler() if self.scale_representation else None
             x_scaled = (
-                scaler.fit_transform(x_mod) if scaler is not None else x_mod
+                scaler.fit_transform(x_mod_fit) if scaler is not None else x_mod_fit
             )
             rank = min(
                 self.x_pca_n_components, x_scaled.shape[0], x_scaled.shape[1]
@@ -1784,14 +1799,27 @@ class TabICLMultiviewModel(BaseModel):
             if self.x_decomposition == "nmf":
                 x_for_decomp, nmf_shift = _shift_nonneg(x_scaled)
             decomp = _make_decomposition(self.x_decomposition, rank)
-            x_nmf = decomp.fit_transform(x_for_decomp)
-            x_train_parts.append(x_nmf.astype(np.float32))
-            modality_decomps[mod_name] = (decomp, scaler, nmf_shift)
+            x_decomposed = decomp.fit_transform(x_for_decomp)
+            # Build full train matrix — zero-fill for missing (= mean in PCA space)
+            avail_set = set(avail_train)
+            x_train_mod = np.zeros(
+                (len(train_labels), rank), dtype=np.float32
+            )
+            decomp_idx = 0
+            for row_idx, p in enumerate(train_labels):
+                if p in avail_set:
+                    x_train_mod[row_idx] = x_decomposed[decomp_idx]
+                    decomp_idx += 1
+            n_imputed = len(train_labels) - len(avail_train)
+            x_train_parts.append(x_train_mod)
+            modality_decomps[mod_name] = (decomp, scaler, nmf_shift, rank)
             log.info(
-                "[TabICL][concat] %s: feature_dim=%d → rank=%d",
+                "[TabICL][concat] %s: feature_dim=%d → rank=%d, imputed=%d/%d",
                 mod_name,
-                x_mod.shape[1],
-                x_nmf.shape[1],
+                x_mod_fit.shape[1],
+                rank,
+                n_imputed,
+                len(train_labels),
             )
 
         x_train_concat = np.hstack(x_train_parts).astype(np.float32)
@@ -1831,16 +1859,37 @@ class TabICLMultiviewModel(BaseModel):
             x_parts: list[np.ndarray] = []
             for mod_name in mod_names:
                 fm = feature_maps[mod_name]
-                x_mod = np.vstack([fm[p] for p in labels]).astype(np.float32)
-                decomp_m, scaler_m, shift_m = modality_decomps[mod_name]
-                x_sc = (
-                    scaler_m.transform(x_mod) if scaler_m is not None else x_mod
-                )
-                if shift_m is not None:
-                    x_sc = np.maximum(x_sc + shift_m[None, :], 0.0).astype(
-                        np.float32
+                decomp_m, scaler_m, shift_m, rank_m = modality_decomps[mod_name]
+                avail = per_mod_avail[mod_name]
+                avail_labels = [p for p in labels if p in avail]
+                if avail_labels:
+                    x_mod = np.vstack(
+                        [fm[p] for p in avail_labels]
+                    ).astype(np.float32)
+                    x_sc = (
+                        scaler_m.transform(x_mod)
+                        if scaler_m is not None
+                        else x_mod
                     )
-                x_parts.append(decomp_m.transform(x_sc).astype(np.float32))
+                    if shift_m is not None:
+                        x_sc = np.maximum(
+                            x_sc + shift_m[None, :], 0.0
+                        ).astype(np.float32)
+                    x_decomposed = decomp_m.transform(x_sc).astype(np.float32)
+                    avail_set = set(avail_labels)
+                    x_mod_full = np.zeros(
+                        (len(labels), rank_m), dtype=np.float32
+                    )
+                    decomp_idx = 0
+                    for row_idx, p in enumerate(labels):
+                        if p in avail_set:
+                            x_mod_full[row_idx] = x_decomposed[decomp_idx]
+                            decomp_idx += 1
+                    x_parts.append(x_mod_full)
+                else:
+                    x_parts.append(
+                        np.zeros((len(labels), rank_m), dtype=np.float32)
+                    )
             x_concat = np.hstack(x_parts).astype(np.float32)
             y_true = np.vstack(
                 [gene_matrix[gene_index[p]] for p in labels]

@@ -80,6 +80,8 @@ class CatBoostMultiviewModel(BaseModel):
         y_pca_n_components: int = 128,
         scale_representation: bool = True,
         scale_genes: bool = True,
+        concat_modality_features: bool = False,
+        concat_impute_missing: bool = True,
         fusion_weighting_mode: str = "none",
         stacking_alpha: float = 1.0,
         uncertainty_weight_epsilon: float = 1e-8,
@@ -114,6 +116,8 @@ class CatBoostMultiviewModel(BaseModel):
         self.y_pca_n_components = int(y_pca_n_components)
         self.scale_representation = bool(scale_representation)
         self.scale_genes = bool(scale_genes)
+        self.concat_modality_features = bool(concat_modality_features)
+        self.concat_impute_missing = bool(concat_impute_missing)
         fusion_weighting_mode = str(fusion_weighting_mode).lower()
         valid_modes = {
             "none", "global", "variance_modulated", "ridge_stacking", "lasso_stacking",
@@ -420,6 +424,193 @@ class CatBoostMultiviewModel(BaseModel):
         }
 
     # ------------------------------------------------------------------
+    # Concatenated mode
+    # ------------------------------------------------------------------
+
+    def _fit_concatenated(
+        self,
+        feature_maps: dict[str, dict[str, np.ndarray]],
+        fold_splits: dict[str, list[str]],
+        gene_index: dict[str, int],
+        gene_matrix: np.ndarray,
+    ) -> dict[str, dict[str, Any]]:
+        """Fit with concatenated per-modality features (single CatBoost MultiRMSE)."""
+        concat_start = time.perf_counter()
+        # Build per-modality availability and union/intersection
+        per_mod_avail: dict[str, set[str]] = {}
+        any_avail: set[str] = set()
+        all_avail: set[str] | None = None
+        for mod_name, fm in feature_maps.items():
+            mod_perts = set(fm.keys()) & set(gene_index.keys())
+            per_mod_avail[mod_name] = mod_perts
+            any_avail |= mod_perts
+            all_avail = mod_perts if all_avail is None else all_avail & mod_perts
+
+        usable = any_avail if self.concat_impute_missing else (all_avail or set())
+        if not usable:
+            raise ValueError("No perturbations found in modalities.")
+
+        split_labels: dict[str, list[str]] = {}
+        for sn in ("train", "val", "test"):
+            normalized = _normalize_labels(list(fold_splits[sn]), self.control_label)
+            split_labels[sn] = sorted(set(normalized) & usable)
+
+        train_labels = split_labels["train"]
+        if self.pct_train < 1.0:
+            rng = np.random.RandomState(self.pct_train_seed)
+            n_keep = max(1, int(len(train_labels) * self.pct_train))
+            train_labels = sorted(rng.choice(train_labels, size=n_keep, replace=False))
+        if not train_labels:
+            raise ValueError("No train perturbations for concat mode.")
+        log.info(
+            "[CatBoost][concat] perturbations: train=%d val=%d test=%d",
+            len(train_labels),
+            len(split_labels["val"]),
+            len(split_labels["test"]),
+        )
+
+        # Y preparation
+        y_train = np.vstack(
+            [gene_matrix[gene_index[p]] for p in train_labels]
+        ).astype(np.float32)
+        gene_scaler = StandardScaler() if self.scale_genes else None
+        y_train_scaled = (
+            gene_scaler.fit_transform(y_train) if gene_scaler is not None else y_train
+        )
+
+        # Per-modality X decomposition + concatenation with imputation
+        mod_names = sorted(feature_maps.keys())
+        modality_decomps: dict[str, tuple[Any, Any, int]] = {}  # (pca, scaler, rank)
+        x_train_parts: list[np.ndarray] = []
+
+        for mod_name in mod_names:
+            fm = feature_maps[mod_name]
+            avail = per_mod_avail[mod_name]
+            avail_train = [p for p in train_labels if p in avail]
+            x_mod_fit = np.vstack(
+                [fm[p] for p in avail_train]
+            ).astype(np.float32)
+            scaler = StandardScaler() if self.scale_representation else None
+            x_scaled = (
+                scaler.fit_transform(x_mod_fit) if scaler is not None else x_mod_fit
+            )
+            rank = min(self.x_pca_n_components, x_scaled.shape[0], x_scaled.shape[1])
+            decomp = PCA(n_components=rank)
+            x_decomposed = decomp.fit_transform(x_scaled).astype(np.float32)
+            # Build full train matrix — zero-fill for missing (= mean in PCA space)
+            avail_set = set(avail_train)
+            x_train_mod = np.zeros(
+                (len(train_labels), rank), dtype=np.float32
+            )
+            decomp_idx = 0
+            for row_idx, p in enumerate(train_labels):
+                if p in avail_set:
+                    x_train_mod[row_idx] = x_decomposed[decomp_idx]
+                    decomp_idx += 1
+            n_imputed = len(train_labels) - len(avail_train)
+            x_train_parts.append(x_train_mod)
+            modality_decomps[mod_name] = (decomp, scaler, rank)
+            log.info(
+                "[CatBoost][concat] %s: feature_dim=%d -> rank=%d, imputed=%d/%d",
+                mod_name, x_mod_fit.shape[1], rank, n_imputed, len(train_labels),
+            )
+
+        x_train_concat = np.hstack(x_train_parts).astype(np.float32)
+        log.info(
+            "[CatBoost][concat] total X dim: %d (from %d modalities)",
+            x_train_concat.shape[1], len(mod_names),
+        )
+
+        # Y PCA
+        y_eff = min(
+            self.y_pca_n_components, y_train_scaled.shape[0], y_train_scaled.shape[1]
+        )
+        gene_pca = PCA(n_components=y_eff)
+        y_train_pca = gene_pca.fit_transform(y_train_scaled).astype(np.float32)
+
+        # Fit CatBoost (single model, all PCA components)
+        cb = CatBoostRegressor(**self._catboost_kwargs())
+        cb.fit(x_train_concat, y_train_pca)
+        log.info(
+            "[CatBoost][concat] model fitted: %d iterations, %d targets",
+            cb.tree_count_, y_eff,
+        )
+
+        # Predict on val/test
+        result: dict[str, dict[str, Any]] = {}
+        for split_name in ("val", "test"):
+            labels = split_labels[split_name]
+            if not labels:
+                result[split_name] = {
+                    "perturbations": [],
+                    "predictions": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
+                    "mean_predictions": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
+                    "variance_predictions": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
+                    "true_values": np.zeros((0, gene_matrix.shape[1]), dtype=np.float32),
+                }
+                continue
+            # Build query X with imputation
+            x_parts: list[np.ndarray] = []
+            for mod_name in mod_names:
+                fm = feature_maps[mod_name]
+                decomp_m, scaler_m, rank_m = modality_decomps[mod_name]
+                avail = per_mod_avail[mod_name]
+                avail_labels = [p for p in labels if p in avail]
+                if avail_labels:
+                    x_mod = np.vstack(
+                        [fm[p] for p in avail_labels]
+                    ).astype(np.float32)
+                    x_sc = (
+                        scaler_m.transform(x_mod) if scaler_m is not None else x_mod
+                    )
+                    x_dec = decomp_m.transform(x_sc).astype(np.float32)
+                    avail_set = set(avail_labels)
+                    x_mod_full = np.zeros(
+                        (len(labels), rank_m), dtype=np.float32
+                    )
+                    decomp_idx = 0
+                    for row_idx, p in enumerate(labels):
+                        if p in avail_set:
+                            x_mod_full[row_idx] = x_dec[decomp_idx]
+                            decomp_idx += 1
+                    x_parts.append(x_mod_full)
+                else:
+                    x_parts.append(
+                        np.zeros((len(labels), rank_m), dtype=np.float32)
+                    )
+            x_concat = np.hstack(x_parts).astype(np.float32)
+
+            # Predict and inverse-transform
+            mean_pca = np.asarray(cb.predict(x_concat), dtype=np.float32)
+            if mean_pca.ndim == 1:
+                mean_pca = mean_pca.reshape(-1, 1)
+            mean_gene_scaled = gene_pca.inverse_transform(mean_pca)
+            mean_gene = (
+                gene_scaler.inverse_transform(mean_gene_scaled)
+                if gene_scaler is not None
+                else mean_gene_scaled
+            ).astype(np.float32)
+            y_true = np.vstack(
+                [gene_matrix[gene_index[p]] for p in labels]
+            ).astype(np.float32)
+            result[split_name] = {
+                "perturbations": labels,
+                "predictions": mean_gene,
+                "mean_predictions": mean_gene,
+                "variance_predictions": np.zeros_like(mean_gene),
+                "true_values": y_true,
+            }
+            log.info(
+                "[CatBoost][concat][%s] complete: n_perturbations=%d",
+                split_name, len(labels),
+            )
+
+        elapsed = time.perf_counter() - concat_start
+        if self.log_timing:
+            log.info("[CatBoost][concat] elapsed %.1fs", elapsed)
+        return result
+
+    # ------------------------------------------------------------------
     # Main entry point
     # ------------------------------------------------------------------
 
@@ -508,10 +699,37 @@ class CatBoostMultiviewModel(BaseModel):
             gene_matrix.shape[1],
         )
 
-        # -- Fit all modalities --
+        # -- Load all modality feature maps --
         modality_results: dict[str, dict[str, Any]] = {}
         dropped_modalities: dict[str, str] = {}
+
+        if self.concat_modality_features:
+            log.info("[CatBoost] Using concatenated modality features mode")
+            feature_maps: dict[str, dict[str, np.ndarray]] = {}
+            for modality_name, pkl_path in self.modality_pickle_paths.items():
+                try:
+                    feature_maps[modality_name] = _build_pickle_modality_table(
+                        pkl_path=pkl_path,
+                        control_label=self.control_label,
+                    )
+                except (ValueError, FileNotFoundError, KeyError, TypeError) as exc:
+                    dropped_modalities[modality_name] = str(exc)
+                    log.warning("Skipping modality '%s': %s", modality_name, exc)
+            if not feature_maps:
+                raise ValueError("All modalities failed to load in concat mode.")
+            fused = self._fit_concatenated(
+                feature_maps=feature_maps,
+                fold_splits=fold_splits,
+                gene_index=gene_index,
+                gene_matrix=gene_matrix,
+            )
+            modality_weights: dict[str, dict[str, float]] = {}
+            stacking_weights: np.ndarray | None = None
+            stacking_modality_order: list[str] | None = None
+
         for modality_name, pkl_path in self.modality_pickle_paths.items():
+            if self.concat_modality_features:
+                continue
             log.info("[CatBoost] Starting modality '%s' from %s", modality_name, pkl_path)
             try:
                 feature_map = _build_pickle_modality_table(
@@ -543,23 +761,22 @@ class CatBoostMultiviewModel(BaseModel):
                 dropped_modalities[modality_name] = str(exc)
                 log.warning("Skipping modality '%s': %s", modality_name, exc)
 
-        if not modality_results:
+        if not self.concat_modality_features and not modality_results:
             raise ValueError(
                 "All configured modalities failed or had empty training overlap; nothing to fit."
             )
         if dropped_modalities:
             log.warning("[CatBoost] Dropped modalities: %s", dropped_modalities)
-        log.info(
-            "[CatBoost] Completed modality fitting for %d modalities",
-            len(modality_results),
-        )
+        if not self.concat_modality_features:
+            log.info(
+                "[CatBoost] Completed modality fitting for %d modalities",
+                len(modality_results),
+            )
 
-        # -- Fusion --
-        modality_weights: dict[str, dict[str, float]]
-        stacking_weights: np.ndarray | None = None
-        stacking_modality_order: list[str] | None = None
-
-        if self.fusion_weighting_mode == "none":
+        # -- Fusion (skip in concat mode) --
+        if self.concat_modality_features:
+            pass  # fused, modality_weights, stacking_* already set above
+        elif self.fusion_weighting_mode == "none":
             modality_weights = {}
             fused = {
                 split_name: _fuse_equal_weight_split(

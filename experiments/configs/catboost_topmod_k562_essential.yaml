@@ -15,7 +15,7 @@ model:
   pct_train: 1.0
 
 logger:
-  project: catboost_topmodalities
+  project: presage_final
 
 hydra:
   run:

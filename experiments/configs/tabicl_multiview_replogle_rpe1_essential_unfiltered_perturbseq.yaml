@@ -14,10 +14,16 @@ seed: 42
 mode: train_and_eval
 
 model:
+  scale_genes: false
   concat_modality_features: true
-
+  x_pca_n_components: 64
+  tabicl_regressor:
+    n_estimators: 16
+    norm_methods: robust
+    feat_shuffle_method: none
+    outlier_threshold: 3.5
 logger:
-  project: tabicl-presage-perturb-seq
+  project: presage_final_perturbseq
 
 hydra:
   run:

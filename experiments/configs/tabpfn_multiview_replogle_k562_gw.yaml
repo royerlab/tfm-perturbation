@@ -14,16 +14,18 @@ seed: 42
 mode: train_and_eval
 
 logger:
-  project: tabicl_best_recipes
+  project: presage_final
 
 model:
   scale_genes: false
   concat_modality_features: true
-  x_pca_n_components: 32
+  x_pca_n_components: 64
   tabpfn_regressor:
     n_estimators: 16
 
 hydra:
+  launcher:
+    mem_gb: 512
   run:
     dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
   sweep:

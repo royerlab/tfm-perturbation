@@ -15,9 +15,11 @@ model:
   pct_train: 1.0
 
 logger:
-  project: catboost_topmodalities
+  project: presage_final
 
 hydra:
+  launcher:
+    mem_gb: 512
   run:
     dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
   sweep:

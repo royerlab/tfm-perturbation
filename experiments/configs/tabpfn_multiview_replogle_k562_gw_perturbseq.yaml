@@ -14,12 +14,18 @@ seed: 42
 mode: train_and_eval
 
 model:
+  scale_genes: false
   concat_modality_features: true
+  x_pca_n_components: 64
+  tabpfn_regressor:
+    n_estimators: 16
 
 logger:
-  project: tabicl-presage-perturb-seq
+  project: presage_final_perturbseq
 
 hydra:
+  launcher:
+    mem_gb: 512
   run:
     dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
   sweep:
