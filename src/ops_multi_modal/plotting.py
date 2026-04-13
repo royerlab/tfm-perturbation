@@ -18,6 +18,8 @@ MODEL_DISPLAY: dict[str, str] = {
     "ScLAMBDA": "scLAMBDA",
     "TabICLMultiviewModel": "TabICL",
     "TabICLMultiview": "TabICL",
+    "TabPFNMultiviewModel": "TabPFN",
+    "TabPFNMultiview": "TabPFN",
 }
 
 # Preferred display ordering (baselines first, then learned models)
@@ -28,6 +30,7 @@ MODEL_ORDER: list[str] = [
     "PRESAGE",
     "scGPT",
     "scLAMBDA",
+    "TabPFN",
     "TabICL",
 ]
 
@@ -39,6 +42,7 @@ MODEL_PALETTE: dict[str, str] = {
     "PRESAGE": "#fc8d62",
     "scGPT": "#e78ac3",
     "scLAMBDA": "#a6d854",
+    "TabPFN": "#b3c4e6",  # lighter shade of TabICL blue
     "TabICL": "#8da0cb",
 }
 

@@ -41,26 +41,31 @@ pdflatex -interaction=nonstopmode manuscript.tex
 
 ## Regenerating Figures
 
-### Pseudobulk boxplots
+### Main benchmark (Figures 1 & 3, Tables 1a & 1b)
+
+All main benchmark figures and tables are generated from a single notebook:
 
 ```bash
 cd /path/to/ops_multi_modal
-python paper/scripts/make_pseudobulk_boxplots.py
+SCIPY_ARRAY_API=1 jupyter nbconvert --to notebook --execute --inplace \
+    notebooks/tabicl_vs_presage_comparison.ipynb --ExecutePreprocessor.timeout=600
 ```
 
-Requires: `swiftascmaps` (for `swift.midnights` color palette), `matplotlib`, `numpy`.
+**W&B data sources:**
+- `presage_final` — Multi-modal features: Mean Baseline, Bootstrap, CatBoost, PRESAGE, TabPFN, TabICL
+- `presage_final_perturbseq` — Perturb-seq features: CatBoost, PRESAGE, TabPFN, TabICL, scGPT, scLAMBDA
+  (Mean Baseline and Bootstrap are reused from `presage_final`)
 
-**Data sources:**
-- Mean / Bootstrap: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/mean-bootstrap-presage-perturbseq/`
-- TabICL (Perturb-seq): `.../tabicl-presage-perturb-seq/`
-- PRESAGE (Perturb-seq): `.../presage_reproducible_perturbseq/`
-- CatBoost (multi-modal): `.../catboost_topmodalities/`
-- scGPT / scLAMBDA: hardcoded per-fold values in script (from `cross_modal_perturbation` project)
+**Outputs:**
+- `paper/figures/boxplot_multimodal_*.pdf` — 4 boxplot figures (one per metric)
+- `paper/figures/boxplot_perturbseq_*.pdf` — 4 boxplot figures (one per metric)
+- `paper/tables/pseudobulk_multimodal.tex` — LaTeX table for multi-modal results
+- `paper/tables/pseudobulk_perturbseq.tex` — LaTeX table for Perturb-seq results
 
-**Color scheme** (`swift.midnights` palette):
-- Controls (Mean, Bootstrap): lightest shades (positions 0.97, 0.82)
-- Baselines (CatBoost, scLAMBDA, scGPT, PRESAGE): mid-range (0.65, 0.55, 0.45, 0.35)
-- TabICL: deepest shade (0.05)
+**Color scheme** (defined in `src/ops_multi_modal/plotting.py`):
+- Controls (Mean, Bootstrap): grays
+- Learned models: distinct hues (CatBoost green, PRESAGE orange, scGPT pink, scLAMBDA lime)
+- TabPFN / TabICL: same blue family (light `#b3c4e6` / dark `#8da0cb`)
 
 ### Data efficiency and context sweep
 
