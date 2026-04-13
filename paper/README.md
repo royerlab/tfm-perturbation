@@ -116,7 +116,7 @@ python paper/scripts/make_modality_loo.py
 **Data source:** `autoresearch/nadig_jurkat_v5/jurkat_v5_results.tsv`
 - LOO rows: filtered to `exp_type` keys in `MODALITY_NAMES` dict AND `n_modalities=6` in `key_params`
 - 6-mod baseline: `exp_type == "ridge_7mod"` (best stacking alpha, val_mse ≈ 0.687)
-- Excluded: `loo_no_dinov3` (DINO v3 removed from experiments)
+- DINO v3 modality has been removed from the project
 
 **Key findings:**
 - Structure (high-res) most impactful: dropping it increases relMSE by +5.0%

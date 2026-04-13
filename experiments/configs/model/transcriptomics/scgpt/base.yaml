@@ -24,8 +24,7 @@ log_every_n_steps: 20
 use_pseudobulk: true
 z_score: false
 pseudobulk_batch_column: Batch
-shift_pseudobulk_datasets:
-  - cellxstate
+shift_pseudobulk_datasets: []
 
 # Evaluation
 presage_data_root: /hpc/projects/icd.fast.ops/multpert/presage/data

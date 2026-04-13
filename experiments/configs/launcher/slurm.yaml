@@ -1,7 +1,7 @@
 # @package _global_
 # Select this config with: launcher=slurm
 # Usage:
-#   /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage_cellxstate --multirun launcher=slurm data.split_id=0,1,2,3,4
+#   /hpc/mydata/giovanni.palla/venv/py312/bin/python experiments/scripts/train.py --config-name presage --multirun launcher=slurm data.split_id=0,1,2,3,4
 
 defaults:
   - override /hydra/launcher: submitit_slurm

@@ -18,7 +18,6 @@ BATCH_DESCRIPTIONS = {
     "ridge_alpha": "B: Ridge + alpha",
     "nest_global": "C: n_estimators + global",
     "nest_nofusion": "C: n_estimators (control)",
-    "loo_no_dinov3": "D: LOO drop dinov3",
     "loo_no_funk": "D: LOO drop funk_cp",
     "loo_no_biogpt": "D: LOO drop biogpt",
     "loo_no_esm": "D: LOO drop esm",

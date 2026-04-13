@@ -34,10 +34,6 @@ tabicl_finetuned_concat	nadig_jurkat	1	0.165013	0.769670	0.450548	0.964261
 tabicl_finetuned_concat	nadig_jurkat	2	0.164641	0.760726	0.457626	0.964401
 tabicl_finetuned_concat	nadig_jurkat	3	0.156571	0.716501	0.427469	0.965295
 tabicl_finetuned_concat	nadig_jurkat	4	0.158303	0.742437	0.453973	0.966350
-tabicl_finetuned_concat	cellxstate	0	0.539613	0.725568	0.621796	0.368783
-tabicl_finetuned_concat	cellxstate	1	0.512013	0.749496	0.639480	0.378276
-tabicl_finetuned_concat	cellxstate	2	0.475272	0.661906	0.621913	0.357822
-tabicl_finetuned_concat	cellxstate	3	0.493970	0.684641	0.609871	0.412841
 tabicl_multiview_frozen	replogle_rpe1	0	0.605125	0.917228	0.632800	0.237452
 tabicl_multiview_frozen	replogle_rpe1	1	0.535890	0.899970	0.568810	0.303667
 tabicl_multiview_frozen	replogle_rpe1	2	0.597412	0.851444	0.480394	0.257618

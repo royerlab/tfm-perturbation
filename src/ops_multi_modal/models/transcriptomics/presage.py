@@ -105,7 +105,7 @@ class _LocalScPerturbData(Dataset):
         use_pseudobulk: bool = True,
         z_score: bool = False,
         batch_column: str = "Batch",
-        shift_pseudobulk_datasets: tuple[str, ...] = ("cellxstate",),
+        shift_pseudobulk_datasets: tuple[str, ...] = (),
     ) -> None:
         self.adata = adata
         self.dataset_name = str(dataset_name)
@@ -359,7 +359,7 @@ class PRESAGEModel(BaseModel):
         use_pseudobulk: bool = True,
         z_score: bool = False,
         pseudobulk_batch_column: str = "Batch",
-        shift_pseudobulk_datasets: tuple[str, ...] = ("cellxstate",),
+        shift_pseudobulk_datasets: tuple[str, ...] = (),
         degs_cache_dir: str | None = None,
         log_raw_eval_metrics: bool = False,
         pct_train: float = 1.0,

@@ -1,6 +1,6 @@
 #!/bin/bash
 # nadig_jurkat v5 Phase 2: Exploit the modality selection breakthrough
-# Phase 1 found: 3 mods (str_h+str_m+dinov3) → 0.6712 (-12.0%)
+# Phase 1 found: 2 mods (str_h+str_m) → 0.6712 (-12.0%)
 # Phase 2: combine best modality subset with parameter tuning
 set -euo pipefail
 
@@ -16,7 +16,7 @@ PCA_BEST="model.scale_representation=true model.scale_genes=false model.tabicl_r
 
 # ============================================================================
 # BATCH J: Best-3b + y_pca sweep (7 jobs)
-# The breakthrough subset (str_h+str_m+dinov3) at 0.6712 was tested at
+# The breakthrough subset (str_h+str_m) at 0.6712 was tested at
 # default y_pca=128. Lower y_pca helped all other configs. Huge opportunity.
 # ============================================================================
 echo "=== BATCH J: Best-3b + y_pca sweep ==="
@@ -156,7 +156,7 @@ sleep 3
 # ============================================================================
 echo "=== BATCH Q: Additional modality subsets ==="
 
-# 3-mod: str_h + str_m + funk_cp (replace dinov3 with funk)
+# 3-mod: str_h + str_m + funk_cp
 $PYTHON experiments/scripts/train.py --multirun \
   --config-name "$CFG" \
   $SLURM $COMMON \
@@ -262,7 +262,7 @@ $PYTHON experiments/scripts/train.py --multirun \
   logger.project=tabicl_v5p2_4mod_crispr_jurkat \
   $PCA_BEST \
   model.fusion_weighting_mode=global \
-  'model.modality_pickle_paths={stringdb_human_highest:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl,stringdb_human_medium:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl,ops_dinov3_phase:/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl,crispr_gene_effect_depmap:/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl}' \
+  'model.modality_pickle_paths={stringdb_human_highest:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl,stringdb_human_medium:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl,crispr_gene_effect_depmap:/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl}' \
   2>&1 | tail -3 &
 sleep 3
 
@@ -273,7 +273,7 @@ $PYTHON experiments/scripts/train.py --multirun \
   logger.project=tabicl_v5p2_4mod_funk_jurkat \
   $PCA_BEST \
   model.fusion_weighting_mode=global \
-  'model.modality_pickle_paths={stringdb_human_highest:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl,stringdb_human_medium:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl,ops_dinov3_phase:/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl,funk_cellprofiler:/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/funk.cellprofiler.embeddings.pkl}' \
+  'model.modality_pickle_paths={stringdb_human_highest:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl,stringdb_human_medium:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl,funk_cellprofiler:/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/funk.cellprofiler.embeddings.pkl}' \
   2>&1 | tail -3 &
 sleep 3
 
@@ -284,7 +284,7 @@ $PYTHON experiments/scripts/train.py --multirun \
   logger.project=tabicl_v5p2_4mod_strhigh2_jurkat \
   $PCA_BEST \
   model.fusion_weighting_mode=global \
-  'model.modality_pickle_paths={stringdb_human_highest:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl,stringdb_human_medium:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl,stringdb_human_high:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.high.pkl,ops_dinov3_phase:/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl}' \
+  'model.modality_pickle_paths={stringdb_human_highest:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl,stringdb_human_medium:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl,stringdb_human_high:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.high.pkl}' \
   2>&1 | tail -3 &
 sleep 3
 
@@ -295,7 +295,7 @@ $PYTHON experiments/scripts/train.py --multirun \
   logger.project=tabicl_v5p2_4mod_genept_jurkat \
   $PCA_BEST \
   model.fusion_weighting_mode=global \
-  'model.modality_pickle_paths={stringdb_human_highest:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl,stringdb_human_medium:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl,ops_dinov3_phase:/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl,genept_ada:/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/GenePT_ada.pkl}' \
+  'model.modality_pickle_paths={stringdb_human_highest:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl,stringdb_human_medium:/hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl,genept_ada:/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/GenePT_ada.pkl}' \
   2>&1 | tail -3 &
 sleep 3
 

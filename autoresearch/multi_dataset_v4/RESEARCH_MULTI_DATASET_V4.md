@@ -180,7 +180,7 @@ model.tabicl_regressor.outlier_threshold: 3.5
 
 # Modality set: top_modalities (7 modalities)
 modality: top_modalities
-# ops_dinov3_phase, funk_cellprofiler, biogpt_gene2biogpt,
+# funk_cellprofiler, biogpt_gene2biogpt,
 # esm_gene2esm, stringdb_human_medium, stringdb_human_highest,
 # crispr_gene_effect_depmap
 ```
@@ -391,7 +391,7 @@ Lower x_pca with concat produces dramatic improvements:
 
 A dedicated v5 campaign on nadig_jurkat explored modality selection and found that
 **fewer modalities dramatically improve jurkat**: using only 3 modalities
-(stringdb_highest + stringdb_medium + ops_dinov3_phase) with global fusion achieves
+(stringdb_highest + stringdb_medium) with global fusion achieves
 **val=0.6712 (-12.0%)**, far better than v4's best of 0.7423 (-2.7%) with all 7 modalities.
 
 LOO analysis showed ESM and BioGPT add noise that dilutes signal for jurkat.

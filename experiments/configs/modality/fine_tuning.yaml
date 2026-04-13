@@ -1,6 +1,5 @@
 # @package model
 modality_pickle_paths:
-  ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl
   crispr_gene_effect_depmap: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl
   funk_cellprofiler: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/funk.cellprofiler.embeddings.pkl
   genept_ada: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/GenePT_ada.pkl

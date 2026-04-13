@@ -1,3 +1,0 @@
-# @package model
-modality_pickle_paths:
-  ops_dinov3_allmarkers: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_allmarkers.pkl

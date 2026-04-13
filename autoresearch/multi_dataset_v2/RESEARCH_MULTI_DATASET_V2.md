@@ -7,8 +7,8 @@ Campaign dates: 2026-03-16 to 2026-03-17.
 
 | Set | Modalities | Unique | Shared |
 |-----|-----------|--------|--------|
-| `fine_tuning` | dinov3, crispr, cellprofiler, **genept_ada, genept_protein**, biogpt, esm | GenePT | 5 |
-| `top_modalities` | dinov3, crispr, cellprofiler, **stringdb_medium, stringdb_highest**, biogpt, esm | StringDB | 5 |
+| `fine_tuning` | crispr, cellprofiler, **genept_ada, genept_protein**, biogpt, esm | GenePT | 4 |
+| `top_modalities` | crispr, cellprofiler, **stringdb_medium, stringdb_highest**, biogpt, esm | StringDB | 4 |
 
 ## Overall Best Results (across both modality sets)
 

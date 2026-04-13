@@ -98,7 +98,7 @@ sleep 3
 # ============================================================================
 echo "=== BATCH D: Modality Leave-One-Out ==="
 
-for MOD in loo_no_dinov3 loo_no_funk loo_no_biogpt loo_no_esm loo_no_strmed loo_no_strhigh loo_no_crispr; do
+for MOD in loo_no_funk loo_no_biogpt loo_no_esm loo_no_strmed loo_no_strhigh loo_no_crispr; do
   $PYTHON experiments/scripts/train.py --multirun \
     --config-name "$CFG" \
     $SLURM $COMMON \

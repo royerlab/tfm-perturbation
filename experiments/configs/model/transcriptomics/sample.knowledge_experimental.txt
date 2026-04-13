@@ -7,9 +7,6 @@
 /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/GenePT_protein_embedding.pkl
 /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/biogpt_emb_gene2biogpt.pkl
 /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/esm_emb_gene2esm.pkl
-/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_cellprofiler_phase.pkl
-/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl
-/hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_allmarkers.pkl
 /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl
 /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.high.pkl
 /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl

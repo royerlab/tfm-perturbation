@@ -18,7 +18,6 @@ PROJECTS = [
     "tabicl_k562_autoresearch_b1",
     "tabicl_k562_autoresearch_b2",
     # LOO experiments (each modality gets its own project dir)
-    "tabicl_k562_autoresearch_loo_no_ops_dinov3_phase",
     "tabicl_k562_autoresearch_loo_no_funk_cellprofiler",
     "tabicl_k562_autoresearch_loo_no_biogpt_gene2biogpt",
     "tabicl_k562_autoresearch_loo_no_esm_gene2esm",
@@ -31,7 +30,6 @@ METRICS_PREFIX = "tabicl_multiview"
 
 # Known modality names for LOO detection
 MODALITIES = [
-    "ops_dinov3_phase",
     "funk_cellprofiler",
     "biogpt_gene2biogpt",
     "esm_gene2esm",

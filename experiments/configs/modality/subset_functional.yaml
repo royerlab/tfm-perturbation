@@ -1,4 +1,3 @@
 # @package model
 modality_pickle_paths:
   funk_cellprofiler: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/funk.cellprofiler.embeddings.pkl
-  ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl

@@ -121,7 +121,7 @@ TabICL, CatBoost, and PRESAGE use pseudobulk embeddings from 5 held-out Perturb-
 
 Pickle base path: `/hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/`
 
-**Modality coverage fix (2026-04-03)**: The original modality configs included 12 modalities (7 non-perturbseq + 5 perturbseq). In `concat_modality_features` mode, features are required for every perturbation, so the gene intersection across all modalities determines coverage. The non-perturbseq modalities — especially `ops_dinov3_phase` (1001 genes) and `funk_cellprofiler` (5050 genes) — collapsed the intersection from ~2230 val perturbations to just 26. Fixed by removing the 7 non-perturbseq modalities, leaving only 5 Perturb-seq pickles (intersection ~1984 genes, ~207 val / ~189 test perturbations).
+**Modality coverage fix (2026-04-03)**: The original modality configs included 12 modalities (7 non-perturbseq + 5 perturbseq). In `concat_modality_features` mode, features are required for every perturbation, so the gene intersection across all modalities determines coverage. Some non-perturbseq modalities with limited gene coverage (e.g. 1001 genes) collapsed the intersection from ~2230 val perturbations to just 26. Fixed by removing the 7 non-perturbseq modalities, leaving only 5 Perturb-seq pickles (intersection ~1984 genes, ~207 val / ~189 test perturbations).
 
 ## 5. SLURM configuration
 
@@ -219,7 +219,7 @@ All 70/70 jobs completed successfully (2026-04-04). Each produced both val and t
 
 2. **CTRL gene / control label collision** (2026-04-01): The gene CTRL (serine protease) normalizes to "control" via `normalize_perturbation_label()`, causing train/test overlap. Fixed by excluding both "control" and "CTRL" from KFold splitting.
 
-3. **Modality intersection collapse** (2026-04-03): Non-perturbseq modalities with limited gene coverage (e.g. `ops_dinov3_phase`: 1001 genes) collapsed the perturbation intersection from ~2230 to 26. Fixed by using only the 5 Perturb-seq modalities.
+3. **Modality intersection collapse** (2026-04-03): Non-perturbseq modalities with limited gene coverage (e.g. 1001 genes) collapsed the perturbation intersection from ~2230 to 26. Fixed by using only the 5 Perturb-seq modalities.
 
 4. **Data format mismatch** (2026-04-01): Initial processing stored logFC in `.X`, but all models expect expression counts. Reprocessed to store log-normalized expression (normalize_total + log1p) instead.
 

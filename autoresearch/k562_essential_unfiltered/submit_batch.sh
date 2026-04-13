@@ -158,15 +158,7 @@ echo "=== Batch 1b (outlier/scale/pca) submitted ==="
 # ============================================================================
 echo "=== BATCH 2: Submitting Modality Ablation LOO ==="
 
-# 17. Remove ops_dinov3_phase
-$PYTHON experiments/scripts/train.py --multirun \
-  --config-name $CONFIG \
-  $SLURM_OPTS $COMMON \
-  logger.project=${PROJECT}_loo_no_ops_dinov3_phase \
-  ~model.modality_pickle_paths.ops_dinov3_phase \
-  2>&1 | tail -5 &
-
-# 18. Remove funk_cellprofiler
+# 17. Remove funk_cellprofiler
 $PYTHON experiments/scripts/train.py --multirun \
   --config-name $CONFIG \
   $SLURM_OPTS $COMMON \

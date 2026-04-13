@@ -38,7 +38,6 @@ replogle_k562	PCA_LOO_stringdb_human_medium	128	pca	default	default	6	0.962882	0
 replogle_k562	PCA_baseline	128	pca	default	default	7	0.964275	0.421403	0.943188	0.299426	default	default	baseline
 replogle_k562	NMF+ICA	64	nmf	True	False	5	0.964275	0.421406	0.943188	0.299419	3.5	robust	clobbered
 replogle_k562	PCA_LOO_stringdb_human_highest	128	pca	default	default	6	0.964275	0.421406	0.943188	0.299419	default	default	clobbered
-replogle_k562	PCA_LOO_ops_dinov3_phase	128	pca	default	default	6	0.964406	0.424182	0.944160	0.362639	default	default	clobbered
 replogle_k562	NMF+PCA	128	nmf	True	False	5	0.964524	0.262905	0.954529	0.137675	3.5	robust	clobbered
 replogle_k562	PCA_baseline	96	pca	default	default	7	0.964600	0.420731	0.943558	0.288185	default	default	baseline
 replogle_k562	PCA_baseline	64	pca	default	default	7	0.965273	0.418176	0.944031	0.301638	default	default	baseline

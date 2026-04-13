@@ -46,7 +46,6 @@ Remove modalities: `esm_gene2esm`, `stringdb_human_medium` (keep biogpt!)
 **Convergence status:** Exhaustively explored — 257 experiments across 25 batches. All hyperparameter axes confirmed at optimum. Non-monotonic y_pca landscape fully mapped with 4 peaks. ICA ensembling (multi-seed and cross-peak) confirmed dead ends. Further improvements require fundamentally different approaches.
 
 **Final modality set (5):**
-- ops_dinov3_phase (imaging)
 - funk_cellprofiler (imaging)
 - stringdb_human_highest (high-confidence PPI)
 - crispr_gene_effect_depmap (functional genomics)
@@ -91,7 +90,6 @@ Remove modalities: `esm_gene2esm`, `stringdb_human_medium` (keep biogpt!)
 **Helpful modalities (removing hurts MSE):**
 - `crispr_gene_effect_depmap`: MSE=0.950552 (+0.0004) — slight positive
 - `stringdb_human_highest`: MSE=0.951064 (+0.0009) — helpful
-- `ops_dinov3_phase`: MSE=0.951224 (+0.001) — helpful (imaging features)
 - `funk_cellprofiler`: MSE=0.951565 (+0.001) — most helpful
 
 **Combined ablation results (improvements are additive!):**

@@ -1,5 +1,4 @@
 model_type	dataset	modality_tag	n_mods	concat	x_pca	y_pca	n_runs	val_paper_rel_mse_top20de_mean	val_paper_rel_mse_top20de_std	test_paper_rel_mse_top20de_mean	test_paper_rel_mse_top20de_std	val_cosine_mean	val_cosine_std	test_cosine_mean	test_cosine_std	test_auroc_mean	test_auroc_std
-finetuned	cellxstate	top_modalities	7	True	32	128	4	0.445939	0.063592	0.413808	0.017389	0.497138	0.031607	0.505217	0.023730	0.705403	0.034183
 finetuned	nad	top_modalities	7	False	128	32	5	0.970903	0.000673	0.965931	0.001251	0.159877	0.003030	0.157752	0.004796	0.727779	0.010275
 frozen	nadig_hepg2	top+perturbseq	11	True	32	48	6	0.619695	0.006756	0.420196	0.067255	0.458910	0.020015	0.582523	0.016396	0.903278	0.006086
 frozen	nadig_hepg2	top+perturbseq	11	True	128	48	3	0.632228	0.007970	0.427529	0.066076	0.447128	0.020650	0.576412	0.008867	0.909270	0.005040

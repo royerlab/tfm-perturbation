@@ -19,5 +19,4 @@ exp_id	val_mse	val_cos	test_mse	test_cos	status	description	hydra_overrides
 17	0.967021	0.351683	0.952926	0.405665	keep	baseline (defaults)	
 18	0.967052	0.351303	0.953746	0.406790	keep	LOO: remove stringdb_human_highest	
 19	0.967104	0.310557	0.952248	0.371822	keep	baseline (defaults)	
-20	0.967199	0.352263	0.953602	0.410103	keep	LOO: remove ops_dinov3_phase	
 21	0.967980	0.340347	0.954045	0.389815	keep	LOO: remove funk_cellprofiler	

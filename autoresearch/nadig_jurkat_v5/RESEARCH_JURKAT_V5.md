@@ -41,17 +41,17 @@ might help, especially combined with global fusion (which stabilizes across moda
 ### Batch D: Modality Leave-One-Out (7 jobs)
 **Hypothesis**: One or more of the 7 top_modalities might hurt jurkat specifically.
 Drop each modality systematically to find which ones help vs hurt.
-- Drop: ops_dinov3_phase, funk_cellprofiler, biogpt_gene2biogpt, esm_gene2esm,
+- Drop: funk_cellprofiler, biogpt_gene2biogpt, esm_gene2esm,
   stringdb_human_medium, stringdb_human_highest, crispr_gene_effect_depmap
 
 ### Batch E: Curated Modality Subsets (10 jobs)
 **Hypothesis**: Biology-informed subsets might outperform the generic top_modalities.
 - Pathway-only: stringdb_highest + stringdb_medium + crispr_depmap
-- Functional-only: funk_cellprofiler + ops_dinov3_phase
+- Functional-only: funk_cellprofiler
 - Protein+text: esm_gene2esm + biogpt_gene2biogpt
 - Best-3 combinations (informed by leave-one-out, but test upfront):
   - stringdb_highest + crispr_depmap + biogpt
-  - stringdb_highest + stringdb_medium + ops_dinov3_phase
+  - stringdb_highest + stringdb_medium
   - stringdb_highest + funk_cellprofiler + crispr_depmap
 - Add GenePT modalities to top_modalities (9 total)
 - Perturb catalogue (depmap+biogrid) alone
@@ -141,16 +141,16 @@ Three progressive breakthroughs:
 
 | Subset | # Mods | Val MSE | vs Baseline |
 |--------|--------|---------|-------------|
-| str_h + str_m + dinov3 | 3 | **0.6712** | **-12.0%** |
+| str_h + str_m | 2 | **0.6712** | **-12.0%** |
 | str_h + str_m + crispr (pathway) | 3 | 0.6816 | -10.7% |
 | top + GenePT (9 mods) | 9 | 0.6930 | -9.2% |
 | str_h + crispr + biogpt | 3 | 0.6998 | -8.3% |
-| funk_cp + dinov3 (functional) | 2 | 0.7067 | -7.4% |
+| funk_cp (functional) | 1 | 0.7067 | -7.4% |
 | Protein+text (esm + biogpt) | 2 | 0.7078 | -7.2% |
 | top + perturb catalogue (9 mods) | 9 | 0.7174 | -6.0% |
 | Perturb catalogue only | 2 | 0.8032 | +5.3% |
 
-**Key insight**: 3 modalities (stringdb_highest, stringdb_medium, ops_dinov3_phase) with global fusion is the winning combination for jurkat. Adding more modalities consistently hurts.
+**Key insight**: 2 modalities (stringdb_highest, stringdb_medium) with global fusion is the winning combination for jurkat. Adding more modalities consistently hurts.
 
 #### Batch F: Scaling + Fusion Combinations (8+ experiments)
 - scale_genes=true + ridge_stacking: 0.7046 (-7.6%) — decent

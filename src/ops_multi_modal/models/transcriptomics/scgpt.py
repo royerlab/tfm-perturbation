@@ -359,7 +359,7 @@ class ScGPTModel(BaseModel):
         use_pseudobulk: bool = True,
         z_score: bool = False,
         pseudobulk_batch_column: str = "Batch",
-        shift_pseudobulk_datasets: tuple[str, ...] = ("cellxstate",),
+        shift_pseudobulk_datasets: tuple[str, ...] = (),
         presage_data_root: str | None = (
             "/hpc/projects/icd.fast.ops/multpert/presage/data"
         ),

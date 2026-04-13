@@ -249,7 +249,6 @@ y_pca has negligible effect on K562. The default y=128 is optimal.
 |-----------------|---------|-------------|
 | **stringdb_human_medium** | **0.9629** | **-0.1% (best)** |
 | stringdb_human_highest | 0.9643* | 0.0% (clobbered?) |
-| ops_dinov3_phase | 0.9644* | 0.0% (clobbered?) |
 | crispr_gene_effect_depmap | 0.9654 | +0.1% |
 | funk_cellprofiler | 0.9668 | +0.3% |
 
@@ -352,7 +351,7 @@ Phase 2 losses:
 Phase 3 losses:
 - nadig_hepg2: y=82, y=86 fine sweep; outlier=2.5, outlier=4.0; cube
 - replogle_k562: PCA LOO esm_gene2esm, PCA LOO biogpt_gene2biogpt
-- Some k562 LOO results may be clobbered (stringdb_highest, ops_dinov3 show baseline-identical values)
+- Some k562 LOO results may be clobbered (stringdb_highest shows baseline-identical values)
 
 Root cause: 2-second stagger between Hydra --multirun submissions is insufficient when
 Python startup takes 4-8 seconds. Future fix: increase to 5-10 second stagger or use

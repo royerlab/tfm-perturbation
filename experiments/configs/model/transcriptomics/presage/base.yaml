@@ -26,9 +26,6 @@ embedding_files: None
 # Knowledge / embedding pickle paths (replaces sample.knowledge_experimental.txt)
 modality_pickle_paths:
   hela_dmem: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/HeLa_DMEM.pkl
-  ops_cellxstate_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_cellprofiler_phase.pkl
-  ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl
-  ops_dinov3_allmarkers: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_allmarkers.pkl
   a549_cp186: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/A549_CP186.pkl
   hela_hplm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/HeLa_HPLM.pkl
   crispr_gene_effect_depmap: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl
@@ -92,7 +89,6 @@ pca_dim: null
 use_pseudobulk: true
 z_score: false
 pseudobulk_batch_column: Batch
-shift_pseudobulk_datasets:
-  - cellxstate
+shift_pseudobulk_datasets: []
 degs_cache_dir: ${data.degs_cache_dir}
 log_raw_eval_metrics: true

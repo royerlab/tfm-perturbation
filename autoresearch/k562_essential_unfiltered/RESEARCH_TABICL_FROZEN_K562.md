@@ -4,7 +4,7 @@
 **Dataset:** replogle_k562_essential_unfiltered (renormalized)
 **Modality set:** top_modalities (7 modalities)
 **Config:** `tabicl_multiview_replogle_k562_essential_unfiltered`
-**Total experiments:** 21 (14 Batch 1 + 7 Batch 2 LOO)
+**Total experiments:** 20 (14 Batch 1 + 6 Batch 2 LOO)
 
 ## Prior Knowledge
 
@@ -53,7 +53,7 @@ All 14 experiments completed. Config identification limited because Hydra does n
 - **No preprocessing change improves MSE by more than 0.16% over the worst config**
 - This confirms K562 is highly insensitive to TabICL hyperparameters
 
-## Batch 2: Modality Ablation LOO (7 experiments)
+## Batch 2: Modality Ablation LOO (6 experiments)
 
 Each experiment removes one modality (6 remaining). All completed.
 
@@ -64,8 +64,7 @@ Each experiment removes one modality (6 remaining). All completed.
 | 3 | stringdb_human_medium | 0.966275 | 0.353547 | -0.0004 |
 | 4 | crispr_gene_effect_depmap | 0.966865 | 0.340729 | +0.0002 |
 | 5 | stringdb_human_highest | 0.967052 | 0.351303 | +0.0004 |
-| 6 | ops_dinov3_phase | 0.967199 | 0.352263 | +0.0005 |
-| 7 | funk_cellprofiler | 0.967980 | 0.340347 | +0.0013 |
+| 6 | funk_cellprofiler | 0.967980 | 0.340347 | +0.0013 |
 
 **LOO Findings:**
 1. **biogpt_gene2biogpt is harmful** — removing it gives best MSE (0.964839) AND best cosine (0.3597)
@@ -73,10 +72,9 @@ Each experiment removes one modality (6 remaining). All completed.
 3. **Language model gene embeddings (biogpt, esm) hurt K562 performance** — this is the strongest single finding
 4. **stringdb_human_medium is mildly harmful** — removing slightly helps
 5. **funk_cellprofiler is most valuable** — removing it causes the worst MSE degradation (+0.0013)
-6. **ops_dinov3_phase and stringdb_human_highest are moderately valuable**
+6. **stringdb_human_highest is moderately valuable**
 
 **Optimal modality subset (5 modalities, removing biogpt + esm):**
-- ops_dinov3_phase
 - funk_cellprofiler
 - stringdb_human_medium
 - stringdb_human_highest

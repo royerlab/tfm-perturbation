@@ -1,9 +1,6 @@
 # @package model
 modality_pickle_paths:
   hela_dmem: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/HeLa_DMEM.pkl
-  ops_cellxstate_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_cellprofiler_phase.pkl
-  ops_dinov3_phase: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_phase.pkl
-  ops_dinov3_allmarkers: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/cellxstate_pseudobulk_dinov3_allmarkers.pkl
   a549_cp186: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/A549_CP186.pkl
   hela_hplm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/HeLa_HPLM.pkl
   crispr_gene_effect_depmap: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl

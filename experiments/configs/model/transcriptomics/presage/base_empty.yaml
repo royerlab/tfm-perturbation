@@ -52,7 +52,6 @@ pca_dim: null
 use_pseudobulk: true
 z_score: false
 pseudobulk_batch_column: Batch
-shift_pseudobulk_datasets:
-  - cellxstate
+shift_pseudobulk_datasets: []
 degs_cache_dir: ${data.degs_cache_dir}
 log_raw_eval_metrics: true
