@@ -61,7 +61,7 @@ $PYTHON $TRAIN_SCRIPT \
     'model.source_cell_type=$SOURCE_CT' \
     'model.target_cell_types=$TARGET_CTS' \
     model.matching_method=ot \
-    model.n_pca=100 \
+    model.n_pca=50 \
     model.tabicl_regressor.n_estimators=16 \
     model.tabicl_regressor.norm_methods=robust \
     model.tabicl_regressor.feat_shuffle_method=none \

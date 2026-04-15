@@ -1,3 +1,71 @@
+%%%%% B %%%%%
+
+@ARTICLE{Buhler2026-da,
+  title         = "Causal data augmentation for robust fine-tuning of tabular
+                   foundation models",
+  author        = "B{\"u}hler, Magnus and Purucker, Lennart and Hutter, Frank",
+  journal       = "arXiv [cs.LG]",
+  abstract      = "Fine-tuning tabular foundation models (TFMs) under data
+                   scarcity is challenging, as early stopping on even scarcer
+                   validation data often fails to capture true generalization
+                   performance. We propose CausalMixFT, a method that enhances
+                   fine-tuning robustness and downstream performance by
+                   generating structurally consistent synthetic samples using
+                   Structural Causal Models (SCMs) fitted on the target dataset.
+                   This approach augments limited real data with causally
+                   informed synthetic examples, preserving feature dependencies
+                   while expanding training diversity. Evaluated across 33
+                   classification datasets from TabArena and over 2300
+                   fine-tuning runs, our CausalMixFT method consistently
+                   improves median normalized ROC-AUC from 0.10 (standard
+                   fine-tuning) to 0.12, outperforming purely statistical
+                   generators such as CTGAN (-0.01), TabEBM (-0.04), and
+                   TableAugment (-0.09). Moreover, it narrows the median
+                   validation-test performance correlation gap from 0.67 to
+                   0.30, enabling more reliable validation-based early stopping,
+                   a key step toward improving fine-tuning stability under data
+                   scarcity. These results demonstrate that incorporating causal
+                   structure into data augmentation provides an effective and
+                   principled route to fine-tuning tabular foundation models in
+                   low-data regimes.",
+  month         =  jan,
+  year          =  2026,
+  archivePrefix = "arXiv",
+  primaryClass  = "cs.LG"
+}
+
+%%%%% C %%%%%
+
+@article{Cole2026_genbioFM,
+	author = {Cole, Elijah and Huizing, Geert-Jan and Addagudi, Sohan and Ho, Nicholas and Hasanaj, Euxhen and Kuijs, Merel and Johnstone, Toby and Carilli, Maria and Davi, Alec and Ellington, Caleb and Feinauer, Christoph and Li, Pan and Menegaux, Romain and Mohammadi, Shahin and Shao, Yanjun and Zhang, Josiah and Lundberg, Emma and Song, Le and Bar-Joseph, Ziv and Xing, Eric P.},
+	title = {Foundation Models Improve Perturbation Response Prediction},
+	elocation-id = {2026.02.18.706454},
+	year = {2026},
+	doi = {10.64898/2026.02.18.706454},
+	publisher = {Cold Spring Harbor Laboratory},
+	abstract = {Predicting cellular responses to genetic or chemical perturbations has been a long-standing goal in biology. Recent applications of foundation models to this task have yielded contradictory results regarding their superiority over simple baselines. We conducted an extensive analysis of over 600 different models across various prediction tasks and evaluation metrics, demonstrating that while some foundation models fail to outperform simple baselines, others significantly improve predictions for both genetic and chemical perturbations. Furthermore, we developed and evaluated methods for integrating multiple foundation models for perturbation prediction. Our results show that with sufficient data, these models approach fundamental performance limits, confirming that foundation models can improve cellular response simulations.Code and Data: https://github.com/genbio-ai/foundation-models-perturbationCompeting Interest StatementAll authors are affiliated with GenBio AI.},
+	URL = {https://www.biorxiv.org/content/early/2026/02/19/2026.02.18.706454},
+	eprint = {https://www.biorxiv.org/content/early/2026/02/19/2026.02.18.706454.full.pdf},
+	journal = {bioRxiv}
+}
+
+%%%%% D %%%%%
+
+@article{Dong2026.01.09.698608,
+	author = {Dong, Mingze and Adduri, Abhinav and Gautam, Dhruv and Carpenter, Christopher and Shah, Rohan and Ricci-Tam, Chiara and Kluger, Yuval and Burke, Dave P. and Roohani, Yusuf H.},
+	title = {Stack: In-Context Learning of Single-Cell Biology},
+	elocation-id = {2026.01.09.698608},
+	year = {2026},
+	doi = {10.64898/2026.01.09.698608},
+	publisher = {Cold Spring Harbor Laboratory},
+	abstract = {Single-cell transcriptomics offers the promise of measuring the diversity of cellular phenotypes across species, diseases, and other biological conditions. Recently, foundation models have emerged to identify this variation, yet most methods represent each cell independently, despite technical limitations that reduce measurement precision at the single-cell level. Here, we present Stack, a foundation model trained on 149 million uniformly preprocessed human single cells that leverages tabular attention to generate representations for each cell informed by the cells in its context. Stack offers substantial improvements for downstream tasks in the zero-shot setting compared to baselines, whether they are zero-shot, fine-tuned, or trained from scratch on the target dataset. Stack can perform in-context learning from unlabeled cells representing arbitrary conditions, such as a chemical perturbation or a different donor, and predict the effect of those conditions on a target cell population without requiring data-specific fine-tuning. We apply Stack to generate Perturb Sapiens, the first human whole-organism atlas of perturbed cells, spanning 28 tissues, 40 cell classes, and 201 perturbations. We validated subsets of Perturb Sapiens using in vitro stimulation profiles. Overall, Stack presents a new modeling framework where cells themselves act as guiding examples at inference time, unlocking general-purpose in-context learning capabilities for single-cell biology.Competing Interest StatementD.G. acknowledges outside interest as part of the founding team of the Autoscience Institute. D.P.B. acknowledges outside interest as a Google Advisor. Y.H.R. is a scientific advisory board member at QureXR. All other authors declare no competing interests.},
+	URL = {https://www.biorxiv.org/content/early/2026/01/09/2026.01.09.698608},
+	eprint = {https://www.biorxiv.org/content/early/2026/01/09/2026.01.09.698608.full.pdf},
+	journal = {bioRxiv}
+}
+
+%%%%% F %%%%%
+
 @ARTICLE{Feuer2024-su,
   title         = "{TuneTables}: Context optimization for scalable prior-data
                    fitted networks",
@@ -34,72 +102,64 @@
   primaryClass  = "cs.LG"
 }
 
-@ARTICLE{Swelam2025-eo,
-  title         = "Does {TabPFN} Understand Causal Structures?",
-  author        = "Swelam, Omar and Purucker, Lennart and Robertson, Jake and
-                   Raum, Hanne and Boedecker, Joschka and Hutter, Frank",
-  journal       = "arXiv [cs.LG]",
-  abstract      = "Causal discovery is fundamental for multiple scientific
-                   domains, yet extracting causal information from real world
-                   data remains a significant challenge. Given the recent
-                   success on real data, we investigate whether TabPFN, a
-                   transformer-based tabular foundation model pre-trained on
-                   synthetic datasets generated from structural causal models,
-                   encodes causal information in its internal representations.
-                   We develop an adapter framework using a learnable decoder and
-                   causal tokens that extract causal signals from TabPFN's
-                   frozen embeddings and decode them into adjacency matrices for
-                   causal discovery. Our evaluations demonstrate that TabPFN's
-                   embeddings contain causal information, outperforming several
-                   traditional causal discovery algorithms, with such causal
-                   information being concentrated in mid-range layers. These
-                   findings establish a new direction for interpretable and
-                   adaptable foundation models and demonstrate the potential for
-                   leveraging pre-trained tabular models for causal discovery.",
-  month         =  nov,
-  year          =  2025,
-  archivePrefix = "arXiv",
-  primaryClass  = "cs.LG"
+%%%%% H %%%%%
+
+@article{Hollmann2025,
+  title = {Accurate predictions on small data with a tabular foundation model},
+  volume = {637},
+  ISSN = {1476-4687},
+  url = {http://dx.doi.org/10.1038/s41586-024-08328-6},
+  DOI = {10.1038/s41586-024-08328-6},
+  number = {8045},
+  journal = {Nature},
+  publisher = {Springer Science and Business Media LLC},
+  author = {Hollmann,  Noah and M\"{u}ller,  Samuel and Purucker,  Lennart and Krishnakumar,  Arjun and K\"{o}rfer,  Max and Hoo,  Shi Bin and Schirrmeister,  Robin Tibor and Hutter,  Frank},
+  year = {2025},
+  month = jan,
+  pages = {319--326}
+}
+%%%%% J %%%%%
+@article {Ji2024_prophet,
+	author = {Ji, Yuge and Tejada-Lapuerta, Alejandro and Schmacke, Niklas A. and Zheng, Zihe and Zhang, Xinyue and Khan, Simrah and Rothenaigner, Ina and Tschuck, Juliane and Hadian, Kamyar and Hornung, Veit and Theis, Fabian J.},
+	title = {Scalable and universal prediction of cellular phenotypes enables in silico experiments},
+	elocation-id = {2024.08.12.607533},
+	year = {2025},
+	doi = {10.1101/2024.08.12.607533},
+	publisher = {Cold Spring Harbor Laboratory},
+	abstract = {Biological systems can be interrogated by perturbing individual components and observing the consequences across molecular, cellular, and phenotypic levels. The vast combinatorial space of possible perturbations and responses makes exhaustive experimentation infeasible. Recent advances in machine learning have shown that training on diverse datasets enables transfer learning across tasks, capturing patterns that generalize and improving performance on previously unseen problems. Inspired by this principle, we present Prophet, a transformer-based model pretrained on a vast, heterogeneous collection of perturbation experiments. This pretraining allows Prophet to predict the outcomes of untested genetic or chemical perturbations in novel cellular contexts, spanning phenotypes such as gene expression, viability, and morphology. By leveraging shared structure across apparently disconnected assays, Prophet provides a scalable framework for large-scale virtual screening and prioritization of informative experiments. Prophet consistently outperforms baseline models, including those trained on single phenotypes, showing that transfer learning between phenotypes not only is possible but improves predictive accuracy. Its capabilities extends to in vivo developmental systems, where it recapitulates known lineage biology and proposes new candidates. In a large-scale in silico screen for melanoma, Prophet identified and experimentally validated compounds with selective activity that mirrored clinically approved therapies, demonstrating its ability to transform perturbation biology into a predictive and scalable engine for therapeutic discovery.Competing Interest StatementF.J.T. consults for Immunai Inc., Singularity Bio B.V., CytoReason Ltd, Cellarity, Curie Bio Operations, LLC and has an ownership interest in Dermagnostix GmbH and Cellarity.},
+	URL = {https://www.biorxiv.org/content/early/2025/09/23/2024.08.12.607533},
+	eprint = {https://www.biorxiv.org/content/early/2025/09/23/2024.08.12.607533.full.pdf},
+	journal = {bioRxiv}
 }
 
-@ARTICLE{Buhler2026-da,
-  title         = "Causal data augmentation for robust fine-tuning of tabular
-                   foundation models",
-  author        = "Bühler, Magnus and Purucker, Lennart and Hutter, Frank",
-  journal       = "arXiv [cs.LG]",
-  abstract      = "Fine-tuning tabular foundation models (TFMs) under data
-                   scarcity is challenging, as early stopping on even scarcer
-                   validation data often fails to capture true generalization
-                   performance. We propose CausalMixFT, a method that enhances
-                   fine-tuning robustness and downstream performance by
-                   generating structurally consistent synthetic samples using
-                   Structural Causal Models (SCMs) fitted on the target dataset.
-                   This approach augments limited real data with causally
-                   informed synthetic examples, preserving feature dependencies
-                   while expanding training diversity. Evaluated across 33
-                   classification datasets from TabArena and over 2300
-                   fine-tuning runs, our CausalMixFT method consistently
-                   improves median normalized ROC-AUC from 0.10 (standard
-                   fine-tuning) to 0.12, outperforming purely statistical
-                   generators such as CTGAN (-0.01), TabEBM (-0.04), and
-                   TableAugment (-0.09). Moreover, it narrows the median
-                   validation-test performance correlation gap from 0.67 to
-                   0.30, enabling more reliable validation-based early stopping,
-                   a key step toward improving fine-tuning stability under data
-                   scarcity. These results demonstrate that incorporating causal
-                   structure into data augmentation provides an effective and
-                   principled route to fine-tuning tabular foundation models in
-                   low-data regimes.",
-  month         =  jan,
-  year          =  2026,
-  archivePrefix = "arXiv",
-  primaryClass  = "cs.LG"
+%%%%% M %%%%%
+
+@misc{muller2024transformersbayesianinference,
+      title={Transformers Can Do Bayesian Inference},
+      author={Samuel M{\"u}ller and Noah Hollmann and Sebastian Pineda Arango and Josif Grabocka and Frank Hutter},
+      year={2024},
+      eprint={2112.10510},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2112.10510},
 }
+
+@misc{muller2025positionfuturebayesianprediction,
+      title={Position: The Future of Bayesian Prediction Is Prior-Fitted},
+      author={Samuel M{\"u}ller and Arik Reuter and Noah Hollmann and David R{\"u}gamer and Frank Hutter},
+      year={2025},
+      eprint={2505.23947},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2505.23947},
+}
+
+%%%%% Q %%%%%
 
 @ARTICLE{Qu2026-oa,
   title         = "{TabICLv2}: A better, faster, scalable, and open tabular
                    foundation model",
-  author        = "Qu, Jingang and Holzmüller, David and Varoquaux, Gaël and
+  author        = "Qu, Jingang and Holzm{\"u}ller, David and Varoquaux, Ga{\"e}l and
                    Morvan, Marine Le",
   journal       = "arXiv [cs.LG]",
   abstract      = "Tabular foundation models, such as TabPFNv2 and TabICL, have
@@ -131,30 +191,46 @@
   primaryClass  = "cs.LG"
 }
 
-@article {Dong2026.01.09.698608,
-	author = {Dong, Mingze and Adduri, Abhinav and Gautam, Dhruv and Carpenter, Christopher and Shah, Rohan and Ricci-Tam, Chiara and Kluger, Yuval and Burke, Dave P. and Roohani, Yusuf H.},
-	title = {Stack: In-Context Learning of Single-Cell Biology},
-	elocation-id = {2026.01.09.698608},
-	year = {2026},
-	doi = {10.64898/2026.01.09.698608},
-	publisher = {Cold Spring Harbor Laboratory},
-	abstract = {Single-cell transcriptomics offers the promise of measuring the diversity of cellular phenotypes across species, diseases, and other biological conditions. Recently, foundation models have emerged to identify this variation, yet most methods represent each cell independently, despite technical limitations that reduce measurement precision at the single-cell level. Here, we present Stack, a foundation model trained on 149 million uniformly preprocessed human single cells that leverages tabular attention to generate representations for each cell informed by the cells in its context. Stack offers substantial improvements for downstream tasks in the zero-shot setting compared to baselines, whether they are zero-shot, fine-tuned, or trained from scratch on the target dataset. Stack can perform in-context learning from unlabeled cells representing arbitrary conditions, such as a chemical perturbation or a different donor, and predict the effect of those conditions on a target cell population without requiring data-specific fine-tuning. We apply Stack to generate Perturb Sapiens, the first human whole-organism atlas of perturbed cells, spanning 28 tissues, 40 cell classes, and 201 perturbations. We validated subsets of Perturb Sapiens using in vitro stimulation profiles. Overall, Stack presents a new modeling framework where cells themselves act as guiding examples at inference time, unlocking general-purpose in-context learning capabilities for single-cell biology.Competing Interest StatementD.G. acknowledges outside interest as part of the founding team of the Autoscience Institute. D.P.B. acknowledges outside interest as a Google Advisor. Y.H.R. is a scientific advisory board member at QureXR. All other authors declare no competing interests.},
-	URL = {https://www.biorxiv.org/content/early/2026/01/09/2026.01.09.698608},
-	eprint = {https://www.biorxiv.org/content/early/2026/01/09/2026.01.09.698608.full.pdf},
-	journal = {bioRxiv}
+%%%%% S %%%%%
+
+@ARTICLE{Swelam2025-eo,
+  title         = "Does {TabPFN} Understand Causal Structures?",
+  author        = "Swelam, Omar and Purucker, Lennart and Robertson, Jake and
+                   Raum, Hanne and Boedecker, Joschka and Hutter, Frank",
+  journal       = "arXiv [cs.LG]",
+  abstract      = "Causal discovery is fundamental for multiple scientific
+                   domains, yet extracting causal information from real world
+                   data remains a significant challenge. Given the recent
+                   success on real data, we investigate whether TabPFN, a
+                   transformer-based tabular foundation model pre-trained on
+                   synthetic datasets generated from structural causal models,
+                   encodes causal information in its internal representations.
+                   We develop an adapter framework using a learnable decoder and
+                   causal tokens that extract causal signals from TabPFN's
+                   frozen embeddings and decode them into adjacency matrices for
+                   causal discovery. Our evaluations demonstrate that TabPFN's
+                   embeddings contain causal information, outperforming several
+                   traditional causal discovery algorithms, with such causal
+                   information being concentrated in mid-range layers. These
+                   findings establish a new direction for interpretable and
+                   adaptable foundation models and demonstrate the potential for
+                   leveraging pre-trained tabular models for causal discovery.",
+  month         =  nov,
+  year          =  2025,
+  archivePrefix = "arXiv",
+  primaryClass  = "cs.LG"
 }
 
-@article {Zhu2025.12.23.696273,
+%%%%% Z %%%%%
+
+@article{Zhu2025.12.23.696273,
 	author = {Zhu, Ronghui and Dann, Emma and Yan, Jun and Retana, Justine Reyes and Goto, Ryunosuke and Guitche, Reese C. and Petersen, Lillian K. and Ota, Mineto and Pritchard, Jonathan K. and Marson, Alexander},
 	title = {Genome-scale perturb-seq in primary human CD4+ T cells maps context-specific regulators of T cell programs and human immune traits},
 	elocation-id = {2025.12.23.696273},
 	year = {2025},
 	doi = {10.64898/2025.12.23.696273},
 	publisher = {Cold Spring Harbor Laboratory},
-	abstract = {Gene regulatory networks encode the fundamental logic of cellular functions, but systematic network mapping remains challenging, especially in cell states relevant to human biology and disease. Here, we perturbed all expressed genes across 22 million primary human CD4+ T cells from four donors and developed a probe-based perturb-seq platform to measure the transcriptome effects in cells at rest and after stimulation. These data allow us to map genes that regulate known and novel pathways, including novel regulators of cytokine production. Importantly, active regulators and the gene programs they control change dramatically across stimulation conditions. Perturbation signatures enabled us to model T cell states observed in population-scale transcriptomic atlases, nominating regulators of Th1 and Th2 polarization and of age-related T cell phenotypes. Finally, we leveraged perturb-seq to implicate context-specific gene regulatory pathways in autoimmune disease risk. Our data provide a foundational resource to decode human immune function and genetic variation and for new approaches to study gene regulatory networks.Competing Interest StatementA.M. is a cofounder of Site Tx, Arsenal Biosciences, and Survey Genomics, serves on the boards of directors at Site Tx, and Survey Genomics, is a member of the scientific advisory boards of network.bio, Site Tx, Arsenal Biosciences, Cellanome, Survey Genomics, NewLimit, Amgen, and Tenaya, owns stock in network.bio, Arsenal Biosciences, Site Tx, Cellanome, NewLimit, Survey Genomics, Tenaya and Lightcast and has received fees from network.bio, Site Tx, Arsenal Biosciences, Cellanome, Spotlight Therapeutics, NewLimit, Abbvie, Gilead, Pfizer, 23andMe, PACT Pharma, Juno Therapeutics, Tenaya, Lightcast, Trizell, Vertex, Merck, Amgen, Genentech, GLG, ClearView Healthcare, AlphaSights, Rupert Case Management, Bernstein and ALDA. A.M. is an investor in and informal advisor to Offline Ventures and a client of EPIQ. The Marson laboratory has received research support from Biohub/Chan Zuckerberg Initiative, the Parker Institute for Cancer Immunotherapy, the Emerson Collective, Arc Institute, Juno Therapeutics, Epinomics, Sanofi, GlaxoSmithKline, Gilead and Anthem and reagents from 10x, Ultima, Genscript, Illumina and Cellanome. The remaining authors declare no conflict of interest.Chan Zuckerberg Initiative (United States), https://ror.org/02qenvm24, CZIF2025-011112National Institutes of Health, https://ror.org/01cwqze88, R01HG008140, R01HG014005, P01AI138962, R01DK129364, P01AI155393Simons Foundation, https://ror.org/01cmst727Parker Institute for Cancer Immunotherapy, https://ror.org/0184qbg02Weill Cancer HubK. JordanCRISPR Cures for Cancer InitiativeDamon Runyon Cancer Research Foundation, DRG-2509-23Helen Hay Whitney Foundation, https://ror.org/037ebw447European Molecular Biology Organization, https://ror.org/04wfr2810},
 	URL = {https://www.biorxiv.org/content/early/2025/12/24/2025.12.23.696273},
 	eprint = {https://www.biorxiv.org/content/early/2025/12/24/2025.12.23.696273.full.pdf},
 	journal = {bioRxiv}
 }
-
-

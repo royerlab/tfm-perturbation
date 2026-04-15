@@ -1,0 +1,65 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{Cell-level cross-cell-type prediction}
+\label{sec:results_celllevel}
+
+We first evaluate cell-level prediction using the cross-cell-type protocol, where models are trained on one cell type and must predict perturbation responses in a held-out cell type. Table~\ref{tab:cell_eval_hvg5k} compares TabICL with optimal-transport (OT) matching against CatBoost (OT) and STACK on HVG (5k genes). TabICL (OT) achieves the highest Pearson $\Delta$, DE Spearman correlation, and direction match, while showing competitive performance on discrimination and energy distance metrics.
+
+\input{tables/cell_eval_hvg5k}
+
+OT matching consistently outperforms nearest-neighbor matching: TabICL (OT) achieves 0.519 Pearson~$\Delta$ versus 0.434 for TabICL (NN), a 20\% improvement (Appendix, Table~\ref{tab:ot_vs_nn}). To assess robustness to context size, we sweep the fraction of source cells from 10\% to 100\% (Figure~\ref{fig:context_sweep}). TabICL (OT) and CatBoost (OT) degrade gracefully, while STACK is more sensitive to context size.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/context_sweep.pdf}
+  \caption{Context cell count sweep for cell-level prediction. TabICL (OT) and CatBoost (OT) degrade gracefully, while STACK shows greater sensitivity to context size.}
+  \label{fig:context_sweep}
+\end{figure}
+
+\subsection{Pseudobulk perturbation prediction}
+\label{sec:results_pseudobulk}
+
+We next evaluate all models on pseudobulk perturbation prediction across five Perturb-seq datasets using the treatment-matched benchmark protocol (Figure~\ref{fig:pseudobulk_summary}). Each point in the summary figure represents a model's mean performance across 5-fold CV on one dataset; per-dataset per-fold breakdowns are provided in Appendix Figures~\ref{fig:pseudobulk_boxplots} (Perturb-seq features) and~\ref{fig:pseudobulk_multimodal} (multi-modal features). The Bootstrap baseline serves as an oracle upper bound, since it resamples cells from the held-out perturbation's own data (see Appendix~\ref{app:bootstrap}). Among learned models, TabICL and TabPFN consistently achieve the best performance, with TabICL leading on relative MSE and TabPFN performing comparably. scGPT performs near the Mean baseline on most datasets, while scLAMBDA shows intermediate performance, suggesting that pretrained biological representations in these foundation models do not translate to improved perturbation prediction in this setting.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/pseudobulk_summary.pdf}
+  \caption{Pseudobulk perturbation prediction summary across five Perturb-seq datasets. Each point represents one dataset's mean across 5-fold CV; boxplots show the distribution across datasets. The Bootstrap serves as an oracle upper bound (Appendix~\ref{app:bootstrap}). Among learned models, TabICL and TabPFN consistently outperform PRESAGE, scLAMBDA, scGPT, and CatBoost. Per-dataset per-fold results in Appendix Figures~\ref{fig:pseudobulk_boxplots} and~\ref{fig:pseudobulk_multimodal}.}
+  \label{fig:pseudobulk_summary}
+\end{figure}
+
+Interestingly, multi-modal features do not improve TabICL or PRESAGE performance (Appendix, Figure~\ref{fig:pseudobulk_multimodal}): Perturb-seq--only TabICL achieves 0.468 relMSE on HepG2 versus 0.549 with multi-modal features, a 17\% degradation. This pattern is consistent across datasets and models, suggesting that the additional embedding modalities (ESM, BioGPT, CellProfiler, etc.) introduce noise that dilutes the perturbation signal in PCA space.
+
+\subsection{Data efficiency}
+\label{sec:results_efficiency}
+
+We evaluate data efficiency by training each model on 25\%, 50\%, 75\%, and 100\% of the available training perturbations (Figure~\ref{fig:pct_train_sweep}, Appendix). TabICL demonstrates strong performance even with limited training data---at 25\% training data, it often matches or exceeds the performance of PRESAGE and CatBoost trained on the full dataset. PRESAGE shows the steepest performance gains with increasing data, consistent with its conditional generation framework requiring more examples to learn the perturbation manifold.
+
+\subsection{Genome-wide CD4$^{+}$ T~cell screen}
+\label{sec:results_cd4}
+
+We next evaluate scalability on the genome-wide CD4$^{+}$ T~cell Perturb-seq dataset from \citet{Zhu2025.12.23.696273}, which includes thousands of perturbations across two donors (Table~\ref{tab:cd4_gw}). TabICL is the top-performing learned model across all four metrics, achieving the lowest relative MSE (0.828) and highest cosine similarity (0.262), phenocopy AUROC (0.564), and recall@10 (0.078). CatBoost ranks second overall, while PRESAGE, scGPT, and scLAMBDA perform near the mean baseline, indicating that their learned representations do not generalize to this genome-scale setting.
+
+\input{tables/cd4_gw_results}
+
+\subsection{Zebrafish developmental perturbation atlas}
+\label{sec:results_zscape}
+
+To test whether our findings generalize beyond Perturb-seq transcriptomic readouts, we evaluate on a fundamentally different prediction task: forecasting cell type composition changes during zebrafish embryonic development. The zscape atlas% TODO: add zscape bib entry
+\ profiles ${\sim}2.7$M cells via scRNA-seq across 28 genetic perturbations---including single-gene knockouts (e.g., \textit{tbx16}, \textit{foxd3}), combinatorial perturbations (e.g., \textit{cdx4-cdx1a}, \textit{tfap2a-foxd3}), and mutant variants (e.g., \textit{noto-mut}, \textit{hgfa-mut})---at 5 developmental timepoints (18, 24, 36, 48, 72\,hpf). We annotate 99 broad cell types and formulate the task as: given a perturbation and timepoint, predict the proportion of each cell type in the embryo. For each (perturbation $\times$ timepoint) condition, cell type proportions are averaged across embryo replicates, yielding 81 non-control conditions (each a 99-dimensional proportion vector) plus 5 control conditions.
+
+This setting differs from the Perturb-seq benchmarks in three key respects: (i)~the readout is cell type composition rather than gene expression, (ii)~the prediction target is inherently compositional (proportions summing to~1), and (iii)~the perturbations act on developmental programs---disrupting cell fate decisions and lineage trajectories---rather than steady-state gene regulation.
+
+\paragraph{Cross-validation design.} We construct 5-fold CV splits that hold out perturbation families: related perturbations (e.g., \textit{tbx16}, \textit{tbx16-mut}, \textit{tbx16-msgn1}, and \textit{tbx16-tbx16l}) are always assigned to the same fold to prevent information leakage between genetically related knockouts. Control conditions are always included in the training set. Fold sizes range from 15 to 18 held-out conditions, reflecting the unequal number of timepoints per perturbation.
+
+\paragraph{Embedding construction.} All models receive the same underlying embeddings, derived from control cells only: (i)~\textbf{intervention embeddings} ($300$ dimensions): we compute a pseudobulk profile per gene across control cells, select 2{,}000 HVGs (force-including all perturbation target genes), apply truncated SVD to the genes $\times$ cells matrix, and standardize; for combinatorial perturbations, component gene embeddings are averaged; (ii)~\textbf{cell state embeddings} ($300$ dimensions): mean expression of 300 HVGs per cell type, standardized across cell types; (iii)~\textbf{phenotype embeddings} ($99$ dimensions): control cell type proportions per timepoint, standardized across timepoints.
+
+\paragraph{Model configurations.} Prophet% TODO: add Prophet bib entry
+\ receives these three embedding matrices natively through its intervention--cell state--phenotype decomposition and is trained from scratch with a 2-layer Transformer (128 hidden dimensions, 1 attention head, 646K parameters; see Appendix~\ref{app:baselines} for full hyperparameters). For the tabular models (TabPFN, TabICL, CatBoost), we concatenate the three embedding vectors into a single 699-dimensional feature vector per row and regress directly on the cell type proportion value. The Mean baseline predicts, for each (cell type, timepoint) pair, the mean proportion across all training perturbations. The Bootstrap baseline resamples training perturbations 100 times with replacement and averages the resulting mean predictions.
+
+\input{tables/zscape_results}
+
+\paragraph{Results.} TabPFN achieves the best $R^2$ (0.798) among all models, while the Mean baseline attains the highest Spearman correlation (0.960; Table~\ref{tab:zscape}). The strong Mean baseline performance reflects a property specific to compositional data: cell type proportions are dominated by the same abundant types (e.g., muscle, neural crest) regardless of perturbation, so even a na\"{i}ve mean prediction correlates well with the true distribution. The discriminative signal lies in perturbation-specific deviations from this baseline---for instance, \textit{tbxta} knockouts show reduced mesoderm progenitors at 18\,hpf, a shift that only learned models can capture.
+
+On $R^2$---which penalizes absolute magnitude errors rather than rank ordering---TabPFN and CatBoost outperform both baselines, indicating that these models capture quantitative perturbation-specific effects beyond simple averaging. Prophet achieves the lowest performance among all models (Spearman~$= 0.828$, $R^2 = 0.755$), suggesting that its Transformer architecture, designed for drug--cell line response prediction, does not transfer well to this compositional developmental setting without further adaptation. TabICL exhibits high fold-to-fold variance ($R^2 = 0.662 \pm 0.243$), likely because certain held-out perturbation families (e.g., fold~3 with 18 conditions spanning 6 perturbations including \textit{met}, \textit{epha4a}, and \textit{zc4h2}) are harder to predict from the remaining training perturbations.

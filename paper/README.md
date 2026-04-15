@@ -167,3 +167,8 @@ The following text sections were added to the manuscript to support ablation cla
 - Bootstrap has 4 folds (not 5) for `replogle_k562_gw` and PRESAGE similarly; this is a data availability issue
 - CatBoost perturbseq results have empty logs; only multi-modal CatBoost metrics are available locally
 - scGPT and scLAMBDA per-fold metrics are not in local JSON files; they are sourced from the `cross_modal_perturbation` W&B project and hardcoded in the plotting script
+
+To compile the PDF
+```bash
+pdflatex -interaction=nonstopmode manuscript.tex && bibtex manuscript && pdflatex -interaction=nonstopmode manuscript.tex && pdflatex -interaction=nonstopmode manuscript.tex
+```

@@ -1,0 +1,281 @@
+\section{Dataset Descriptions}
+\label{app:datasets}
+
+\subsection{Pseudobulk Perturbation Datasets}
+
+We evaluate on five pseudobulk datasets derived from two large-scale Perturb-seq studies:
+
+\paragraph{Nadig et al.\ datasets.}
+Two cell lines from Nadig et al.: (i)~\textbf{nadig\_hepg2}---HepG2 hepatocellular carcinoma cells, and (ii)~\textbf{nadig\_jurkat}---Jurkat T-lymphocyte cells. Both contain CRISPR-based perturbations with pseudobulk-aggregated expression profiles stored as \texttt{.h5ad} files.
+
+\paragraph{Replogle et al.\ datasets.}
+Three datasets from Replogle et al.: (i)~\textbf{replogle\_k562\_essential}---K562 chronic myelogenous leukemia cells targeting essential genes, (ii)~\textbf{replogle\_k562\_gw}---K562 genome-wide perturbation screen, and (iii)~\textbf{replogle\_rpe1\_essential}---RPE1 retinal pigment epithelium cells targeting essential genes.
+
+All pseudobulk datasets specify a perturbation column identifying each genetic perturbation, a control label for unperturbed cells, and a batch column encoding experimental covariates.
+
+\subsection{CD4 Genome-Wide Dataset}
+
+The CD4 genome-wide (GW) dataset is derived from Zhu et al.\ and consists of genome-wide CRISPR perturbations in primary human CD4+ T~cells from 2 donors (d1, d2). Evaluation uses 5-fold stratified cross-validation, where folds are stratified by perturbation effect size. Control perturbations are always included in the training set.
+
+\subsection{Zebrafish Developmental Perturbation Atlas (zscape)}
+
+The zscape dataset% TODO: add zscape bib entry
+\ comprises 2{,}687{,}135 single cells and 32{,}031 genes from 812 zebrafish embryos carrying 28 genetic perturbations across 5 developmental timepoints (18, 24, 36, 48, 72\,hpf). Perturbations include 18 single-gene knockouts (\textit{cdx4}, \textit{egr2b}, \textit{epha4a}, \textit{foxd3}, \textit{foxi1}, \textit{hand2}, \textit{hgfa}, \textit{hoxb1a}, \textit{mafba}, \textit{met}, \textit{noto}, \textit{phox2a}, \textit{smo}, \textit{tbx1}, \textit{tbx16}, \textit{tbxta}, \textit{tfap2a}, \textit{zc4h2}), 5 combinatorial perturbations (\textit{cdx4-cdx1a}, \textit{tbx16-msgn1}, \textit{tbx16-tbx16l}, \textit{tfap2a-foxd3}, \textit{wnt3a-wnt8}), and 5 mutant variants (\textit{hgfa-mut}, \textit{mafba-mut}, \textit{met-mut}, \textit{noto-mut}, \textit{tbx16-mut}). Six control conditions (\textit{ctrl-inj}, \textit{ctrl-hgfa}, \textit{ctrl-mafba}, \textit{ctrl-met}, \textit{ctrl-noto}, \textit{ctrl-tbx16}) are unified under a single control label, contributing 610{,}839 cells (23\% of the dataset). Cells are annotated into 99 broad cell types.
+
+\paragraph{Data processing.} The raw scRNA-seq counts are processed as follows: (i)~control labels are unified; (ii)~for each of the 812 embryos, we count the number of cells belonging to each of the 99 cell types and normalize by total cell count to obtain per-embryo cell type proportions; (iii)~proportions are averaged across embryo replicates within each (perturbation $\times$ timepoint) condition, yielding 86 conditions (81 perturbed + 5 control timepoints). Each condition is represented as a 99-dimensional proportion vector. The full training DataFrame contains $86 \times 99 = 8{,}514$ rows, where each row corresponds to one (perturbation, timepoint, cell type) triplet with the cell type proportion as the target value (ranging from 0 to ${\sim}0.04$). In parallel, an embryo-level pseudobulk expression matrix ($812 \times 32{,}031$) is constructed by summing counts per embryo, normalizing to $10^4$ counts, and applying log1p---this is used only for embedding construction, not as a prediction target.
+
+\paragraph{Cross-validation splits.} Five-fold CV splits hold out perturbation families to prevent information leakage between related perturbations. Fold assignments group gene knockouts with their mutant variants and combinatorial partners:
+\begin{itemize}
+    \item Fold~0 (16 conditions): \textit{tbx16}, \textit{tbx16-mut}, \textit{tbx16-msgn1}, \textit{tbx16-tbx16l}, \textit{foxi1}, \textit{wnt3a-wnt8}
+    \item Fold~1 (16 conditions): \textit{mafba}, \textit{mafba-mut}, \textit{cdx4}, \textit{cdx4-cdx1a}, \textit{phox2a}
+    \item Fold~2 (16 conditions): \textit{noto}, \textit{noto-mut}, \textit{hgfa}, \textit{hgfa-mut}, \textit{smo}, \textit{tbxta}
+    \item Fold~3 (18 conditions): \textit{met}, \textit{met-mut}, \textit{egr2b}, \textit{epha4a}, \textit{tbx1}, \textit{zc4h2}
+    \item Fold~4 (15 conditions): \textit{tfap2a}, \textit{tfap2a-foxd3}, \textit{foxd3}, \textit{hand2}, \textit{hoxb1a}
+\end{itemize}
+Controls (5 timepoint conditions, $5 \times 99 = 495$ rows) are always included in the training set.
+
+\paragraph{Embedding construction.} All embeddings are derived from control cells only, ensuring no leakage of perturbation-specific information:
+\begin{itemize}
+    \item \textbf{Intervention embeddings} ($30 \times 300$): We normalize and log-transform control cells, select 2{,}000 HVGs (force-including all perturbation target genes), transpose the expression matrix to genes $\times$ cells, and apply truncated SVD ($d = 300$, explaining the top variance components). Each perturbation target gene is represented by its SVD coordinates; for combinatorial perturbations, component gene vectors are averaged; for mutant variants, the base gene vector is used. Two zero-vector entries (\texttt{negative\_gene}, \texttt{negative\_drug}) serve as the control intervention embedding.
+    \item \textbf{Cell state embeddings} ($99 \times 300$): Mean expression of 300 HVGs per cell type across control cells, standardized (zero mean, unit variance) across cell types.
+    \item \textbf{Phenotype embeddings} ($5 \times 99$): Control cell type proportions per timepoint, standardized across timepoints.
+\end{itemize}
+
+\paragraph{Tabular model features.} For CatBoost, TabICL, and TabPFN, the three embedding vectors are concatenated for each row: the intervention embedding for the perturbation (300~dim), the cell state embedding for the cell type (300~dim), and the phenotype embedding for the timepoint (99~dim), yielding a 699-dimensional feature vector. The target is the cell type proportion value.
+
+\paragraph{Evaluation metrics.} We evaluate using Spearman rank correlation and $R^2$ score. For each (perturbation $\times$ timepoint) condition, both metrics are computed over the 99 cell type proportion values (predicted vs.\ ground truth). Metrics are first averaged across conditions within each fold, then across the 5 folds.
+
+\subsection{OpenProblems Cell-Level Dataset}
+
+The cell-level benchmark uses data from the NeurIPS 2023 OpenProblems challenge. The dataset contains 298,087 cells across 21,265 genes (full transcriptome) or 5,000 highly variable genes (HVG) selected via \texttt{seurat\_v3} on raw counts. Cells come from 3 donors and are exposed to 144 drug conditions (143 active compounds plus DMSO vehicle control) across 4 cell types: T~cells, NK~cells, B~cells, and Myeloid cells.
+
+The evaluation follows a cross-cell-type transfer protocol: models are trained on T~cell perturbation responses (source) and must predict responses in the remaining target cell types (NK, B, Myeloid) given only their DMSO control profiles.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Baseline Model Details}
+\label{app:baselines}
+
+\subsection{TabICLv2}
+
+We use the \texttt{tabicl-regressor-v2-20260212} checkpoint with \texttt{n\_estimators}${}=8$ and \texttt{x\_pca\_n\_components}${}=$\texttt{y\_pca\_n\_components}${}=128$. The model is applied zero-shot without fine-tuning and processes inputs in batches of 128.
+
+\subsection{CatBoost}
+
+We train CatBoost gradient-boosted decision trees with \texttt{iterations}${}=1000$, \texttt{depth}${}=6$, and \texttt{l2\_leaf\_reg}${}=3.0$. A separate CatBoost regressor is trained per principal component, using the same PCA decomposition pipeline as TabICLv2 ($d=128$ components for both input and output spaces).
+
+\subsection{PRESAGE}
+
+PRESAGE is trained with \texttt{batch\_size}${}=16$ (256 for the large \texttt{k562\_gw} dataset), \texttt{max\_epochs}${}=10000$, and learning rate $\text{lr}=2.4 \times 10^{-3}$. Gene representations are constructed from $n=128$ NMF embedding dimensions. The model uses node2vec-derived network embeddings, GAT-based pathway weighting, and over 20 embedding modalities including GenePT, BioGPT, ESM, CellProfiler morphological features, StringDB interaction scores, DepMap dependency profiles, and MSigDB pathway memberships.
+
+\subsection{scGPT}
+
+scGPT uses the \texttt{whole\_human} pretrained checkpoint. We fine-tune with \texttt{batch\_size}${}=64$, \texttt{max\_epochs}${}=20$, and learning rate $\text{lr}=1 \times 10^{-4}$.
+
+\subsection{scLAMBDA}
+
+scLAMBDA is trained for \texttt{training\_epochs}${}=200$ with \texttt{batch\_size}${}=500$, learning rate $\text{lr}=5 \times 10^{-4}$, \texttt{latent\_dim}${}=30$, and \texttt{hidden\_dim}${}=512$.
+
+\subsection{STACK}
+
+STACK uses the \texttt{bc\_large\_aligned} pretrained checkpoint and performs zero-shot inference without fine-tuning. It operates on the BaseCount gene vocabulary and is evaluated on the cell-level benchmark.
+
+\subsection{Prophet}
+
+Prophet% TODO: add Prophet bib entry
+\ is a Transformer-based model that decomposes perturbation experiments into three components---intervention, cell state, and phenotype---each processed through learned tokenizer networks before being fed as a sequence to a Transformer encoder. The model predicts a scalar readout (here, a cell type proportion) from the encoder's output.
+
+\paragraph{Architecture.} We train Prophet from scratch on the zscape dataset (no pretrained checkpoint). The architecture (646K parameters) processes inputs as follows:
+\begin{enumerate}
+    \item \textbf{Tokenization.} Each embedding is projected to the model dimension via a 2-layer MLP: $\text{Linear}(d_{\text{in}}) \to \text{GELU} \to \text{Dropout}(0.2) \to \text{Linear}(128)$. This yields separate tokenizer networks for interventions ($d_{\text{in}} = 300$), cell state ($d_{\text{in}} = 300$), and phenotype ($d_{\text{in}} = 99$).
+    \item \textbf{Sequence assembly.} With \texttt{simpler}${}=\texttt{true}$, the Transformer input is a 3-token sequence: a learnable CLS token plus two intervention tokens (for \texttt{iv1} and \texttt{iv2}). Cell state and phenotype embeddings are injected into the regression head rather than the Transformer sequence.
+    \item \textbf{Transformer encoder.} 2-layer \texttt{TransformerEncoder} with \texttt{model\_dim}${}=128$, 1 attention head, feedforward dimension 256, and dropout 0.1.
+    \item \textbf{Regression head.} The CLS token output is passed through a 2-layer MLP: $128 \to \text{GELU} \to \text{Dropout}(0.2) \to 128 \to \text{GELU} \to 1$.
+\end{enumerate}
+
+\paragraph{Training.} Loss: MSE. Optimizer: AdamW ($\text{lr} = 10^{-4}$, weight decay $0.01$). Schedule: cosine warmup (5{,}000 warmup steps, 50{,}000 max steps). Batch size: 512. Dropout: 0.2 for all tokenizer and regressor layers. Early stopping: patience~10 on validation $R^2$ (hardcoded in Prophet). Training converges in ${\sim}66$--$74$ epochs (${\sim}25$ minutes per fold on a single NVIDIA A40 GPU).
+
+\subsection{Mean Baseline}
+
+The Mean baseline predicts the mean training treatment effect (perturbation mean minus control mean) for every unseen perturbation, serving as a negative control.
+
+\subsection{Bootstrap Baseline and Experimental Noise Floor}
+\label{app:bootstrap}
+
+\paragraph{Implementation.} The Bootstrap baseline estimates the experimental noise floor via hierarchical bootstrapping. For each perturbation in the validation/test set, the procedure is:
+\begin{enumerate}
+    \item Let $B$ be the set of batches containing both perturbed and control cells for that perturbation.
+    \item \textbf{Outer resampling}: sample $|B|$ batches from $B$ with replacement.
+    \item \textbf{Inner resampling}: within each resampled batch, sample cells with replacement from the perturbed population and (independently) from the control population, matching the original cell counts.
+    \item Compute pseudobulk profiles by averaging expression across the resampled cells (separately for perturbed and control), then compute the treatment effect $\hat{\Delta} = \bar{\mathbf{x}}_{\text{pert}} - \bar{\mathbf{x}}_{\text{ctrl}}$.
+\end{enumerate}
+This produces a single noisy replicate of the true treatment effect per perturbation. Running with different random seeds via \texttt{--multirun} yields the full bootstrap distribution. Our datasets are log-normalized (max expression values 5--7), so we use mean aggregation rather than sum-normalize-log1p pseudobulk computation.
+
+\paragraph{Relationship to prior work.} Our bootstrap is conceptually equivalent to the experimental error estimate introduced by \citet{Cole2026_genbioFM}, who perform the same hierarchical resampling but computes $M$ bootstrap replicates and reports the 90th percentile of the error distribution $\|\hat{\Delta}_m - \Delta\|$ as the experimental error bound $\epsilon(q{=}0.9)$. Our implementation differs in framing: we evaluate a single bootstrap replicate as a ``prediction'' using the same evaluation suite as all other models, rather than computing a quantile threshold. The underlying measurement---how much the treatment effect estimate varies due to finite cell sampling---is identical.
+
+\paragraph{Why the bootstrap serves as an oracle upper bound.} Since the Bootstrap has access to the held-out perturbation's own cells, it achieves near-perfect performance on all metrics. On relative MSE restricted to the top-20 differentially expressed genes, the Bootstrap achieves values of 0.007--0.017 across datasets (Table~\ref{tab:bootstrap_gap}), while the best learned model (TabICL or TabPFN) achieves 0.38--0.73. On cosine similarity (top-20 DE), the Bootstrap reaches 0.97--0.99 while learned models reach 0.22--0.58.
+
+\begin{table}[h]
+\caption{Bootstrap vs.\ best learned model on relative MSE (top-20 DE). The Bootstrap uses the held-out perturbation's own cells (oracle access), while learned models must generalize from perturbation embeddings alone.}
+\label{tab:bootstrap_gap}
+\centering
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+Dataset & Bootstrap & Best model & Gap ($\times$) \\
+\midrule
+HepG2 & 0.008 & 0.468 & $59\times$ \\
+Jurkat & 0.010 & 0.483 & $48\times$ \\
+K562 Essential & 0.011 & 0.506 & $46\times$ \\
+K562 Genome-Wide & 0.017 & 0.729 & $43\times$ \\
+RPE1 Essential & 0.007 & 0.377 & $54\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The gap arises from the interaction of two factors:
+
+\begin{enumerate}
+    \item \textbf{Oracle access vs.\ generalization.} The Bootstrap uses the held-out perturbation's actual single-cell profiles---it has direct access to the test data. Learned models, by contrast, must predict treatment effects for unseen perturbations from embedding features (PCA loadings, gene identities, pathway memberships) without ever observing the perturbed cells. The Bootstrap measures sampling noise; learned models must overcome both sampling noise and the generalization gap.
+
+    \item \textbf{Metric amplification by gene selection.} Our primary metric---relative MSE on the top-20 DE genes---selects the genes with the \emph{largest} treatment effects for each perturbation. For the Bootstrap, these genes have strong signal ($|\Delta_g|$ is large by construction) and the resampling noise is small relative to this signal, yielding near-perfect relMSE (${\sim}0.01$). For learned models, predicting the precise magnitude of the top DE genes is the hardest part of the task, because these genes carry the most perturbation-specific information---exactly the information that must be generalized from training perturbations.
+
+    By contrast, an all-gene metric (e.g., $\|\hat{\Delta} - \Delta\|_2$ across all $G$ genes) distributes the error over thousands of genes, many of which have near-zero treatment effects. This makes the Bootstrap's noise proportionally larger relative to signal, producing a more reachable ceiling. Indeed, concurrent work \citep{Cole2026_genbioFM} using all-gene L2 error reports that embedding-based models approach the bootstrap noise floor on the same Essential datasets we evaluate, with fusion models matching the experimental error on 2 of 4 cell lines. The discrepancy with our results is driven entirely by the metric choice: top-$k$ DE gene selection amplifies the Bootstrap's oracle advantage.
+\end{enumerate}
+
+\paragraph{Implications.} The Bootstrap should be interpreted as an \emph{oracle upper bound on achievable performance}---it has direct access to the held-out perturbation's cells, which no real predictive model would have at test time. The gap between the Bootstrap and learned models reflects the fundamental difficulty of predicting perturbation-specific gene expression changes from perturbation identity features alone, and is amplified by the top-$k$ DE metric choice. It is not a target that learned models should be expected to approach.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Evaluation Metrics}
+\label{app:metrics}
+
+\subsection{Pseudobulk Metrics}
+
+\paragraph{Relative MSE (top-$k$ DE).}
+For each perturbation $p$, let $\mathcal{G}_k^{(p)}$ denote the set of $k$ genes with the largest absolute differential expression. The relative MSE is:
+\begin{equation}
+  \text{relMSE}_k^{(p)} = \frac{\sum_{g \in \mathcal{G}_k^{(p)}} (\hat{y}_g^{(p)} - y_g^{(p)})^2}{\sum_{g \in \mathcal{G}_k^{(p)}} (y_g^{(p)})^2},
+\end{equation}
+where $y_g^{(p)}$ is the ground-truth control-subtracted expression and $\hat{y}_g^{(p)}$ is the prediction. Values below 1.0 indicate the model outperforms the zero-vector (mean control) baseline.
+
+\paragraph{Cosine similarity (top-$k$ DE).}
+Cosine similarity between predicted and ground-truth expression vectors restricted to the top-$k$ DE genes:
+\begin{equation}
+  \text{cos}_k^{(p)} = \frac{\sum_{g \in \mathcal{G}_k^{(p)}} \hat{y}_g^{(p)} \, y_g^{(p)}}{\|\hat{\mathbf{y}}_{\mathcal{G}_k}^{(p)}\| \; \|\mathbf{y}_{\mathcal{G}_k}^{(p)}\|}.
+\end{equation}
+
+\paragraph{Phenocopy AUROC.}
+For each training perturbation $i$, ground-truth neighbors are defined as perturbations whose cosine similarity exceeds the threshold $\theta = \text{median}(S) + m \cdot \text{MAD}(S)$, where $S$ is the vector of all pairwise cosine similarities and MAD is the median absolute deviation. The AUROC is computed using predicted cosine similarities as scores against these binary neighbor labels.
+
+\paragraph{Phenocopy Recall@$k$.}
+The fraction of ground-truth top-$k$ neighbors (by cosine similarity in the true expression space) that also appear among the top-$k$ neighbors in the predicted space.
+
+\subsection{Cell-Level Metrics}
+
+\paragraph{Pearson delta.} Pearson correlation between the mean expression change (treated minus control) per drug in the predicted versus ground-truth profiles.
+
+\paragraph{DE Spearman.} Spearman rank correlation computed on statistically significant differentially expressed genes.
+
+\paragraph{DE direction match.} Fraction of significant DE genes for which the predicted direction of change (up- or downregulation) matches the ground truth.
+
+\paragraph{DE significant gene recall.} Recall of the set of significant DE genes: the fraction of true significant genes that are also predicted as significant.
+
+\paragraph{Discrimination score.} Cosine-similarity-based separability of treated cells from control cells, measuring whether predicted perturbation responses are distinguishable from background variation.
+
+\paragraph{Pearson energy distance.} Energy distance between predicted and ground-truth expression distributions, summarized via Pearson correlation across perturbations.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Experimental Setup}
+\label{app:setup}
+
+\subsection{Cross-Validation Protocol}
+
+All pseudobulk and CD4 experiments use 5-fold cross-validation with perturbation-aware splits (random seed 42). Control perturbations are always assigned to the training set. Non-control perturbations are divided across folds such that each perturbation appears in exactly one test fold.
+
+\subsection{Data Efficiency Sweep}
+
+To assess sample efficiency, we evaluate models at training fractions $\{0.25, 0.5, 0.75, 1.0\}$ of the available training perturbations. This sweep is applied to all three pseudobulk models (TabICLv2, PRESAGE, CatBoost) across all five pseudobulk datasets, yielding $3 \times 5 \times 4 \times 5 = 300$ experimental configurations (models $\times$ datasets $\times$ fractions $\times$ folds).
+
+\subsection{Cell-Level Context Sweep}
+
+For the cell-level benchmark, we vary the fraction of source (T~cell) training data at $\{0.1, 0.25, 0.5, 0.75, 1.0\}$. This sweep is applied to TabICLv2 (with optimal transport alignment), CatBoost (with optimal transport alignment), and STACK, all evaluated on 5,000 HVG features.
+
+\subsection{Multi-Modal vs.\ Perturb-seq Only}
+
+We compare two feature regimes: (i)~\textbf{multi-modal}, which uses 20+ gene-level embedding modalities including GenePT, BioGPT, ESM protein embeddings, CellProfiler morphological features, StringDB protein interaction scores, DepMap genetic dependency profiles, and MSigDB pathway memberships; and (ii)~\textbf{Perturb-seq only}, which restricts features to expression-derived quantities (e.g., PCA loadings, mean/variance statistics).
+
+\subsection{Compute Resources}
+
+All pseudobulk and CD4 experiments were run on a single NVIDIA A100 GPU (80\,GB). STACK inference required 128\,GB RAM, 8 CPUs, and up to 6 hours of walltime per donor.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Additional Figures}
+\label{app:figures}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figures/pseudobulk_boxplots.pdf}
+  \caption{Pseudobulk perturbation prediction using Perturb-seq features across five Perturb-seq datasets and four evaluation metrics. Each boxplot summarizes 5-fold CV results for one model on one dataset. Mean (negative control) and Bootstrap (experimental noise estimate) are separated from learned models by a gap. The Bootstrap serves as an oracle upper bound with access to the held-out perturbation's cells (see Appendix~\ref{app:bootstrap}). Among learned models, TabICL and TabPFN consistently achieve the best performance. All models use Perturb-seq--derived features only; see Figure~\ref{fig:pseudobulk_multimodal} for multi-modal results.}
+  \label{fig:pseudobulk_boxplots}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figures/pseudobulk_boxplots_multimodal.pdf}
+  \caption{Pseudobulk perturbation prediction using multi-modal features across five Perturb-seq datasets and four evaluation metrics. Same layout as Figure~\ref{fig:pseudobulk_boxplots} but models use multi-modal features (Perturb-seq expression combined with perturbation embeddings from ESM, BioGPT, CellProfiler, StringDB, etc.). TabPFN and TabICL are included alongside CatBoost and PRESAGE; scGPT and scLAMBDA are excluded as they operate on Perturb-seq features only. Multi-modal features do not improve performance over Perturb-seq--only models (cf.\ Figure~\ref{fig:pseudobulk_boxplots}).}
+  \label{fig:pseudobulk_multimodal}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figures/pct_train_sweep.pdf}
+  \caption{Data efficiency across five Perturb-seq datasets. Each panel shows model performance as a function of training data fraction (25--100\%). TabICL maintains competitive performance even with limited training data. Shaded regions indicate $\pm$1 standard deviation across folds.}
+  \label{fig:pct_train_sweep}
+\end{figure}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\section{Ablation Studies}
+\label{app:ablations}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.8\linewidth]{figures/decomposition_comparison.pdf}
+  \caption{PCA vs alternative dimensionality reduction methods. Replacing PCA with ICA or NMF+ICA as the decomposition step in the TabICL pipeline leads to catastrophic performance degradation across all three datasets tested (HepG2, Jurkat, RPE1). Percentage labels indicate the relative increase in relMSE compared to the PCA baseline. Jurkat ICA-only experiments were not available. These results confirm that PCA's orthogonal, variance-maximizing decomposition is critical for stable in-context learning.}
+  \label{fig:decomposition}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figures/pca_sweep.pdf}
+  \caption{Effect of PCA dimensionality on TabICL performance (Jurkat, 3-modality model). \textbf{Left:} Output PCA components ($d_y$), controlling the dimensionality of the gene expression target space. Performance improves monotonically up to $d_y \approx 80$--$96$, with diminishing returns beyond $d_y = 48$. \textbf{Right:} Input PCA components ($d_x$), controlling the dimensionality of the perturbation feature space. Optimal at $d_x = 64$, with degradation at higher dimensions due to noise amplification.}
+  \label{fig:pca_sweep}
+\end{figure}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.85\linewidth]{figures/modality_loo.pdf}
+  \caption{Leave-one-out modality ablation on Jurkat. Each bar shows the change in relMSE when one of six embedding modalities is dropped from the TabICL multiview model, relative to the 6-modality ridge-stacking baseline. Structure-based imaging features (high-res, mid-res) and CRISPR screen features are the most impactful, while protein language model embeddings (ESM, BioGPT) contribute minimally (+1.1\% each).}
+  \label{fig:modality_loo}
+\end{figure}
+
+\begin{table}[h]
+\caption{Optimal-transport (OT) vs nearest-neighbor (NN) cell matching on HVG (5k genes). Mean across 3 donors $\times$ 3 cell types. OT matching consistently outperforms NN across all metrics and both models.}
+\label{tab:ot_vs_nn}
+\centering
+\small
+\begin{tabular}{lcccccc}
+\toprule
+Model & Pearson $\Delta$$\uparrow$ & DE Spearman$\uparrow$ & Direction$\uparrow$ & DE Recall$\uparrow$ & Discrim.$\uparrow$ & E-distance$\uparrow$ \\
+\midrule
+TabICL (OT) & \textbf{0.519} & \textbf{0.632} & \textbf{0.375} & \textbf{0.730} & \textbf{0.764} & \textbf{0.489} \\
+TabICL (NN) & 0.434 & 0.579 & 0.339 & 0.701 & 0.725 & 0.424 \\
+\midrule
+CatBoost (OT) & \textbf{0.507} & \textbf{0.603} & \textbf{0.367} & \textbf{0.750} & \textbf{0.732} & \textbf{0.411} \\
+CatBoost (NN) & 0.417 & 0.490 & 0.326 & 0.658 & 0.668 & 0.400 \\
+\bottomrule
+\end{tabular}
+\end{table}
