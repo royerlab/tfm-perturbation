@@ -655,3 +655,74 @@ The STACK paper states: *"All metrics were computed on top 2000 log-normalized h
 | `scripts/run_stack_hvg2k_benchmark.sh` | SLURM: STACK on 2k HVG |
 | `scripts/run_cell_eval_hvg2k.py` | cell-eval driver for 2k HVG |
 | `scripts/submit_cell_eval_hvg2k.sh` | SLURM submitter for 2k HVG cell-eval |
+
+---
+
+## 2k HVG Full Rerun — OT + NN + TabPFN + STACK (2026-04-14)
+
+### Motivation
+
+Rerun ALL models on 2k HVG with both OT and NN matching, plus add TabPFN (which was missing from the original 2k HVG evaluation). This gives a complete 7-way comparison on the STACK paper's gene selection protocol.
+
+### Scripts
+
+All scripts consolidated into `scripts/openproblems_hvg2k/` (one per model×matching combo):
+
+| Script | Model | Matching | Config | Output Dir Pattern |
+|--------|-------|----------|--------|-------------------|
+| `run_tabicl_ot.sh` | TabICL | OT | `transcriptomics/tabicl_cellmatch_base` | `tabicl_hvg2k_pca100_{donor}` |
+| `run_tabicl_nn.sh` | TabICL | NN | `transcriptomics/tabicl_cellmatch_base` | `tabicl_hvg2k_pca100_nn_{donor}` |
+| `run_catboost_ot.sh` | CatBoost | OT | `transcriptomics/catboost_cellmatch_base` | `catboost_hvg2k_pca100_{donor}` |
+| `run_catboost_nn.sh` | CatBoost | NN | `transcriptomics/catboost_cellmatch_base` | `catboost_hvg2k_pca100_nn_{donor}` |
+| `run_tabpfn_ot.sh` | TabPFN | OT | `transcriptomics/tabpfn_cellmatch_base` | `tabpfn_hvg2k_pca100_{donor}` |
+| `run_tabpfn_nn.sh` | TabPFN | NN | `transcriptomics/tabpfn_cellmatch_base` | `tabpfn_hvg2k_pca100_nn_{donor}` |
+| `run_stack.sh` | STACK | N/A | `stack-generation` binary | `stack_hvg2k_{donor}` |
+| `run_all.sh` | — | — | Calls all 7 above | 21 total SLURM jobs |
+
+All output goes to: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/openproblems_hvg2k/`
+
+### SLURM parameters
+
+- Partition: `gpu`, GPUs: 1, CPUs: 8, Memory: 128G
+- Time: 24h (cell-match models), 6h (STACK)
+- All scripts set `SCIPY_ARRAY_API=1` inside the `--wrap` (required due to transitive `tabpfn` import — see LEARNINGS.md)
+
+### TabICL regressor overrides (v4 optimized settings, TabICL scripts only)
+
+```
+model.tabicl_regressor.n_estimators=16
+model.tabicl_regressor.norm_methods=robust
+model.tabicl_regressor.feat_shuffle_method=none
+model.tabicl_regressor.outlier_threshold=3.5
+```
+
+### Data
+
+Glob: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/stack_data/openproblems-full/*_hvg2k.h5ad`
+3 donors: Donor_1, Donor_2, Donor_3 (excluding `*_context.h5ad` and `*_test.h5ad`)
+
+### Job status (as of 2026-04-14 ~15:30)
+
+| Model | SLURM IDs | Status | Runtime |
+|-------|-----------|--------|---------|
+| STACK (3 jobs) | 30977221–30977223 | **Completed** | ~50–63 min |
+| TabICL OT (3 jobs) | 30978699–30978701 | **Completed** | ~16–40 min |
+| TabICL NN (3 jobs) | 30978702–30978704 | **Completed** | ~31–36 min |
+| CatBoost OT (3 jobs) | 30978705–30978707 | **Completed** | ~13 min |
+| CatBoost NN (3 jobs) | 30978708–30978710 | **Completed** | ~6 min |
+| TabPFN OT (3 jobs) | 30977215, **30996115** (resubmit), 30977217 | **Running** (~5.5h) |
+| TabPFN NN (3 jobs) | 30977218–30977220 | **Running** (~5.5h) |
+
+**Note:** TabPFN OT Donor_2 (original job 30977216) segfaulted at ~5h22m (likely OOM). Resubmitted as job 30996115.
+
+**Note:** The first submission of TabICL + CatBoost jobs (30977203–30977214) all failed instantly because `SCIPY_ARRAY_API=1` was not set in the `--wrap`. Fixed by adding `export SCIPY_ARRAY_API=1` inside all wrap commands and resubmitting.
+
+### Code fix applied
+
+Added `os.environ.setdefault("SCIPY_ARRAY_API", "1")` at the top of `src/ops_multi_modal/models/transcriptomics/__init__.py` so future scripts no longer need to export the env var manually.
+
+### Next steps
+
+1. Wait for TabPFN OT/NN jobs to complete
+2. Run cell-eval on all 21 result directories (use `scripts/run_cell_eval_hvg2k.py` / `scripts/submit_cell_eval_hvg2k.sh` — will need updating to include TabPFN and NN variants)
+3. Update results tables above with full 7-model comparison on 2k HVG

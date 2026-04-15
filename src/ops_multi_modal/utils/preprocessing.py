@@ -43,7 +43,8 @@ def normalize_perturbation_label(label: str, control_label: str) -> str:
     """Normalize perturbation labels and map known control aliases."""
     raw = str(label).strip()
     compact = raw.replace("-", "").replace("_", "").replace(" ", "").lower()
-    control_aliases = {"ntc", "control", "ctrl", "nontargeting", "non targeting"}
+    # NOTE: "ctrl" excluded — collides with the real gene CTRL (serine protease)
+    control_aliases = {"ntc", "control", "nontargeting", "non targeting"}
     if compact in control_aliases:
         return str(control_label)
     return sanitize_perturbation_label(raw)

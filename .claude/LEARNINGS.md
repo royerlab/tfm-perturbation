@@ -168,3 +168,12 @@ logger:
 ### Hydra submitit startup delay with many parallel submissions
 **Problem:** 60 concurrent `--multirun launcher=slurm` processes each take ~10 min to resolve configs and call sbatch. SLURM queue appears empty during this time.
 **Fix:** Be patient. Check `ps aux | grep train.py` to confirm processes are running. Jobs appear in `squeue` once sbatch is called.
+
+### NEVER fabricate BibTeX references
+**Problem:** When adding the zscape zebrafish section to the paper, I invented two BibTeX entries (Wagner2018-zscape and Schraivogel2023-prophet) with made-up authors, journals, volumes, and DOIs. Both were completely wrong.
+**Root cause:** LLMs hallucinate citation metadata. I do not have reliable knowledge of exact author lists, publication years, journal names, or DOIs.
+**Fix:** NEVER add references to `references.bib` unless the user explicitly provides the full citation or asks you to look it up. Use `\citep{}` with a placeholder key and tell the user they need to add the bib entry, or leave the text without a citation and flag it for the user to fill in.
+
+### SCIPY_ARRAY_API=1 required for ALL models, not just TabPFN
+**Problem:** `tabpfn` is imported transitively via `ops_multi_modal.models.transcriptomics.__init__` (which imports all model modules). This means ANY model instantiation — TabICL, CatBoost, etc. — triggers `from tabpfn import TabPFNRegressor`, which fails without `SCIPY_ARRAY_API=1`.
+**Fix:** Always set `export SCIPY_ARRAY_API=1` inside the sbatch `--wrap` for ALL benchmark scripts, not just TabPFN ones. The env var must be set before Python imports, so it goes at the top of the wrap command.

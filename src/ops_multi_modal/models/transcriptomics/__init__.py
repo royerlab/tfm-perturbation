@@ -1,5 +1,9 @@
 """Transcriptomics models."""
 
+import os
+
+os.environ.setdefault("SCIPY_ARRAY_API", "1")
+
 __all__ = []
 
 # Import models if available

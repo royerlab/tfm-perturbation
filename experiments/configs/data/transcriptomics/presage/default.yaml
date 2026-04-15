@@ -12,5 +12,7 @@ split_json_path: /hpc/projects/icd.fast.ops/multpert/presage/splits/${data.datas
 perturbation_key: perturbation
 control_label: control
 
+test_data_file_path: null
 output_dir: ${data.base_output_dir}/${data.dataset}
 degs_cache_dir: null
+ 

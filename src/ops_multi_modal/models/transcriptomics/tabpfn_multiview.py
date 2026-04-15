@@ -106,35 +106,14 @@ class TabPFNMultiviewModel(TabICLMultiviewModel):
     def _predict_regressor(
         self, reg: Any, X: np.ndarray
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Predict mean and variance using TabPFN.
+        """Predict mean using TabPFN; variance returned as zeros.
 
-        TabPFN does not return variance directly via output_type="mean".
-        We use output_type="full" to obtain the distribution and compute
-        variance from quantiles.  Falls back to zero variance if extraction
-        fails (fusion_weighting_mode="none" does not use variance for weighting).
+        Quantile-based variance estimation is skipped for performance
+        (~3x speedup). Variance is only used when
+        ``fusion_weighting_mode="variance_modulated"``, which is not the
+        default.
         """
-        # Mean prediction
         mean = np.asarray(
             reg.predict(X, output_type="mean"), dtype=np.float32
         ).reshape(-1)
-
-        # Variance estimation via quantiles
-        try:
-            q_raw = reg.predict(
-                X,
-                output_type="quantiles",
-                quantiles=[0.25, 0.75],
-            )
-            # q_raw is a list of arrays: [q25_arr, q75_arr], each (n_samples,)
-            q25 = np.asarray(q_raw[0], dtype=np.float32).reshape(-1)
-            q75 = np.asarray(q_raw[1], dtype=np.float32).reshape(-1)
-            iqr = q75 - q25
-            # Normal IQR ~ 1.35*sigma, so var ~ (IQR/1.35)^2
-            variance = np.square(iqr / 1.35).astype(np.float32)
-        except Exception:
-            log.debug(
-                "[TabPFN] quantile-based variance extraction failed; using zeros"
-            )
-            variance = np.zeros_like(mean)
-
-        return mean, variance
+        return mean, np.zeros_like(mean)

@@ -329,3 +329,73 @@ $PYTHON $TRAIN --config-name catboost_topmod_cd4_gw_d{1,2}_perturbseq --multirun
 ### Interpretation
 
 Adding ESM, BioGPT, CellProfiler, StringDB, and DepMap CRISPR modalities makes **essentially no difference** across all three models. CatBoost slightly worsens, TabICL is unchanged (except a small Recall@10 gain), and PRESAGE shows negligible movement (cosine -0.123 → -0.117). This is consistent with the v5 Jurkat modality selection findings: non-Perturb-seq modalities add noise rather than signal for perturbation prediction. The fundamental bottleneck is not insufficient prior information but inability to generalize across perturbations in this cell type.
+
+## 13. Cross-donor prediction: train D1/D2, predict D3 (2026-04-14)
+
+Tests whether models can predict perturbation effects in a held-out donor (D3) when trained on a different donor (D1 or D2) from the same genome-wide screen.
+
+**W&B project**: `cd4gw_crossdonor`
+
+### Design
+
+- **Perturbation intersection**: D1 ∩ D2 ∩ D3 = 9,281 shared perturbation genes (CTRL included as a real perturbation)
+- **Gene set**: union of top 3,000 HVG (by logFC variance, pooled across donors) + perturbation intersection genes in var_names = **9,781 genes**
+- **Splits**: 5 random seeds, 60/20/20 train/val/test from the intersection perturbations
+- **Cross-donor merge**: datamodule-level — loads train donor h5ad for train/val rows, swaps in D3 rows for test perturbations at runtime (`test_data_file_path` parameter). No suffix hacks, no merged h5ads. Models require zero code changes.
+- **DEGs**: from D3 (test donor) for evaluation
+- **Co-expression embedding**: enabled for CatBoost, TabICL, TabPFN (`use_coexpression_embedding=true`) — computes gene co-expression PCA from training data, ensures 100% perturbation coverage in modality features
+
+### Processing
+
+**Script**: `scripts/process_cd4_gw_crossdonor.py`
+
+From raw pseudobulk (`GWCD4i.pseudobulk_merged.h5ad`):
+1. Process each donor (D1, D2, D3) independently: aggregate guides → genes, compute logFC(Stim48hr vs Rest)
+2. Compute perturbation intersection D1 ∩ D2 ∩ D3
+3. Select gene set: union(top 3k HVG, intersection perturbation genes)
+4. Filter each donor's adata to intersection perturbations + gene set
+5. Save per-donor h5ads, split JSONs, DEGs
+
+Output structure:
+- Train h5ad: `.../presage/data/cd4_gw_{d1,d2}_pred_d3/perturb_processed.h5ad`
+- Test h5ad (D3): `.../presage/data/cd4_gw_{d1,d2}_pred_d3_test/perturb_processed.h5ad`
+- Splits: `.../presage/splits/cd4_gw_{d1,d2}_pred_d3_random_splits/seed_{0..4}.json`
+- DEGs: `.../presage/data/cd4_gw_{d1,d2}_pred_d3_test/degs/merged.degs.json`
+
+### Data summary
+
+| Dataset | Train donor shape | D3 test shape | Perturbation intersection | Gene set |
+|---------|-------------------|---------------|---------------------------|----------|
+| cd4_gw_d1_pred_d3 | (9282, 9781) | (9282, 9781) | 9,281 | 9,781 |
+| cd4_gw_d2_pred_d3 | (9282, 9781) | (9282, 9781) | 9,281 | 9,781 |
+
+Per fold: train=5,569, val=1,856, test=1,857
+
+### Models
+
+Same 7 models as within-donor benchmark. Reuses existing top-level configs with CLI overrides:
+- `data.dataset=cd4_gw_{d1,d2}_pred_d3` (resolves data/split paths via template)
+- `data.test_data_file_path=...` (D3 h5ad for test rows)
+- `data.degs_cache_dir=...` (D3 DEGs)
+- `model.use_coexpression_embedding=true` (CatBoost, TabICL, TabPFN only)
+- `hydra.launcher.name=cd4gw_{model}_{d1,d2}d3` (descriptive SLURM job names)
+
+### Submission
+
+```bash
+bash scripts/submit_cd4_gw_crossdonor.sh
+```
+
+**Total: 70 SLURM jobs** (7 models × 2 training donors × 5 folds).
+
+### Implementation notes
+
+1. **Datamodule cross-donor merge** (`src/ops_multi_modal/datamodules/presage.py`): new `test_data_file_path` parameter. When set, `setup()` loads both h5ads, reads the split JSON to identify test perturbations, and replaces main adata rows with test adata rows. All models see one merged adata — zero model code changes needed. Defaults to `null` for existing configs (no behavior change).
+
+2. **Co-expression embedding** (`src/ops_multi_modal/models/transcriptomics/tabicl_multiview.py`): new `use_coexpression_embedding` parameter on TabICL/CatBoost (TabPFN inherits). Computes gene-gene co-expression PCA from training logFC data and adds it as an additional modality feature map. Ensures every perturbation has at least one modality feature (100% coverage), analogous to PRESAGE's internal gene co-expression graph.
+
+3. **No suffix, no augmented pickles**: test perturbation names are identical to gene names, so original modality pickles work directly. The `__d3` suffix approach is superseded.
+
+### Results
+
+*Pending — jobs submitted 2026-04-14.*

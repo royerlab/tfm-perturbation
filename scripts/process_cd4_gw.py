@@ -22,8 +22,8 @@ INPUT_DIR = Path("/hpc/projects/icd.fast.ops/multpert/cd4_gw")
 OUTPUT_BASE = Path("/hpc/projects/icd.fast.ops/multpert/presage/data")
 SPLITS_BASE = Path("/hpc/projects/icd.fast.ops/multpert/presage/splits")
 
-# D1=CE0008162, D2=CE0006864
-DONORS = {"D1": "CE0008162", "D2": "CE0006864"}
+# D1=CE0008162, D2=CE0006864, D3=CE0008678
+DONORS = {"D1": "CE0008162", "D2": "CE0006864", "D3": "CE0008678"}
 DATASET_PREFIX = "cd4_gw"
 
 N_SEEDS = 5
@@ -238,7 +238,7 @@ def main():
         process_donor(adata_pb, donor_label, donor_id, var_df)
 
     print(f"\n{'='*60}")
-    print("Done! Created 2 datasets: cd4_gw_d1, cd4_gw_d2")
+    print("Done! Created 3 datasets: cd4_gw_d1, cd4_gw_d2, cd4_gw_d3")
     print("logFC = log2(Stim48hr_CPM + 1) - log2(Rest_CPM + 1)")
     print(f"{'='*60}")
 

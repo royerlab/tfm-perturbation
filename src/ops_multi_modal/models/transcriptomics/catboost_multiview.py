@@ -22,6 +22,7 @@ from ops_multi_modal.evaluation import (
 )
 from ops_multi_modal.models.base import BaseModel
 from ops_multi_modal.models.transcriptomics.tabicl_multiview import (
+    _build_coexpression_feature_map,
     _build_pickle_modality_table,
     _build_presage_evaluator,
     _build_rna_logfc_adata,
@@ -82,6 +83,7 @@ class CatBoostMultiviewModel(BaseModel):
         scale_genes: bool = True,
         concat_modality_features: bool = False,
         concat_impute_missing: bool = True,
+        use_coexpression_embedding: bool = False,
         fusion_weighting_mode: str = "none",
         stacking_alpha: float = 1.0,
         uncertainty_weight_epsilon: float = 1e-8,
@@ -118,6 +120,7 @@ class CatBoostMultiviewModel(BaseModel):
         self.scale_genes = bool(scale_genes)
         self.concat_modality_features = bool(concat_modality_features)
         self.concat_impute_missing = bool(concat_impute_missing)
+        self.use_coexpression_embedding = bool(use_coexpression_embedding)
         fusion_weighting_mode = str(fusion_weighting_mode).lower()
         valid_modes = {
             "none", "global", "variance_modulated", "ridge_stacking", "lasso_stacking",
@@ -717,6 +720,22 @@ class CatBoostMultiviewModel(BaseModel):
                     log.warning("Skipping modality '%s': %s", modality_name, exc)
             if not feature_maps:
                 raise ValueError("All modalities failed to load in concat mode.")
+            if self.use_coexpression_embedding:
+                target_gene_col = (
+                    adata_logfc.obs["target_gene"].astype(str).to_numpy()
+                    if "target_gene" in adata_logfc.obs.columns
+                    else None
+                )
+                feature_maps["gex_coexpression"] = _build_coexpression_feature_map(
+                    gene_matrix=gene_matrix,
+                    gene_names=gene_names,
+                    pert_labels=pert_labels,
+                    gene_index=gene_index,
+                    fold_splits=fold_splits,
+                    control_label=self.control_label,
+                    n_components=self.x_pca_n_components,
+                    target_gene_col=target_gene_col,
+                )
             fused = self._fit_concatenated(
                 feature_maps=feature_maps,
                 fold_splits=fold_splits,

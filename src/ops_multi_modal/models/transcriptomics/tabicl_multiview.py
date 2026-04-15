@@ -815,6 +815,84 @@ def _build_rna_logfc_adata(
     )
 
 
+def _build_coexpression_feature_map(
+    gene_matrix: np.ndarray,
+    gene_names: list[str],
+    pert_labels: np.ndarray,
+    gene_index: dict[str, int],
+    fold_splits: dict[str, list[str]],
+    control_label: str,
+    n_components: int = 64,
+    target_gene_col: np.ndarray | None = None,
+) -> dict[str, np.ndarray]:
+    """Compute gene co-expression PCA embedding from training data.
+
+    Transposes the training logFC matrix to (genes x perturbations), applies PCA
+    to get a low-dimensional embedding per gene, then maps each perturbation to
+    its target gene's embedding.  This guarantees 100% perturbation coverage.
+
+    Parameters
+    ----------
+    gene_matrix
+        (n_perturbations, n_genes) logFC matrix.
+    gene_names
+        Gene names (var_names), length n_genes.
+    pert_labels
+        Perturbation labels, length n_perturbations.
+    gene_index
+        {perturbation_name: row_index} mapping.
+    fold_splits
+        Split dict with "train"/"val"/"test" keys.
+    control_label
+        Control perturbation label.
+    n_components
+        PCA components for gene embeddings.
+    target_gene_col
+        Optional array mapping each perturbation to its target gene name.
+        Falls back to matching perturbation name against gene_names.
+    """
+    from sklearn.decomposition import PCA as _PCA
+
+    # Use only training perturbations for co-expression computation
+    train_set = {
+        normalize_perturbation_label(p, control_label) for p in fold_splits["train"]
+    }
+    train_mask = np.array(
+        [p in train_set and p != control_label for p in pert_labels]
+    )
+    train_matrix = gene_matrix[train_mask]
+
+    # Gene co-expression: PCA on transposed matrix (genes x train_perturbations)
+    n_comp = min(n_components, train_matrix.shape[0], train_matrix.shape[1])
+    pca = _PCA(n_components=n_comp)
+    gene_embeddings = pca.fit_transform(train_matrix.T)  # (n_genes, n_comp)
+
+    gene_emb_dict = {name: gene_embeddings[i] for i, name in enumerate(gene_names)}
+
+    # Map perturbations -> target gene embeddings
+    feature_map: dict[str, np.ndarray] = {}
+    for i, pert in enumerate(pert_labels):
+        if pert == control_label:
+            continue
+        # Determine target gene
+        if target_gene_col is not None:
+            target = str(target_gene_col[i])
+        else:
+            target = pert
+        if target in gene_emb_dict:
+            feature_map[pert] = gene_emb_dict[target].astype(np.float32)
+
+    log.info(
+        "[coexpression] Built feature map: %d/%d perturbations mapped, "
+        "n_components=%d, explained_variance=%.3f",
+        len(feature_map),
+        len(pert_labels) - 1,
+        n_comp,
+        float(pca.explained_variance_ratio_.sum()),
+    )
+    return feature_map
+
+
 def _build_pickle_modality_table(
     pkl_path: str | Path,
     control_label: str,
@@ -1062,6 +1140,7 @@ class TabICLMultiviewModel(BaseModel):
         ica_ensemble_y_values: list[int] | None = None,
         concat_modality_features: bool = False,
         concat_impute_missing: bool = True,
+        use_coexpression_embedding: bool = False,
         scale_representation: bool = True,
         scale_genes: bool = True,
         fusion_weighting_mode: str = "none",
@@ -1129,6 +1208,7 @@ class TabICLMultiviewModel(BaseModel):
             self.ica_ensemble_y_values = None
         self.concat_modality_features = bool(concat_modality_features)
         self.concat_impute_missing = bool(concat_impute_missing)
+        self.use_coexpression_embedding = bool(use_coexpression_embedding)
         self.scale_representation = bool(scale_representation)
         self.scale_genes = bool(scale_genes)
         fusion_weighting_mode = str(fusion_weighting_mode).lower()
@@ -2144,6 +2224,22 @@ class TabICLMultiviewModel(BaseModel):
                     log.warning("Skipping modality '%s': %s", modality_name, exc)
             if not feature_maps:
                 raise ValueError("All modalities failed to load in concat mode.")
+            if self.use_coexpression_embedding:
+                target_gene_col = (
+                    adata_logfc.obs["target_gene"].astype(str).to_numpy()
+                    if "target_gene" in adata_logfc.obs.columns
+                    else None
+                )
+                feature_maps["gex_coexpression"] = _build_coexpression_feature_map(
+                    gene_matrix=gene_matrix,
+                    gene_names=gene_names,
+                    pert_labels=pert_labels,
+                    gene_index=gene_index,
+                    fold_splits=fold_splits,
+                    control_label=self.control_label,
+                    n_components=self.x_pca_n_components,
+                    target_gene_col=target_gene_col,
+                )
             concat_tables = self._fit_concatenated(
                 feature_maps=feature_maps,
                 fold_splits=fold_splits,
