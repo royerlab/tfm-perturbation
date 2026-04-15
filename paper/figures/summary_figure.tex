@@ -1,0 +1,278 @@
+\documentclass{article}
+\usepackage[utf8]{inputenc}
+\usepackage[paperwidth=24cm,paperheight=11cm,margin=2mm]{geometry}
+\pagestyle{empty}
+\usepackage{tikz}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{positioning, arrows.meta, calc, fit, backgrounds, decorations.pathreplacing}
+
+% ── Colors ──
+\definecolor{train}{HTML}{BFBFBF}
+\definecolor{trainemb}{HTML}{D9CCE5}
+\definecolor{missing}{HTML}{FFFFFF}
+\definecolor{predict}{HTML}{6BAED6}
+\definecolor{predictcell}{HTML}{74C476}
+\definecolor{modelblue}{HTML}{4A7FB5}
+\definecolor{otgreen}{HTML}{2CA02C}
+\definecolor{donororange}{HTML}{E6550D}
+\definecolor{ctrlfill}{HTML}{F0F0F0}
+\definecolor{panelbg}{HTML}{FAFAFA}
+\definecolor{labeldark}{HTML}{333333}
+\definecolor{redborder}{HTML}{D62728}
+
+\tikzset{
+  cell/.style={minimum width=0.48cm, minimum height=0.48cm, draw=black!30,
+               line width=0.3pt, inner sep=0pt, outer sep=0pt},
+  traincell/.style={cell, fill=train},
+  misscell/.style={cell, fill=missing},
+  predcell/.style={cell, fill=predict},
+  predgreencell/.style={cell, fill=predictcell},
+  embcell/.style={cell, fill=trainemb},
+  ctrlcell/.style={cell, fill=ctrlfill},
+  modelbox/.style={rounded corners=3pt, fill=modelblue, text=white,
+                   font=\sffamily\bfseries\footnotesize, inner sep=5pt,
+                   minimum height=0.7cm},
+  otbox/.style={rounded corners=3pt, fill=otgreen!80, text=white,
+                font=\sffamily\bfseries\footnotesize, inner sep=5pt,
+                minimum height=0.7cm},
+  paneltitle/.style={font=\sffamily\bfseries\normalsize, text=labeldark},
+  lbl/.style={font=\sffamily\scriptsize, text=labeldark},
+  sublbl/.style={font=\sffamily\tiny, text=black!50},
+  arr/.style={-{Stealth[length=4pt,width=3pt]}, line width=0.7pt, black!60},
+  brace/.style={decorate, decoration={brace, amplitude=4pt, mirror}},
+  braceL/.style={decorate, decoration={brace, amplitude=4pt}},
+}
+
+\newcommand{\matrixblock}[6]{%
+  % #1=start x, #2=start y, #3=ncols, #4=nrows, #5=style, #6=content (optional)
+  \foreach \r in {1,...,#4}{
+    \foreach \c in {1,...,#3}{
+      \node[#5] at ({#1+(\c-1)*0.48}, {#2-(\r-1)*0.48}) {#6};
+    }
+  }
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% ════════════════════════════════════════════════════════════════════
+% PANEL A: Pseudobulk Prediction (5 PRESAGE datasets)
+% ════════════════════════════════════════════════════════════════════
+\coordinate (A) at (0, 0);
+
+\node[paneltitle, anchor=west] at ($(A)+(-0.3, 0.8)$) {\textsf{A}\quad Pseudobulk Perturbation Prediction};
+\node[sublbl, anchor=west] at ($(A)+(-0.3, 0.4)$) {5 Perturb-seq datasets \,$\times$\, 5-fold CV};
+
+% ── logFC matrix Y: perturbations × genes ──
+\node[lbl, anchor=south] at ($(A)+(1.2, 0)$) {logFC matrix};
+\coordinate (Ym) at ($(A)+(0, -0.24)$);
+
+% Column header (genes)
+\node[sublbl] at ($(Ym)+(0.0, 0.15)$) {\textit{g\textsubscript{1}}};
+\node[sublbl] at ($(Ym)+(0.48, 0.15)$) {\textit{g\textsubscript{2}}};
+\node[sublbl] at ($(Ym)+(1.44, 0.15)$) {$\cdots$};
+\node[sublbl] at ($(Ym)+(2.4, 0.15)$) {\textit{g\textsubscript{G}}};
+
+% Train rows (5 perturbations)
+\matrixblock{0}{-0.24}{6}{4}{traincell}{}
+
+% Separator + test rows (3 unseen perturbations)
+\matrixblock{0}{-2.4}{6}{3}{misscell, draw=redborder, line width=0.5pt, densely dashed}{\textcolor{redborder}{\scriptsize ?}}
+
+% Row labels
+\draw[brace] ($(Ym)+(-0.12, 0.24)$) -- ($(Ym)+(-0.12, -1.68)$)
+  node[midway, left=3pt, lbl, align=right] {train\\[-1pt]pert.};
+\draw[brace] ($(Ym)+(-0.12, -1.92)$) -- ($(Ym)+(-0.12, -3.36)$)
+  node[midway, left=3pt, lbl, align=right, text=redborder] {\textbf{unseen}\\[-1pt]\textbf{pert.}};
+
+% ── Embedding matrix X ──
+\node[lbl, anchor=south] at ($(A)+(4.8, 0)$) {Embeddings};
+\coordinate (Xm) at ($(A)+(3.84, -0.24)$);
+
+% Train embedding rows
+\matrixblock{3.84}{-0.24}{3}{4}{embcell}{}
+
+% Test embedding rows (available for unseen perturbations)
+\matrixblock{3.84}{-2.4}{3}{3}{embcell}{}
+
+% Embedding source labels
+\node[sublbl, anchor=west, align=left] at ($(Xm)+(1.56, -0.5)$) {ESM\\StringDB\\BioGPT\\$\vdots$};
+
+% ── Arrow down to model ──
+\coordinate (midA) at ($(A)+(2.4, -3.7)$);
+\draw[arr] ($(A)+(1.2, -3.6)$) -- (midA);
+\draw[arr] ($(A)+(4.3, -3.6)$) -- (midA);
+\draw[arr] (midA) -- ($(midA)+(0, -0.3)$);
+
+% ── Model box ──
+\node[modelbox, minimum width=5cm] (modA) at ($(A)+(2.4, -4.5)$)
+  {TabICL\quad/\quad TabPFN\quad/\quad CatBoost};
+
+% ── Arrow to predicted rows ──
+\draw[arr] (modA.south) -- ($(modA.south)+(0, -0.4)$);
+
+% ── Predicted logFC (test rows filled) ──
+\coordinate (Pm) at ($(A)+(0, -5.4)$);
+\matrixblock{0}{-5.4}{6}{3}{predcell, draw=redborder!60, line width=0.4pt}{}
+
+\node[lbl, text=predict, anchor=north] at ($(Pm)+(1.2, -1.68)$) {Predicted logFC};
+
+% ── Eval ──
+\node[sublbl, anchor=north, align=center] at ($(Pm)+(1.2, -2.1)$)
+  {Rel.\,MSE\;\textbullet\; Cosine\;\textbullet\; AUROC\;\textbullet\; Recall@10};
+
+
+% ════════════════════════════════════════════════════════════════════
+% PANEL B: Genome-wide CD4 T cell Screen
+% ════════════════════════════════════════════════════════════════════
+\coordinate (B) at (7.5, 0);
+
+\node[paneltitle, anchor=west] at ($(B)+(-0.3, 0.8)$) {\textsf{B}\quad Genome-wide CD4\textsuperscript{+} T cell Screen};
+\node[sublbl, anchor=west] at ($(B)+(-0.3, 0.4)$) {2 donors \,$\times$\, 5-fold CV};
+
+% ── logFC matrix (more rows = genome-wide) ──
+\node[lbl, anchor=south] at ($(B)+(1.2, 0)$) {Guide-level logFC};
+\coordinate (Ybm) at ($(B)+(0, -0.24)$);
+
+% Train rows (6 = more perturbations)
+\matrixblock{7.5}{-0.24}{6}{5}{traincell}{}
+
+% Unseen rows
+\matrixblock{7.5}{-2.64}{6}{3}{misscell, draw=redborder, line width=0.5pt, densely dashed}{\textcolor{redborder}{\scriptsize ?}}
+
+% Row labels
+\draw[brace] ($(Ybm)+(-0.12, 0.24)$) -- ($(Ybm)+(-0.12, -2.16)$)
+  node[midway, left=3pt, lbl, align=right] {train\\[-1pt]guides};
+\draw[brace] ($(Ybm)+(-0.12, -2.4)$) -- ($(Ybm)+(-0.12, -3.84)$)
+  node[midway, left=3pt, lbl, align=right, text=redborder] {\textbf{unseen}\\[-1pt]\textbf{guides}};
+
+% Scale annotation
+\node[sublbl, anchor=west, align=left] at ($(Ybm)+(3.0, -1.5)$) {${\sim}10{,}000$\\genes\\targeted};
+
+% ── Donor boxes ──
+\coordinate (donorY) at ($(B)+(0.6, -4.5)$);
+\node[rounded corners=2pt, draw=donororange, line width=0.8pt, fill=donororange!8,
+      minimum width=1.6cm, minimum height=0.5cm, font=\sffamily\footnotesize\bfseries,
+      text=donororange] (d1) at (donorY) {Donor 1};
+\node[rounded corners=2pt, draw=donororange, line width=0.8pt, fill=donororange!8,
+      minimum width=1.6cm, minimum height=0.5cm, font=\sffamily\footnotesize\bfseries,
+      text=donororange] (d2) at ($(donorY)+(2.4, 0)$) {Donor 2};
+
+% Arrows
+\draw[arr] ($(B)+(1.2, -4.1)$) -- (d1.north);
+\draw[arr] ($(B)+(1.2, -4.1)$) -- (d2.north);
+
+% ── Model box ──
+\node[modelbox, minimum width=5.5cm, align=center, font=\sffamily\bfseries\tiny] (modB)
+  at ($(B)+(1.5, -5.6)$)
+  {\footnotesize TabICL \,\textbullet\, TabPFN \,\textbullet\, CatBoost \,\textbullet\, PRESAGE \,\textbullet\, scGPT \,\textbullet\, scLAMBDA};
+
+\draw[arr] (d1.south) -- ($(modB.north)+(-0.6, 0)$);
+\draw[arr] (d2.south) -- ($(modB.north)+(0.6, 0)$);
+
+% ── Eval ──
+\node[sublbl, anchor=north, align=center] at ($(modB.south)+(0, -0.2)$)
+  {PRESAGE Evaluation \;\textbullet\; 5-fold CV per donor};
+\node[sublbl, anchor=north, align=center, text=black!40] at ($(modB.south)+(0, -0.55)$)
+  {\textit{Challenge: weak effects, low signal, donor variability}};
+
+
+% ════════════════════════════════════════════════════════════════════
+% PANEL C: Cell-level Cross-cell-type Prediction
+% ════════════════════════════════════════════════════════════════════
+\coordinate (C) at (14.5, 0);
+
+\node[paneltitle, anchor=west] at ($(C)+(-0.3, 0.8)$) {\textsf{C}\quad Cell-level Prediction};
+\node[sublbl, anchor=west] at ($(C)+(-0.3, 0.4)$) {3 donors \,$\times$\, 3 cell types};
+
+% ── Source: single-cell matrix (cells × genes), cell type A ──
+\node[lbl, anchor=south] at ($(C)+(1.0, 0)$) {Source (T cells)};
+\coordinate (Scm) at ($(C)+(0, -0.24)$);
+
+% All drugs available
+\matrixblock{14.5}{-0.24}{5}{5}{traincell}{}
+
+\node[sublbl, rotate=90, anchor=south] at ($(Scm)+(-0.2, -1.0)$) {cells};
+\node[sublbl] at ($(Scm)+(1.0, 0.15)$) {\textit{genes}};
+
+% Drug labels on right
+\node[sublbl, anchor=west] at ($(Scm)+(2.52, -0.24)$) {drug$_1$};
+\node[sublbl, anchor=west] at ($(Scm)+(2.52, -0.72)$) {drug$_2$};
+\node[sublbl, anchor=west] at ($(Scm)+(2.52, -1.32)$) {$\vdots$};
+\node[sublbl, anchor=west] at ($(Scm)+(2.52, -1.92)$) {drug$_k$};
+
+% ── Target: control cells only (different cell type) ──
+\node[lbl, anchor=south] at ($(C)+(5.0, 0)$) {Target (NK/B/Myeloid)};
+\coordinate (Tcm) at ($(C)+(4.08, -0.24)$);
+
+% Control cells only
+\matrixblock{18.58}{-0.24}{3}{4}{ctrlcell}{}
+
+% Red dashed border around target
+\draw[redborder, densely dashed, line width=0.8pt, rounded corners=1pt]
+  ($(Tcm)+(-0.06, 0.3)$) rectangle ($(Tcm)+(1.5, -1.86)$);
+\node[lbl, text=redborder, anchor=north] at ($(Tcm)+(0.72, -1.95)$)
+  {\textbf{unseen cell type}};
+\node[sublbl, anchor=west] at ($(Tcm)+(1.56, -0.7)$) {DMSO\\only};
+
+% ── Arrows to model ──
+\draw[arr] ($(Scm)+(1.0, -2.64)$) -- ($(C)+(1.8, -3.5)$);
+\draw[arr] ($(Tcm)+(0.72, -2.1)$) -- ($(C)+(3.8, -3.5)$);
+
+% ── TabICL pseudobulk box ──
+\node[modelbox, minimum width=2.8cm] (pmod) at ($(C)+(1.8, -4.0)$)
+  {TabICL Pseudobulk};
+
+% ── Plus sign ──
+\node[font=\Large\bfseries, text=black!50] at ($(C)+(3.3, -4.0)$) {+};
+
+% ── Control cells box ──
+\node[rounded corners=3pt, fill=ctrlfill, draw=black!30, line width=0.5pt,
+      font=\sffamily\footnotesize, inner sep=5pt, minimum height=0.7cm,
+      text=labeldark] (cbox) at ($(C)+(4.5, -4.0)$) {Control cells};
+
+% ── Arrow to OT ──
+\draw[arr] ($(C)+(3.0, -4.4)$) -- ($(C)+(3.0, -5.0)$);
+
+% ── OT box ──
+\node[otbox, minimum width=5cm, align=center] (otmod) at ($(C)+(3.0, -5.5)$)
+  {Optimal Transport Matching};
+
+% ── Arrow to predicted ──
+\draw[arr] (otmod.south) -- ($(otmod.south)+(0, -0.35)$);
+
+% ── Predicted cells matrix ──
+\coordinate (Pcm) at ($(C)+(1.32, -6.2)$);
+\matrixblock{15.82}{-6.2}{5}{3}{predgreencell, draw=redborder!50, line width=0.3pt}{}
+
+\node[lbl, text=otgreen, anchor=north] at ($(Pcm)+(1.2, -1.68)$)
+  {\textbf{Predicted perturbed cells}};
+
+% ── Eval ──
+\node[sublbl, anchor=north, align=center] at ($(Pcm)+(1.2, -2.1)$)
+  {Pearson\,$\Delta$\;\textbullet\; $R^2$};
+
+
+% ════════════════════════════════════════════════════════════════════
+% LEGEND (bottom)
+% ════════════════════════════════════════════════════════════════════
+\coordinate (L) at (5, -8.5);
+
+\node[traincell, minimum width=0.4cm, minimum height=0.4cm] at (L) {};
+\node[lbl, anchor=west] at ($(L)+(0.3, 0)$) {Observed (train)};
+
+\node[misscell, draw=redborder, densely dashed, line width=0.5pt,
+      minimum width=0.4cm, minimum height=0.4cm] at ($(L)+(2.8, 0)$) {};
+\node[lbl, anchor=west] at ($(L)+(3.1, 0)$) {Unseen (to predict)};
+
+\node[predcell, minimum width=0.4cm, minimum height=0.4cm] at ($(L)+(6.0, 0)$) {};
+\node[lbl, anchor=west] at ($(L)+(6.3, 0)$) {Predicted (logFC)};
+
+\node[predgreencell, minimum width=0.4cm, minimum height=0.4cm] at ($(L)+(8.8, 0)$) {};
+\node[lbl, anchor=west] at ($(L)+(9.1, 0)$) {Predicted (cells)};
+
+\node[embcell, minimum width=0.4cm, minimum height=0.4cm] at ($(L)+(11.4, 0)$) {};
+\node[lbl, anchor=west] at ($(L)+(11.7, 0)$) {Embeddings};
+
+\end{tikzpicture}
+\end{document}

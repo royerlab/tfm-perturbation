@@ -1,0 +1,31 @@
+# TabPFN multiview (+Perturb-seq): train on D2, predict D3
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/cd4_gw_d2_pred_d3
+  - model: transcriptomics/tabpfn_multiview_base
+  - modality: top_plus_perturbseq_cd4_gw_pred_d3
+  - datamodule: presage
+  - logger: tabicl_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval
+
+model:
+  scale_genes: false
+  concat_modality_features: true
+  x_pca_n_components: 64
+  tabpfn_regressor:
+    n_estimators: 16
+
+logger:
+  project: cd4gw_crossdonor
+
+hydra:
+  run:
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    subdir: ${hydra.job.num}

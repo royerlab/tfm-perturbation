@@ -1,0 +1,19 @@
+\begin{table}[t]
+\caption{Zebrafish cell type proportion prediction (zscape). Models predict the proportion of each of 99 cell types given a perturbation and timepoint. Evaluation uses 5-fold CV with perturbation-family holdout. Values are mean $\pm$ std across folds. Best learned model per column in \textbf{bold}.}
+\label{tab:zscape}
+\centering
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+Model & Spearman$\uparrow$ & $R^2$$\uparrow$ \\
+\midrule
+Mean Baseline & 0.960\tiny{$\pm$0.018} & 0.785\tiny{$\pm$0.129} \\
+Bootstrap & 0.961\tiny{$\pm$0.018} & 0.787\tiny{$\pm$0.129} \\
+\midrule
+TabPFN & \textbf{0.958\tiny{$\pm$0.020}} & \textbf{0.798\tiny{$\pm$0.129}} \\
+CatBoost & 0.914\tiny{$\pm$0.013} & 0.790\tiny{$\pm$0.126} \\
+TabICL & 0.935\tiny{$\pm$0.024} & 0.662\tiny{$\pm$0.243} \\
+Prophet & 0.828\tiny{$\pm$0.026} & 0.755\tiny{$\pm$0.115} \\
+\bottomrule
+\end{tabular}
+\end{table}

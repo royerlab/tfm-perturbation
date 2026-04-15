@@ -1,0 +1,10 @@
+defaults:
+  - /model/transcriptomics/presage/cd4_gw_d2@_here_
+
+# Cross-modality perturbseq with augmented pickles for D3 test predictions
+modality_pickle_paths:
+  perturbseq_k562_gw: /hpc/projects/icd.fast.ops/multpert/presage/cache/crossdonor_d3/replogle_k562_gw_pseudobulk.pkl
+  perturbseq_k562_essential: /hpc/projects/icd.fast.ops/multpert/presage/cache/crossdonor_d3/replogle_k562_essential_unfiltered_pseudobulk.pkl
+  perturbseq_rpe1_essential: /hpc/projects/icd.fast.ops/multpert/presage/cache/crossdonor_d3/replogle_rpe1_essential_unfiltered_pseudobulk.pkl
+  perturbseq_hepg2: /hpc/projects/icd.fast.ops/multpert/presage/cache/crossdonor_d3/nadig_hepg2_pseudobulk.pkl
+  perturbseq_jurkat: /hpc/projects/icd.fast.ops/multpert/presage/cache/crossdonor_d3/nadig_jurkat_pseudobulk.pkl
