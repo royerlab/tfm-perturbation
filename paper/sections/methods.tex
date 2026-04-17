@@ -57,59 +57,16 @@ without any gradient update---the pretrained weights are frozen. This is repeate
 The full pipeline thus makes $d_y$ TFM calls, each on a small tabular dataset (${\sim}100$ rows, ${\sim}64$ features, 1 target)---the regime where prior-fitted networks excel \citep{Hollmann2025}.
 
 \paragraph{Unifying observation.}
-The TFM architecture and inference mechanism are identical across all settings---only the semantics of rows and features differ (Table~\ref{tab:tfm_settings}).
+The TFM architecture and inference mechanism are identical across settings: in the cell-level benchmark each context row is a matched cell pair, in pseudobulk it is a perturbation, and in zebrafish it is a perturbation--timepoint condition paired with a cell-type-specific scalar target. Only the feature representation and scalar response change across tasks.
 
-\begin{table}[t]
-\caption{TFM input structure across the three evaluation settings. In all cases, the TFM receives a context set of (feature vector, scalar target) pairs and predicts the target for a query, repeated independently per output component.}
-\label{tab:tfm_settings}
-\centering
-\footnotesize
-\begin{tabular}{lccc}
-\toprule
- & Cell-level & Pseudobulk & Zebrafish \\
-\midrule
-Context row = & cell & perturbation & (pert, timepoint, cell type) \\
-Rows per context & 2{,}000--5{,}000 & 50--500 & ${\sim}7{,}000$ \\
-Features & PCA of expression & gene embeddings & concat. embeddings \\
-Feature dim ($d_x$) & 100 & 64--128 & 699 \\
-Target & 1 PC of target cell & 1 PC of treatment effect & cell type proportion \\
-TFM calls & $d$ (${\sim}100$) & $d_y$ (${\sim}128$) & 1 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\paragraph{Single-cell.}
+We evaluate cell-level prediction on the OpenProblems cross-cell-type benchmark (298K cells from 3 donors, 144 drug conditions, 4 cell types), where models train on T~cell responses and predict NK, B, and Myeloid responses on a 5k-HVG panel. We compare TabICL, TabPFN, and CatBoost under the same OT-matching pipeline against STACK, a single-cell foundation model with tabular attention \citep{Dong2026.01.09.698608}. Metrics are Pearson $\Delta$, DE Spearman, direction match, DE recall, discrimination score, and energy distance; full preprocessing and evaluation details are given in Appendix~\ref{app:datasets} and Appendix~\ref{app:metrics}.
 
-\subsection{Baseline models}
-\label{sec:baselines}
+\paragraph{Pseudobulk.}
+We evaluate perturbation-level prediction on five Perturb-seq datasets (HepG2, Jurkat, K562 Essential, K562 Genome-Wide, and RPE1 Essential) using replicate-aware 5-fold CV, and on a genome-wide CRISPR screen in primary CD4$^{+}$ T~cells from two donors \citep{Zhu2025.12.23.696273} as a primary-cell extension of the same pseudobulk setting. The CD4 benchmark uses within-donor perturbation holdout, with guide-level Stim48hr-versus-Rest log-fold-change vectors on the top-5k HVGs as targets and a multi-modal perturbation feature set. We compare TabICL, TabPFN, and CatBoost to PRESAGE, scGPT, scLAMBDA, and the Mean and Bootstrap controls, where Bootstrap is an oracle upper bound that resamples cells from the held-out perturbation's own data (Appendix~\ref{app:bootstrap}). Metrics are relative MSE on the top-20 DE genes, cosine similarity, phenocopy AUROC, and Recall@10; dataset and metric details are in Appendix~\ref{app:datasets} and Appendix~\ref{app:metrics}.
 
-\paragraph{CatBoost.} Gradient-boosted trees using the identical pipeline (PCA, per-component regression, reconstruction) as TabICL, isolating the TFM's pretrained in-context learning from the decomposition strategy.
-
-\paragraph{PRESAGE.} A conditional generative model that maps control to perturbed expression conditioned on perturbation embeddings, operating in the full gene space.
-
-\paragraph{STACK.} A single-cell foundation model (149M cells) using tabular attention \citep{Dong2026.01.09.698608}, performing zero-shot in-context learning at the cell level.
-
-\paragraph{scGPT and scLAMBDA.} Single-cell transformers fine-tuned on each benchmark dataset.
-
-\paragraph{Prophet.} A Transformer for perturbation prediction \citep{Ji2024_prophet}, evaluated on the zebrafish composition task.
-
-\paragraph{Mean and Bootstrap.} The Mean baseline predicts the training-set average treatment effect. The Bootstrap is an oracle upper bound that resamples cells from the held-out perturbation's own data (Appendix~\ref{app:bootstrap}).
-
-\subsection{Evaluation}
-\label{sec:metrics}
-
-\paragraph{Cell-level.} Pearson $\Delta$ (mean expression change correlation), DE Spearman, direction match, DE recall, discrimination score, and energy distance.
-
-\paragraph{Pseudobulk.} Relative MSE (top-20 DE genes), cosine similarity, phenocopy AUROC, and Recall@10 (Appendix~\ref{app:metrics}).
-
-\subsection{Datasets}
-\label{sec:datasets}
-
-\paragraph{Cell-level cross-cell-type benchmark.} 298K cells from 3 donors, 144 drug conditions, 4 cell types. Models train on T cell responses and predict NK, B, and Myeloid cell responses. Evaluated on 5,000 HVGs.
-
-\paragraph{Pseudobulk benchmarks.} Five Perturb-seq datasets (HepG2, Jurkat, K562 Essential, K562 Genome-Wide, RPE1 Essential) with replicate-aware 5-fold CV.
-
-\paragraph{Genome-wide CD4$^{+}$ T~cell screen.} CRISPR perturbations of all expressed genes in primary CD4$^{+}$ T~cells from two donors \citep{Zhu2025.12.23.696273}. We evaluate \emph{within-donor} generalization: each donor is treated independently, with 5-fold perturbation-holdout cross-validation (control always in train). The prediction target is the guide-level pseudobulk log-fold-change vector (Stim48hr vs.\ Rest) on the top-5k HVGs per donor. Tabular cell-match models (CatBoost, TabICL, TabPFN) use the five Perturb-seq pseudobulk reference modalities plus ESM2, BioGPT, CellProfiler, two STRING-DB pathway embeddings, and DepMap CRISPR gene-effect scores as per-perturbation features.
-
-\paragraph{Zebrafish developmental atlas.} The zscape dataset% TODO: add zscape bib entry
-: ${\sim}2.7$M cells, 28 genetic perturbations, 5 timepoints (18--72\,hpf), 99 cell types. Prediction target: cell type proportions (no PCA decomposition needed---the target is already low-dimensional). Perturbation-family holdout CV.
+\paragraph{Zebrafish.}
+To test whether the same tabular formulation transfers beyond transcriptomic response prediction, we evaluate on the zscape developmental perturbation atlas% TODO: add zscape bib entry
+: ${\sim}2.7$M cells, 28 genetic perturbations, 5 timepoints (18--72\,hpf), and 99 cell types. The target is the perturbation- and timepoint-specific cell type composition vector, so no PCA output decomposition is required; evaluation uses perturbation-family holdout CV. We compare TabICL, TabPFN, and CatBoost to Prophet \citep{Ji2024_prophet} together with Mean and Bootstrap baselines, and report Spearman correlation and $R^2$ as in Appendix~\ref{app:datasets}.
 
 \paragraph{Implementation.} TabICLv2 \citep{Qu2026-oa} and TabPFN \citep{Hollmann2025} weights used without fine-tuning. PCA: $d_x = d_y = 128$ (pseudobulk), $d = 100$ (cell-level). All experiments on a single NVIDIA A100 GPU (80\,GB).

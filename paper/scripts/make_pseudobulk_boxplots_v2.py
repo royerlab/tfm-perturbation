@@ -109,18 +109,7 @@ MULTIMODAL_ORDER = [
     "TabICL",
 ]
 
-_cm = plt.get_cmap("swift.midnights") if "swift.midnights" in plt.colormaps() else plt.get_cmap("viridis")
-
-MODEL_COLORS = {
-    "Mean": _cm(0.97),
-    "Bootstrap": _cm(0.82),
-    "CatBoost": _cm(0.65),
-    "scLAMBDA": _cm(0.55),
-    "scGPT": _cm(0.45),
-    "PRESAGE": _cm(0.35),
-    "TabPFN": _cm(0.15),
-    "TabICL": _cm(0.05),
-}
+from _palette import MODEL_COLORS  # noqa: E402
 
 
 # ── Data loading ──────────────────────────────────────────────────────────────

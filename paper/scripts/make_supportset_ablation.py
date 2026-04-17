@@ -25,6 +25,9 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from _palette import MODEL_COLORS  # noqa: E402,F401
+import swiftascmaps  # noqa: F401 — registers swift.* cmaps
+
 BASE_ROOT = Path("/hpc/projects/icd.fast.ops/multpert/gexp_pred_results")
 RANDOM_DIR = BASE_ROOT / "tfm_supportset_random"
 FPS_DIR = BASE_ROOT / "tfm_supportset_fps"
@@ -142,10 +145,13 @@ def aggregate(df: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(agg)
 
 
+_midnights = plt.get_cmap("swift.midnights")
+_red = plt.get_cmap("swift.red")
+
 STRATEGY_PLOT = {
-    "random": ("Random", "tab:gray", "o"),
-    "fps_effect": ("FPS (diverse)", "tab:blue", "^"),
-    "baseline": ("Full (100\\%)", "tab:red", "s"),
+    "random": ("Random", _midnights(0.70), "o"),
+    "fps_effect": ("FPS (diverse)", _midnights(0.25), "^"),
+    "baseline": ("Full (100\\%)", _red(0.45), "s"),
 }
 
 

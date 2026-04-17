@@ -73,22 +73,8 @@ MODEL_ORDER = [
     "TabICL",
 ]
 
-# ── Colors from swift.midnights ───────────────────────────────────────────────
-
-_cm = plt.get_cmap("swift.midnights")
-
-MODEL_COLORS = {
-    # Controls: lightest end of the palette
-    "Mean Baseline": _cm(0.97),
-    "Bootstrap": _cm(0.82),
-    # Baselines: mid-range band with clear spacing
-    "CatBoost": _cm(0.65),
-    "scLAMBDA": _cm(0.55),
-    "scGPT": _cm(0.45),
-    "PRESAGE": _cm(0.35),
-    # TabICL: deepest — stands out
-    "TabICL": _cm(0.05),
-}
+# ── Shared paper palette ──────────────────────────────────────────────────────
+from _palette import MODEL_COLORS  # noqa: E402
 
 # ── scGPT / scLAMBDA hardcoded per-fold data ─────────────────────────────────
 # (these models were run via cross_modal_perturbation project; results recorded

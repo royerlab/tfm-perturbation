@@ -11,25 +11,12 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import swiftascmaps  # noqa: F401
 
-_cm = plt.get_cmap("swift.midnights")
+from _palette import color_for, marker_for
 
-COLORS = {
-    "TabICL (OT)": _cm(0.05),
-    "CatBoost (OT)": _cm(0.65),
-    "TabPFN (OT)": _cm(0.5),
-    "STACK": _cm(0.35),
-}
-
-MARKERS = {
-    "TabICL (OT)": "o",
-    "CatBoost (OT)": "D",
-    "TabPFN (OT)": "^",
-    "STACK": "s",
-}
-
-MODEL_ORDER = ["TabICL (OT)", "CatBoost (OT)", "TabPFN (OT)", "STACK"]
+MODEL_ORDER = ["TabICL (OT)", "TabPFN (OT)", "CatBoost (OT)", "STACK"]
+COLORS = {m: color_for(m) for m in MODEL_ORDER}
+MARKERS = {m: marker_for(m) for m in MODEL_ORDER}
 
 METRICS = [
     ("pearson_delta", r"Pearson $\Delta$"),
@@ -71,10 +58,12 @@ def load_data() -> pd.DataFrame:
 
 
 def make_figure(df: pd.DataFrame) -> plt.Figure:
-    fig, axes = plt.subplots(2, 3, figsize=(14, 7))
+    fig, axes = plt.subplots(
+        2, 3, figsize=(10, 4.6), constrained_layout=True,
+    )
     axes = axes.flatten()
 
-    for ax, (metric, title) in zip(axes, METRICS):
+    for idx, (ax, (metric, title)) in enumerate(zip(axes, METRICS)):
         for model in MODEL_ORDER:
             sub = df[df["model_label"] == model]
             if sub.empty:
@@ -85,25 +74,26 @@ def make_figure(df: pd.DataFrame) -> plt.Figure:
             ax.plot(
                 agg.index, agg["mean"],
                 marker=MARKERS[model], color=COLORS[model],
-                linewidth=2, markersize=6, label=model, zorder=3,
+                linewidth=1.6, markersize=5, label=model, zorder=3,
             )
             ax.fill_between(
                 agg.index,
                 agg["mean"] - sem,
                 agg["mean"] + sem,
-                alpha=0.2, color=COLORS[model],
+                alpha=0.18, color=COLORS[model], linewidth=0,
             )
 
-        ax.set_title(f"{title} " + r"$\uparrow$", fontsize=11, fontweight="bold")
-        ax.set_xlabel("Fraction of context cells", fontsize=9)
+        ax.set_title(f"{title} " + r"$\uparrow$", fontsize=9.5, fontweight="bold", pad=3)
         ax.set_xticks([0.1, 0.25, 0.5, 0.75, 1.0])
-        ax.set_xticklabels(["10%", "25%", "50%", "75%", "100%"])
-        ax.grid(axis="y", alpha=0.3, linewidth=0.5)
+        ax.set_xticklabels(["10%", "25%", "50%", "75%", "100%"], fontsize=8)
+        ax.tick_params(axis="y", labelsize=8)
+        if idx >= 3:
+            ax.set_xlabel("Fraction of context cells", fontsize=8.5)
+        ax.grid(axis="y", alpha=0.3, linewidth=0.4)
         for spine in ["top", "right"]:
             ax.spines[spine].set_visible(False)
 
-    axes[0].legend(fontsize=9, loc="best", framealpha=0.9)
-    fig.tight_layout()
+    axes[0].legend(fontsize=8, loc="best", framealpha=0.9, handlelength=1.3)
     return fig
 
 

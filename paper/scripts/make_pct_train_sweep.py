@@ -5,20 +5,11 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-import swiftascmaps  # noqa: F401
+from _palette import MODEL_COLORS, MODEL_MARKERS  # noqa: E402
 
-# ── Colors (consistent with pseudobulk_boxplots) ────────────────────────────
-
-_cm = plt.get_cmap("swift.midnights")
-
-COLORS = {
-    "TabICL": _cm(0.05),
-    "PRESAGE": _cm(0.35),
-    "CatBoost": _cm(0.65),
-}
-
-MARKERS = {"TabICL": "o", "PRESAGE": "s", "CatBoost": "D"}
 MODEL_ORDER = ["TabICL", "PRESAGE", "CatBoost"]
+COLORS = {m: MODEL_COLORS[m] for m in MODEL_ORDER}
+MARKERS = {m: MODEL_MARKERS[m] for m in MODEL_ORDER}
 
 RESULTS_BASE = Path("/hpc/projects/icd.fast.ops/multpert/gexp_pred_results")
 
