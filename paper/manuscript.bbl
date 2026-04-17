@@ -1,0 +1,102 @@
+\begin{thebibliography}{11}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[B{\"u}hler et~al.(2026)B{\"u}hler, Purucker, and
+  Hutter]{Buhler2026-da}
+M.~B{\"u}hler, L.~Purucker, and F.~Hutter.
+\newblock Causal data augmentation for robust fine-tuning of tabular foundation
+  models.
+\newblock \emph{arXiv [cs.LG]}, Jan. 2026.
+
+\bibitem[Cole et~al.(2026)Cole, Huizing, Addagudi, Ho, Hasanaj, Kuijs,
+  Johnstone, Carilli, Davi, Ellington, Feinauer, Li, Menegaux, Mohammadi, Shao,
+  Zhang, Lundberg, Song, Bar-Joseph, and Xing]{Cole2026_genbioFM}
+E.~Cole, G.-J. Huizing, S.~Addagudi, N.~Ho, E.~Hasanaj, M.~Kuijs, T.~Johnstone,
+  M.~Carilli, A.~Davi, C.~Ellington, C.~Feinauer, P.~Li, R.~Menegaux,
+  S.~Mohammadi, Y.~Shao, J.~Zhang, E.~Lundberg, L.~Song, Z.~Bar-Joseph, and
+  E.~P. Xing.
+\newblock Foundation models improve perturbation response prediction.
+\newblock \emph{bioRxiv}, 2026.
+\newblock \doi{10.64898/2026.02.18.706454}.
+\newblock URL
+  \url{https://www.biorxiv.org/content/early/2026/02/19/2026.02.18.706454}.
+
+\bibitem[Dong et~al.(2026)Dong, Adduri, Gautam, Carpenter, Shah, Ricci-Tam,
+  Kluger, Burke, and Roohani]{Dong2026.01.09.698608}
+M.~Dong, A.~Adduri, D.~Gautam, C.~Carpenter, R.~Shah, C.~Ricci-Tam, Y.~Kluger,
+  D.~P. Burke, and Y.~H. Roohani.
+\newblock Stack: In-context learning of single-cell biology.
+\newblock \emph{bioRxiv}, 2026.
+\newblock \doi{10.64898/2026.01.09.698608}.
+\newblock URL
+  \url{https://www.biorxiv.org/content/early/2026/01/09/2026.01.09.698608}.
+
+\bibitem[Feuer et~al.(2024)Feuer, Schirrmeister, Cherepanova, Hegde, Hutter,
+  Goldblum, Cohen, and White]{Feuer2024-su}
+B.~Feuer, R.~T. Schirrmeister, V.~Cherepanova, C.~Hegde, F.~Hutter,
+  M.~Goldblum, N.~Cohen, and C.~White.
+\newblock {TuneTables}: Context optimization for scalable prior-data fitted
+  networks.
+\newblock \emph{arXiv [cs.LG]}, Feb. 2024.
+
+\bibitem[Hollmann et~al.(2025)Hollmann, M\"{u}ller, Purucker, Krishnakumar,
+  K\"{o}rfer, Hoo, Schirrmeister, and Hutter]{Hollmann2025}
+N.~Hollmann, S.~M\"{u}ller, L.~Purucker, A.~Krishnakumar, M.~K\"{o}rfer, S.~B.
+  Hoo, R.~T. Schirrmeister, and F.~Hutter.
+\newblock Accurate predictions on small data with a tabular foundation model.
+\newblock \emph{Nature}, 637\penalty0 (8045):\penalty0 319--326, Jan. 2025.
+\newblock ISSN 1476-4687.
+\newblock \doi{10.1038/s41586-024-08328-6}.
+\newblock URL \url{http://dx.doi.org/10.1038/s41586-024-08328-6}.
+
+\bibitem[Ji et~al.(2025)Ji, Tejada-Lapuerta, Schmacke, Zheng, Zhang, Khan,
+  Rothenaigner, Tschuck, Hadian, Hornung, and Theis]{Ji2024_prophet}
+Y.~Ji, A.~Tejada-Lapuerta, N.~A. Schmacke, Z.~Zheng, X.~Zhang, S.~Khan,
+  I.~Rothenaigner, J.~Tschuck, K.~Hadian, V.~Hornung, and F.~J. Theis.
+\newblock Scalable and universal prediction of cellular phenotypes enables in
+  silico experiments.
+\newblock \emph{bioRxiv}, 2025.
+\newblock \doi{10.1101/2024.08.12.607533}.
+\newblock URL
+  \url{https://www.biorxiv.org/content/early/2025/09/23/2024.08.12.607533}.
+
+\bibitem[M{\"u}ller et~al.(2024)M{\"u}ller, Hollmann, Arango, Grabocka, and
+  Hutter]{muller2024transformersbayesianinference}
+S.~M{\"u}ller, N.~Hollmann, S.~P. Arango, J.~Grabocka, and F.~Hutter.
+\newblock Transformers can do bayesian inference, 2024.
+\newblock URL \url{https://arxiv.org/abs/2112.10510}.
+
+\bibitem[M{\"u}ller et~al.(2025)M{\"u}ller, Reuter, Hollmann, R{\"u}gamer, and
+  Hutter]{muller2025positionfuturebayesianprediction}
+S.~M{\"u}ller, A.~Reuter, N.~Hollmann, D.~R{\"u}gamer, and F.~Hutter.
+\newblock Position: The future of bayesian prediction is prior-fitted, 2025.
+\newblock URL \url{https://arxiv.org/abs/2505.23947}.
+
+\bibitem[Qu et~al.(2026)Qu, Holzm{\"u}ller, Varoquaux, and Morvan]{Qu2026-oa}
+J.~Qu, D.~Holzm{\"u}ller, G.~Varoquaux, and M.~L. Morvan.
+\newblock {TabICLv2}: A better, faster, scalable, and open tabular foundation
+  model.
+\newblock \emph{arXiv [cs.LG]}, Feb. 2026.
+
+\bibitem[Swelam et~al.(2025)Swelam, Purucker, Robertson, Raum, Boedecker, and
+  Hutter]{Swelam2025-eo}
+O.~Swelam, L.~Purucker, J.~Robertson, H.~Raum, J.~Boedecker, and F.~Hutter.
+\newblock Does {TabPFN} understand causal structures?
+\newblock \emph{arXiv [cs.LG]}, Nov. 2025.
+
+\bibitem[Zhu et~al.(2025)Zhu, Dann, Yan, Retana, Goto, Guitche, Petersen, Ota,
+  Pritchard, and Marson]{Zhu2025.12.23.696273}
+R.~Zhu, E.~Dann, J.~Yan, J.~R. Retana, R.~Goto, R.~C. Guitche, L.~K. Petersen,
+  M.~Ota, J.~K. Pritchard, and A.~Marson.
+\newblock Genome-scale perturb-seq in primary human cd4+ t cells maps
+  context-specific regulators of t cell programs and human immune traits.
+\newblock \emph{bioRxiv}, 2025.
+\newblock \doi{10.64898/2025.12.23.696273}.
+\newblock URL
+  \url{https://www.biorxiv.org/content/early/2025/12/24/2025.12.23.696273}.
+
+\end{thebibliography}

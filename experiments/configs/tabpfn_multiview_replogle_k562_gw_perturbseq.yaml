@@ -1,0 +1,33 @@
+# TabPFN multiview (+Perturb-seq) on replogle_k562_gw
+# @package _global_
+
+defaults:
+  - data: transcriptomics/presage/replogle_k562_gw
+  - model: transcriptomics/tabpfn_multiview_base
+  - modality: top_plus_perturbseq_k562_gw
+  - datamodule: presage
+  - logger: tabicl_wandb
+  - launcher: default
+  - _self_
+
+seed: 42
+mode: train_and_eval
+
+model:
+  scale_genes: false
+  concat_modality_features: true
+  x_pca_n_components: 64
+  tabpfn_regressor:
+    n_estimators: 8
+
+logger:
+  project: presage_final_perturbseq
+
+hydra:
+  launcher:
+    mem_gb: 512
+  run:
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+  sweep:
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    subdir: ${hydra.job.num}

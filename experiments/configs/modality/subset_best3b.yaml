@@ -1,0 +1,4 @@
+# @package model
+modality_pickle_paths:
+  stringdb_human_highest: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl
+  stringdb_human_medium: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl

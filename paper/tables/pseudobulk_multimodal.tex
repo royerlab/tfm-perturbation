@@ -1,0 +1,40 @@
+\begin{table}[t]
+\caption{Pseudobulk perturbation prediction across five Perturb-seq datasets (multi-modal features). Values are mean $\pm$ std across 5-fold CV. Best per row in \textbf{bold}.}
+\label{tab:pseudobulk_multimodal}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccccc}
+\toprule
+Dataset & Mean Baseline & Bootstrap & CatBoost & PRESAGE & TabPFN & TabICL \\
+\midrule
+\multicolumn{7}{l}{\textit{Rel.~MSE$\downarrow$}} \\
+Nadig HepG2 & 0.807\tiny{$\pm$0.011} & \textbf{0.008\tiny{$\pm$0.000}} & 0.673\tiny{$\pm$0.016} & 0.613\tiny{$\pm$0.015} & 0.566\tiny{$\pm$0.020} & 0.549\tiny{$\pm$0.018} \\
+Nadig Jurkat & 0.903\tiny{$\pm$0.007} & \textbf{0.010\tiny{$\pm$0.001}} & 0.773\tiny{$\pm$0.012} & 0.681\tiny{$\pm$0.027} & 0.641\tiny{$\pm$0.017} & 0.608\tiny{$\pm$0.022} \\
+Replogle K562 Essential & 0.913\tiny{$\pm$0.002} & \textbf{0.011\tiny{$\pm$0.001}} & 0.754\tiny{$\pm$0.006} & 0.652\tiny{$\pm$0.011} & 0.592\tiny{$\pm$0.009} & 0.571\tiny{$\pm$0.009} \\
+Replogle K562 GW & 0.980\tiny{$\pm$0.001} & \textbf{0.017\tiny{$\pm$0.001}} & 0.908\tiny{$\pm$0.003} & -- & 0.806\tiny{$\pm$0.014} & 0.805\tiny{$\pm$0.016} \\
+Replogle RPE1 Essential & 0.696\tiny{$\pm$0.015} & \textbf{0.007\tiny{$\pm$0.000}} & 0.631\tiny{$\pm$0.025} & 0.572\tiny{$\pm$0.047} & 0.523\tiny{$\pm$0.032} & 0.494\tiny{$\pm$0.040} \\
+\midrule
+\multicolumn{7}{l}{\textit{Cosine$\uparrow$}} \\
+Nadig HepG2 & 0.005\tiny{$\pm$0.007} & \textbf{0.995\tiny{$\pm$0.001}} & 0.333\tiny{$\pm$0.031} & 0.311\tiny{$\pm$0.014} & 0.348\tiny{$\pm$0.036} & 0.345\tiny{$\pm$0.022} \\
+Nadig Jurkat & -0.061\tiny{$\pm$0.022} & \textbf{0.992\tiny{$\pm$0.000}} & 0.305\tiny{$\pm$0.014} & 0.299\tiny{$\pm$0.052} & 0.330\tiny{$\pm$0.030} & 0.332\tiny{$\pm$0.028} \\
+Replogle K562 Essential & 0.015\tiny{$\pm$0.023} & \textbf{0.990\tiny{$\pm$0.000}} & 0.431\tiny{$\pm$0.013} & 0.406\tiny{$\pm$0.017} & 0.443\tiny{$\pm$0.008} & 0.442\tiny{$\pm$0.013} \\
+Replogle K562 GW & -0.084\tiny{$\pm$0.008} & \textbf{0.973\tiny{$\pm$0.001}} & 0.190\tiny{$\pm$0.022} & -- & 0.206\tiny{$\pm$0.015} & 0.197\tiny{$\pm$0.015} \\
+Replogle RPE1 Essential & -0.117\tiny{$\pm$0.036} & \textbf{0.990\tiny{$\pm$0.001}} & 0.397\tiny{$\pm$0.047} & 0.435\tiny{$\pm$0.058} & 0.437\tiny{$\pm$0.050} & 0.467\tiny{$\pm$0.044} \\
+\midrule
+\multicolumn{7}{l}{\textit{AUROC$\uparrow$}} \\
+Nadig HepG2 & 0.498\tiny{$\pm$0.008} & \textbf{0.984\tiny{$\pm$0.002}} & 0.795\tiny{$\pm$0.012} & 0.777\tiny{$\pm$0.002} & 0.797\tiny{$\pm$0.009} & 0.795\tiny{$\pm$0.011} \\
+Nadig Jurkat & 0.499\tiny{$\pm$0.004} & \textbf{0.987\tiny{$\pm$0.001}} & 0.796\tiny{$\pm$0.009} & 0.780\tiny{$\pm$0.013} & 0.810\tiny{$\pm$0.014} & 0.804\tiny{$\pm$0.015} \\
+Replogle K562 Essential & 0.500\tiny{$\pm$0.006} & \textbf{0.989\tiny{$\pm$0.001}} & 0.847\tiny{$\pm$0.008} & 0.837\tiny{$\pm$0.009} & 0.858\tiny{$\pm$0.005} & 0.855\tiny{$\pm$0.007} \\
+Replogle K562 GW & 0.502\tiny{$\pm$0.003} & \textbf{0.975\tiny{$\pm$0.001}} & 0.625\tiny{$\pm$0.005} & -- & 0.631\tiny{$\pm$0.007} & 0.632\tiny{$\pm$0.005} \\
+Replogle RPE1 Essential & 0.501\tiny{$\pm$0.010} & \textbf{0.993\tiny{$\pm$0.000}} & 0.813\tiny{$\pm$0.014} & 0.788\tiny{$\pm$0.030} & 0.824\tiny{$\pm$0.014} & 0.824\tiny{$\pm$0.019} \\
+\midrule
+\multicolumn{7}{l}{\textit{Recall@10$\uparrow$}} \\
+Nadig HepG2 & 0.024\tiny{$\pm$0.002} & \textbf{0.619\tiny{$\pm$0.013}} & 0.253\tiny{$\pm$0.010} & 0.250\tiny{$\pm$0.007} & 0.273\tiny{$\pm$0.013} & 0.276\tiny{$\pm$0.014} \\
+Nadig Jurkat & 0.026\tiny{$\pm$0.004} & \textbf{0.651\tiny{$\pm$0.017}} & 0.235\tiny{$\pm$0.023} & 0.261\tiny{$\pm$0.018} & 0.269\tiny{$\pm$0.017} & 0.270\tiny{$\pm$0.021} \\
+Replogle K562 Essential & 0.030\tiny{$\pm$0.004} & \textbf{0.666\tiny{$\pm$0.006}} & 0.297\tiny{$\pm$0.011} & 0.304\tiny{$\pm$0.018} & 0.322\tiny{$\pm$0.007} & 0.327\tiny{$\pm$0.008} \\
+Replogle K562 GW & 0.005\tiny{$\pm$0.001} & \textbf{0.402\tiny{$\pm$0.005}} & 0.065\tiny{$\pm$0.004} & -- & 0.083\tiny{$\pm$0.003} & 0.082\tiny{$\pm$0.003} \\
+Replogle RPE1 Essential & 0.041\tiny{$\pm$0.001} & \textbf{0.775\tiny{$\pm$0.009}} & 0.312\tiny{$\pm$0.017} & 0.283\tiny{$\pm$0.031} & 0.342\tiny{$\pm$0.020} & 0.347\tiny{$\pm$0.025} \\
+\bottomrule
+\end{tabular}
+\end{table}

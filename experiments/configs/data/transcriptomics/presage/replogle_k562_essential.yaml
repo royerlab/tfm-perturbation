@@ -1,0 +1,6 @@
+# @package data
+defaults:
+  - /data/transcriptomics/presage/default
+
+dataset: replogle_k562_essential
+degs_cache_dir: null

@@ -1,0 +1,6 @@
+# @package data
+defaults:
+  - /data/transcriptomics/presage/default
+
+dataset: replogle_k562_essential_unfiltered
+degs_cache_dir: /hpc/projects/icd.fast.ops/multpert/presage/data/replogle_k562_essential_unfiltered/degs

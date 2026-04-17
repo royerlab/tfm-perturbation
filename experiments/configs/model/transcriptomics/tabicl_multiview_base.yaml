@@ -1,0 +1,88 @@
+# Base TabICL multiview with NO pre-defined modalities
+# Use this when you want to specify your own modality_pickle_paths
+_target_: ops_multi_modal.models.transcriptomics.tabicl_multiview.TabICLMultiviewModel
+modality: transcriptomics
+
+# Data/split wiring
+split_json_path: ${data.split_json_path}
+split_id: ${data.split_id}
+control_label: ${data.control_label}
+perturbation_key: perturbation
+# If this key is missing in AnnData.obs, model falls back to global-control logFC.
+batch_key: Batch
+
+# TabICL + dimensionality reduction behavior
+# decomposition: pca (default), ica, nmf
+x_pca_n_components: 128
+y_pca_n_components: 128
+x_decomposition: pca
+y_decomposition: pca
+cross_decomposition: none
+cross_decomp_max_iter: 500
+cross_decomp_tol: 1.0e-6
+cross_decomp_scale: false
+ica_algorithm: parallel
+ica_fun: logcosh
+ica_n_seeds: 1
+ica_r2_threshold: 0.0
+ica_ensemble_y_values: null
+concat_modality_features: false
+# Source for gene co-expression PCA when use_coexpression_embedding=true.
+# - train_logfc: PCA on training perturbation logFC matrix (default)
+# - ntc_controls: PCA on NTC (control) pseudobulk rows from adata
+coexpression_source: train_logfc
+scale_representation: true
+scale_genes: true
+# Fusion behavior:
+# - none: equal-average fusion across available modalities
+# - global: fixed modality weights learned on val, applied to val/test
+# - variance_modulated: val-learned calibration further modulates per-sample by predicted variance
+fusion_weighting_mode: none
+stacking_alpha: 1.0
+uncertainty_weight_epsilon: 1.0e-8
+
+# TabICLRegressor constructor arguments (exposed for experimentation)
+tabicl_regressor:
+  n_estimators: 8
+  norm_methods: null
+  feat_shuffle_method: latin
+  outlier_threshold: 4.0
+  batch_size: null
+  model_path: /hpc/projects/icd.fast.ops/multpert/presage/cache/tabicl-regressor-v2-20260212.ckpt
+  allow_auto_download: true
+  checkpoint_version: tabicl-regressor-v2-20260212.ckpt
+  device: null
+  use_amp: false # auto
+  use_fa3: false # auto
+  offload_mode: auto
+  disk_offload_dir: null
+  random_state: 42
+  n_jobs: null
+  verbose: false
+  inference_config: null
+
+# Empty modality_pickle_paths - user MUST provide their own
+modality_pickle_paths: {}
+
+# PRESAGE evaluator resources
+presage_data_root: /hpc/projects/icd.fast.ops/multpert/presage/data
+degs_cache_dir: ${data.degs_cache_dir}
+log_raw_eval_metrics: true
+log_progress_every_components: 10
+log_timing: true
+log_device_info: true
+strict_split_checks: true
+
+# Support-set size / composition ablation knobs
+# pct_train: fraction of fold's train perturbations used as TFM in-context support set
+# train_selection: "random" uses pct_train_seed; "fps_effect" does deterministic
+# farthest-point sampling on pseudobulk effect vectors (see research_log_interp_q1_supportset.md)
+pct_train: 1.0
+pct_train_seed: 42
+train_selection: random
+
+# train.py compatibility fields
+batch_size: 128
+max_epochs: 1
+accelerator: auto
+devices: auto

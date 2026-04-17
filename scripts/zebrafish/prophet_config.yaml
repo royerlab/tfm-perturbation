@@ -1,0 +1,29 @@
+batch_size: 512
+max_steps: 50000
+early_stopping: true
+patience: 20
+pert_len: 2
+ctx_len: 3  # pert_len + 1 (simpler=true)
+transformer:
+  model_dim: 128
+  num_heads: 1
+  num_layers: 2
+  dim_cl: 300
+  dim_iv: 300
+  dim_phe: 99
+  lr: 0.0001
+  weight_decay: 0.01
+  warmup: 5000
+  max_iters: 50000
+  iv_dropout: 0.2
+  cl_dropout: 0.2
+  ph_dropout: 0.2
+  regressor_dropout: 0.2
+  dropout: 0.1
+  pool: "cls"
+  mask: true
+  simpler: true
+  sum: false
+  explicit_phenotype: true
+  linear_predictor: false
+  tokenizer_layers: 2

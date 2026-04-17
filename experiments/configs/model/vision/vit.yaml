@@ -1,4 +1,6 @@
 # Vision Transformer (ViT) model configuration
+# NOTE: Placeholder config. `ops_multi_modal.models.vision.ViTModel`
+# is not implemented in this repository yet.
 _target_: ops_multi_modal.models.vision.ViTModel
 
 # Modality

@@ -1,0 +1,34 @@
+_target_: ops_multi_modal.models.transcriptomics.sclambda.ScLAMBDAModel
+modality: transcriptomics
+
+# scLAMBDA source + GenePT embeddings
+sclambda_repo_path: /hpc/projects/icd.fast.ops/multpert/sclambda/repo
+genept_embedding_path: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/GenePT_ada.pkl
+
+# Split / data wiring
+split_json_path: ${data.split_json_path}
+split_id: ${data.split_id}
+control_label: ${data.control_label}
+perturbation_key: ${data.perturbation_key}
+
+# Training hyperparams (scLAMBDA default config)
+training_epochs: 200
+batch_size: 500
+learning_rate: 5e-4
+latent_dim: 30
+hidden_dim: 512
+lambda_MI: 200
+
+# train.py compat
+max_epochs: 200
+accelerator: auto
+devices: auto
+log_every_n_steps: 20
+
+# Limit control cells for validation (null = use all)
+ctrl_size: null
+
+# Evaluation
+presage_data_root: /hpc/projects/icd.fast.ops/multpert/presage/data
+degs_cache_dir: ${data.degs_cache_dir}
+log_raw_eval_metrics: true

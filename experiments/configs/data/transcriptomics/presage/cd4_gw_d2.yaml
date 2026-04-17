@@ -1,0 +1,6 @@
+# @package data
+defaults:
+  - /data/transcriptomics/presage/default
+
+dataset: cd4_gw_d2
+degs_cache_dir: /hpc/projects/icd.fast.ops/multpert/presage/data/cd4_gw_d2/degs

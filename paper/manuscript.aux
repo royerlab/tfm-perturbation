@@ -1,0 +1,206 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldcontentsline\contentsline
+\gdef\contentsline#1#2#3#4{\oldcontentsline{#1}{#2}{#3}}
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\contentsline\oldcontentsline
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{Zhu2025.12.23.696273}
+\citation{Dong2026.01.09.698608}
+\citation{Ji2024_prophet}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}}
+\newlabel{sec:intro}{{1}{1}{Introduction}{section.1}{}}
+\citation{muller2024transformersbayesianinference}
+\citation{Dong2026.01.09.698608}
+\citation{Dong2026.01.09.698608}
+\citation{Cole2026_genbioFM}
+\@writefile{toc}{\contentsline {paragraph}{Cell-level prediction via cell matching.}{2}{section*.2}}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Related Work}{2}{section.2}}
+\newlabel{sec:related}{{2}{2}{Related Work}{section.2}{}}
+\@writefile{toc}{\contentsline {paragraph}{Perturbation prediction models.}{2}{section*.3}}
+\citation{muller2024transformersbayesianinference}
+\citation{Hollmann2025}
+\citation{muller2025positionfuturebayesianprediction}
+\citation{Feuer2024-su}
+\citation{Swelam2025-eo}
+\citation{Buhler2026-da}
+\citation{Qu2026-oa}
+\@writefile{toc}{\contentsline {paragraph}{Tabular foundation models and prior-fitted networks.}{3}{section*.4}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Background}{3}{section.3}}
+\newlabel{sec:background}{{3}{3}{Background}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Perturbation prediction as regression}{3}{subsection.3.1}}
+\newlabel{sec:problem}{{3.1}{3}{Perturbation prediction as regression}{subsection.3.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Cell-level prediction via optimal-transport matching}{3}{subsection.3.2}}
+\newlabel{sec:ot}{{3.2}{3}{Cell-level prediction via optimal-transport matching}{subsection.3.2}{}}
+\@writefile{toc}{\contentsline {paragraph}{Cell matching.}{3}{section*.5}}
+\citation{Hollmann2025}
+\citation{Dong2026.01.09.698608}
+\@writefile{toc}{\contentsline {paragraph}{Componentwise cell-level regression.}{4}{section*.6}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Pseudobulk prediction via componentwise regression}{4}{subsection.3.3}}
+\newlabel{sec:pseudobulk_pipeline}{{3.3}{4}{Pseudobulk prediction via componentwise regression}{subsection.3.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{Output decomposition.}{4}{section*.7}}
+\@writefile{toc}{\contentsline {paragraph}{Perturbation features.}{4}{section*.8}}
+\@writefile{toc}{\contentsline {paragraph}{Componentwise in-context learning.}{4}{section*.9}}
+\newlabel{eq:tfm_predict}{{7}{4}{Componentwise in-context learning}{equation.3.7}{}}
+\@writefile{toc}{\contentsline {paragraph}{Unifying observation.}{4}{section*.10}}
+\citation{Zhu2025.12.23.696273}
+\citation{Ji2024_prophet}
+\citation{Qu2026-oa}
+\citation{Hollmann2025}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Cell-level cross-cell-type prediction on the OpenProblems 2k HVG benchmark. Mean $\pm $ SEM across 3 donors $\times $ 3 target cell types (NK, B, Myeloid). OT = optimal-transport cell matching; NN = nearest-neighbour. Best per column in \textbf  {bold}, second-best \relax $\@@underline {\hbox {underlined}}\mathsurround \z@ $\relax .\relax }}{5}{table.caption.15}}
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{tab:cell_eval_openproblems}{{1}{5}{Cell-level cross-cell-type prediction on the OpenProblems 2k HVG benchmark. Mean $\pm $ SEM across 3 donors $\times $ 3 target cell types (NK, B, Myeloid). OT = optimal-transport cell matching; NN = nearest-neighbour. Best per column in \textbf {bold}, second-best \underline {underlined}.\relax }{table.caption.15}{}}
+\@writefile{toc}{\contentsline {paragraph}{Single-cell.}{5}{section*.11}}
+\@writefile{toc}{\contentsline {paragraph}{Pseudobulk.}{5}{section*.12}}
+\@writefile{toc}{\contentsline {paragraph}{Zebrafish.}{5}{section*.13}}
+\@writefile{toc}{\contentsline {paragraph}{Implementation.}{5}{section*.14}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Results}{5}{section.4}}
+\newlabel{sec:results}{{4}{5}{Results}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Cell-level cross-cell-type prediction}{5}{subsection.4.1}}
+\newlabel{sec:results_celllevel}{{4.1}{5}{Cell-level cross-cell-type prediction}{subsection.4.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Context cell count sweep for cell-level prediction. TabICL (OT) and CatBoost (OT) degrade gracefully, while STACK shows greater sensitivity to context size.\relax }}{6}{figure.caption.16}}
+\newlabel{fig:context_sweep}{{1}{6}{Context cell count sweep for cell-level prediction. TabICL (OT) and CatBoost (OT) degrade gracefully, while STACK shows greater sensitivity to context size.\relax }{figure.caption.16}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Pseudobulk perturbation prediction summary across five Perturb-seq datasets. Each point represents one dataset's mean across 5-fold CV; boxplots show the distribution across datasets. The Bootstrap serves as an oracle upper bound (Appendix\nobreakspace  {}\ref  {app:bootstrap}). Among learned models, TabICL and TabPFN consistently outperform PRESAGE, scLAMBDA, scGPT, and CatBoost. Per-dataset per-fold results in Appendix Figures\nobreakspace  {}\ref  {fig:pseudobulk_boxplots} and\nobreakspace  {}\ref  {fig:pseudobulk_multimodal}.\relax }}{6}{figure.caption.17}}
+\newlabel{fig:pseudobulk_summary}{{2}{6}{Pseudobulk perturbation prediction summary across five Perturb-seq datasets. Each point represents one dataset's mean across 5-fold CV; boxplots show the distribution across datasets. The Bootstrap serves as an oracle upper bound (Appendix~\ref {app:bootstrap}). Among learned models, TabICL and TabPFN consistently outperform PRESAGE, scLAMBDA, scGPT, and CatBoost. Per-dataset per-fold results in Appendix Figures~\ref {fig:pseudobulk_boxplots} and~\ref {fig:pseudobulk_multimodal}.\relax }{figure.caption.17}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Pseudobulk perturbation prediction}{6}{subsection.4.2}}
+\newlabel{sec:results_pseudobulk}{{4.2}{6}{Pseudobulk perturbation prediction}{subsection.4.2}{}}
+\citation{Zhu2025.12.23.696273}
+\citation{Zhu2025.12.23.696273}
+\citation{Zhu2025.12.23.696273}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Within-donor prediction on the genome-wide CD4$^{+}$ T\nobreakspace  {}cell Perturb-seq screen\nobreakspace  {}\citep  {Zhu2025.12.23.696273}. Models are evaluated on two donors (D1, D2) with 5-fold perturbation-holdout cross-validation per donor. Values are mean $\pm $ std across 2 donors $\times $ 5 folds (10 runs per model). Bootstrap resamples guide-level pseudobulks and is an oracle upper bound. Best learned model per column in \textbf  {bold}, second-best \relax $\@@underline {\hbox {underlined}}\mathsurround \z@ $\relax .\relax }}{7}{table.caption.18}}
+\newlabel{tab:cd4_gw}{{2}{7}{Within-donor prediction on the genome-wide CD4$^{+}$ T~cell Perturb-seq screen~\citep {Zhu2025.12.23.696273}. Models are evaluated on two donors (D1, D2) with 5-fold perturbation-holdout cross-validation per donor. Values are mean $\pm $ std across 2 donors $\times $ 5 folds (10 runs per model). Bootstrap resamples guide-level pseudobulks and is an oracle upper bound. Best learned model per column in \textbf {bold}, second-best \underline {underlined}.\relax }{table.caption.18}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Data efficiency}{7}{subsection.4.3}}
+\newlabel{sec:results_efficiency}{{4.3}{7}{Data efficiency}{subsection.4.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Genome-wide CD4$^{+}$ T\nobreakspace  {}cell screen}{7}{subsection.4.4}}
+\newlabel{sec:results_cd4}{{4.4}{7}{Genome-wide CD4$^{+}$ T~cell screen}{subsection.4.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Zebrafish cell type proportion prediction (zscape). Models predict the proportion of each of 99 cell types given a perturbation and timepoint. Evaluation uses 5-fold CV with perturbation-family holdout. Values are mean $\pm $ std across folds. Best learned model per column in \textbf  {bold}.\relax }}{8}{table.caption.22}}
+\newlabel{tab:zscape}{{3}{8}{Zebrafish cell type proportion prediction (zscape). Models predict the proportion of each of 99 cell types given a perturbation and timepoint. Evaluation uses 5-fold CV with perturbation-family holdout. Values are mean $\pm $ std across folds. Best learned model per column in \textbf {bold}.\relax }{table.caption.22}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Zebrafish developmental perturbation atlas}{8}{subsection.4.5}}
+\newlabel{sec:results_zscape}{{4.5}{8}{Zebrafish developmental perturbation atlas}{subsection.4.5}{}}
+\@writefile{toc}{\contentsline {paragraph}{Cross-validation design.}{8}{section*.19}}
+\@writefile{toc}{\contentsline {paragraph}{Embedding construction.}{8}{section*.20}}
+\@writefile{toc}{\contentsline {paragraph}{Model configurations.}{8}{section*.21}}
+\@writefile{toc}{\contentsline {paragraph}{Results.}{8}{section*.23}}
+\bibstyle{abbrvnat}
+\bibdata{references}
+\bibcite{Buhler2026-da}{{1}{2026}{{B{\"u}hler et~al.}}{{B{\"u}hler, Purucker, and Hutter}}}
+\bibcite{Cole2026_genbioFM}{{2}{2026}{{Cole et~al.}}{{Cole, Huizing, Addagudi, Ho, Hasanaj, Kuijs, Johnstone, Carilli, Davi, Ellington, Feinauer, Li, Menegaux, Mohammadi, Shao, Zhang, Lundberg, Song, Bar-Joseph, and Xing}}}
+\bibcite{Dong2026.01.09.698608}{{3}{2026}{{Dong et~al.}}{{Dong, Adduri, Gautam, Carpenter, Shah, Ricci-Tam, Kluger, Burke, and Roohani}}}
+\bibcite{Feuer2024-su}{{4}{2024}{{Feuer et~al.}}{{Feuer, Schirrmeister, Cherepanova, Hegde, Hutter, Goldblum, Cohen, and White}}}
+\bibcite{Hollmann2025}{{5}{2025}{{Hollmann et~al.}}{{Hollmann, M\"{u}ller, Purucker, Krishnakumar, K\"{o}rfer, Hoo, Schirrmeister, and Hutter}}}
+\bibcite{Ji2024_prophet}{{6}{2025}{{Ji et~al.}}{{Ji, Tejada-Lapuerta, Schmacke, Zheng, Zhang, Khan, Rothenaigner, Tschuck, Hadian, Hornung, and Theis}}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Discussion and Conclusion}{9}{section.5}}
+\newlabel{sec:discussion}{{5}{9}{Discussion and Conclusion}{section.5}{}}
+\newlabel{sec:conclusion}{{5}{9}{Discussion and Conclusion}{section.5}{}}
+\bibcite{muller2024transformersbayesianinference}{{7}{2024}{{M{\"u}ller et~al.}}{{M{\"u}ller, Hollmann, Arango, Grabocka, and Hutter}}}
+\bibcite{muller2025positionfuturebayesianprediction}{{8}{2025}{{M{\"u}ller et~al.}}{{M{\"u}ller, Reuter, Hollmann, R{\"u}gamer, and Hutter}}}
+\bibcite{Qu2026-oa}{{9}{2026}{{Qu et~al.}}{{Qu, Holzm{\"u}ller, Varoquaux, and Morvan}}}
+\bibcite{Swelam2025-eo}{{10}{2025}{{Swelam et~al.}}{{Swelam, Purucker, Robertson, Raum, Boedecker, and Hutter}}}
+\bibcite{Zhu2025.12.23.696273}{{11}{2025}{{Zhu et~al.}}{{Zhu, Dann, Yan, Retana, Goto, Guitche, Petersen, Ota, Pritchard, and Marson}}}
+\citation{Zhu2025.12.23.696273}
+\@writefile{toc}{\contentsline {section}{\numberline {A}Dataset Descriptions}{10}{appendix.A}}
+\newlabel{app:datasets}{{A}{10}{Dataset Descriptions}{appendix.A}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.1}Pseudobulk Perturbation Datasets}{10}{subsection.A.1}}
+\@writefile{toc}{\contentsline {paragraph}{Nadig et al.\ datasets.}{10}{section*.25}}
+\@writefile{toc}{\contentsline {paragraph}{Replogle et al.\ datasets.}{10}{section*.26}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.2}CD4 Genome-Wide Dataset}{10}{subsection.A.2}}
+\@writefile{toc}{\contentsline {paragraph}{Within-donor protocol.}{10}{section*.27}}
+\@writefile{toc}{\contentsline {paragraph}{Splits.}{10}{section*.28}}
+\@writefile{toc}{\contentsline {paragraph}{Modality features.}{11}{section*.29}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.3}Zebrafish Developmental Perturbation Atlas (zscape)}{11}{subsection.A.3}}
+\@writefile{toc}{\contentsline {paragraph}{Data processing.}{11}{section*.30}}
+\@writefile{toc}{\contentsline {paragraph}{Cross-validation splits.}{11}{section*.31}}
+\@writefile{toc}{\contentsline {paragraph}{Embedding construction.}{11}{section*.32}}
+\@writefile{toc}{\contentsline {paragraph}{Tabular model features.}{12}{section*.33}}
+\@writefile{toc}{\contentsline {paragraph}{Evaluation metrics.}{12}{section*.34}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.4}OpenProblems Cell-Level Dataset}{12}{subsection.A.4}}
+\newlabel{app:openproblems}{{A.4}{12}{OpenProblems Cell-Level Dataset}{subsection.A.4}{}}
+\@writefile{toc}{\contentsline {paragraph}{Gene panel.}{12}{section*.35}}
+\@writefile{toc}{\contentsline {paragraph}{Evaluation protocol.}{12}{section*.36}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {A.5}Cell-Level Cross-Cell-Type Pipeline}{12}{subsection.A.5}}
+\newlabel{app:cellmatch}{{A.5}{12}{Cell-Level Cross-Cell-Type Pipeline}{subsection.A.5}{}}
+\@writefile{toc}{\contentsline {paragraph}{Tabular cell-match models (TabICL / TabPFN / CatBoost).}{12}{section*.37}}
+\citation{Dong2026.01.09.698608}
+\@writefile{toc}{\contentsline {paragraph}{STACK foundation model.}{13}{section*.38}}
+\@writefile{toc}{\contentsline {paragraph}{Normalisation summary.}{13}{section*.39}}
+\@writefile{toc}{\contentsline {paragraph}{Cell-eval protocol.}{13}{section*.40}}
+\@writefile{toc}{\contentsline {section}{\numberline {B}Baseline Model Details}{14}{appendix.B}}
+\newlabel{app:baselines}{{B}{14}{Baseline Model Details}{appendix.B}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.1}TabICLv2}{14}{subsection.B.1}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.2}CatBoost}{14}{subsection.B.2}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.3}PRESAGE}{14}{subsection.B.3}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.4}scGPT}{14}{subsection.B.4}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.5}scLAMBDA}{14}{subsection.B.5}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.6}STACK}{14}{subsection.B.6}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.7}Prophet}{14}{subsection.B.7}}
+\@writefile{toc}{\contentsline {paragraph}{Architecture.}{14}{section*.41}}
+\citation{Cole2026_genbioFM}
+\@writefile{toc}{\contentsline {paragraph}{Training.}{15}{section*.42}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.8}Mean Baseline}{15}{subsection.B.8}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.9}Bootstrap Baseline and Experimental Noise Floor}{15}{subsection.B.9}}
+\newlabel{app:bootstrap}{{B.9}{15}{Bootstrap Baseline and Experimental Noise Floor}{subsection.B.9}{}}
+\@writefile{toc}{\contentsline {paragraph}{Implementation.}{15}{section*.43}}
+\@writefile{toc}{\contentsline {paragraph}{Relationship to prior work.}{15}{section*.44}}
+\@writefile{toc}{\contentsline {paragraph}{Why the bootstrap serves as an oracle upper bound.}{15}{section*.45}}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Bootstrap vs.\ best learned model on relative MSE (top-20 DE). The Bootstrap uses the held-out perturbation's own cells (oracle access), while learned models must generalize from perturbation embeddings alone.\relax }}{15}{table.caption.46}}
+\newlabel{tab:bootstrap_gap}{{4}{15}{Bootstrap vs.\ best learned model on relative MSE (top-20 DE). The Bootstrap uses the held-out perturbation's own cells (oracle access), while learned models must generalize from perturbation embeddings alone.\relax }{table.caption.46}{}}
+\citation{Cole2026_genbioFM}
+\@writefile{toc}{\contentsline {paragraph}{Implications.}{16}{section*.47}}
+\@writefile{toc}{\contentsline {section}{\numberline {C}Evaluation Metrics}{16}{appendix.C}}
+\newlabel{app:metrics}{{C}{16}{Evaluation Metrics}{appendix.C}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {C.1}Pseudobulk Metrics}{16}{subsection.C.1}}
+\@writefile{toc}{\contentsline {paragraph}{Relative MSE (top-$k$ DE).}{16}{section*.48}}
+\@writefile{toc}{\contentsline {paragraph}{Cosine similarity (top-$k$ DE).}{16}{section*.49}}
+\@writefile{toc}{\contentsline {paragraph}{Phenocopy AUROC.}{16}{section*.50}}
+\@writefile{toc}{\contentsline {paragraph}{Phenocopy Recall@$k$.}{16}{section*.51}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {C.2}Cell-Level Metrics}{17}{subsection.C.2}}
+\@writefile{toc}{\contentsline {paragraph}{Pearson delta.}{17}{section*.52}}
+\@writefile{toc}{\contentsline {paragraph}{DE Spearman.}{17}{section*.53}}
+\@writefile{toc}{\contentsline {paragraph}{DE direction match.}{17}{section*.54}}
+\@writefile{toc}{\contentsline {paragraph}{DE significant gene recall.}{17}{section*.55}}
+\@writefile{toc}{\contentsline {paragraph}{Discrimination score.}{17}{section*.56}}
+\@writefile{toc}{\contentsline {paragraph}{Pearson energy distance.}{17}{section*.57}}
+\@writefile{toc}{\contentsline {section}{\numberline {D}Experimental Setup}{17}{appendix.D}}
+\newlabel{app:setup}{{D}{17}{Experimental Setup}{appendix.D}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {D.1}Cross-Validation Protocol}{17}{subsection.D.1}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {D.2}Data Efficiency Sweep}{17}{subsection.D.2}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {D.3}Cell-Level Context Sweep}{17}{subsection.D.3}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {D.4}Multi-Modal vs.\ Perturb-seq Only}{17}{subsection.D.4}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {D.5}Compute Resources}{17}{subsection.D.5}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Pseudobulk perturbation prediction using Perturb-seq features across five Perturb-seq datasets and four evaluation metrics. Each boxplot summarizes 5-fold CV results for one model on one dataset. Mean (negative control) and Bootstrap (experimental noise estimate) are separated from learned models by a gap. The Bootstrap serves as an oracle upper bound with access to the held-out perturbation's cells (see Appendix\nobreakspace  {}\ref  {app:bootstrap}). Among learned models, TabICL and TabPFN consistently achieve the best performance. All models use Perturb-seq--derived features only; see Figure\nobreakspace  {}\ref  {fig:pseudobulk_multimodal} for multi-modal results.\relax }}{18}{figure.caption.58}}
+\newlabel{fig:pseudobulk_boxplots}{{3}{18}{Pseudobulk perturbation prediction using Perturb-seq features across five Perturb-seq datasets and four evaluation metrics. Each boxplot summarizes 5-fold CV results for one model on one dataset. Mean (negative control) and Bootstrap (experimental noise estimate) are separated from learned models by a gap. The Bootstrap serves as an oracle upper bound with access to the held-out perturbation's cells (see Appendix~\ref {app:bootstrap}). Among learned models, TabICL and TabPFN consistently achieve the best performance. All models use Perturb-seq--derived features only; see Figure~\ref {fig:pseudobulk_multimodal} for multi-modal results.\relax }{figure.caption.58}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Optimal-transport (OT) vs nearest-neighbour (NN) cell matching on the OpenProblems 2k HVG benchmark. Mean across 3 donors $\times $ 3 target cell types. OT matching outperforms NN across all cell-match models (TabICL, CatBoost, TabPFN).\relax }}{18}{table.caption.64}}
+\newlabel{tab:ot_vs_nn}{{5}{18}{Optimal-transport (OT) vs nearest-neighbour (NN) cell matching on the OpenProblems 2k HVG benchmark. Mean across 3 donors $\times $ 3 target cell types. OT matching outperforms NN across all cell-match models (TabICL, CatBoost, TabPFN).\relax }{table.caption.64}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E}Additional Figures}{18}{appendix.E}}
+\newlabel{app:figures}{{E}{18}{Additional Figures}{appendix.E}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F}Ablation Studies}{18}{appendix.F}}
+\newlabel{app:ablations}{{F}{18}{Ablation Studies}{appendix.F}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {F.1}Robustness to support-set composition}{18}{subsection.F.1}}
+\newlabel{app:supportset}{{F.1}{18}{Robustness to support-set composition}{subsection.F.1}{}}
+\@writefile{toc}{\contentsline {paragraph}{Design.}{18}{section*.65}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Pseudobulk perturbation prediction using multi-modal features across five Perturb-seq datasets and four evaluation metrics. Same layout as Figure\nobreakspace  {}\ref  {fig:pseudobulk_boxplots} but models use multi-modal features (Perturb-seq expression combined with perturbation embeddings from ESM, BioGPT, CellProfiler, StringDB, etc.). TabPFN and TabICL are included alongside CatBoost and PRESAGE; scGPT and scLAMBDA are excluded as they operate on Perturb-seq features only. Multi-modal features do not improve performance over Perturb-seq--only models (cf.\ Figure\nobreakspace  {}\ref  {fig:pseudobulk_boxplots}).\relax }}{19}{figure.caption.59}}
+\newlabel{fig:pseudobulk_multimodal}{{4}{19}{Pseudobulk perturbation prediction using multi-modal features across five Perturb-seq datasets and four evaluation metrics. Same layout as Figure~\ref {fig:pseudobulk_boxplots} but models use multi-modal features (Perturb-seq expression combined with perturbation embeddings from ESM, BioGPT, CellProfiler, StringDB, etc.). TabPFN and TabICL are included alongside CatBoost and PRESAGE; scGPT and scLAMBDA are excluded as they operate on Perturb-seq features only. Multi-modal features do not improve performance over Perturb-seq--only models (cf.\ Figure~\ref {fig:pseudobulk_boxplots}).\relax }{figure.caption.59}{}}
+\@writefile{toc}{\contentsline {paragraph}{Results.}{19}{section*.66}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Data efficiency across five Perturb-seq datasets. Each panel shows model performance as a function of training data fraction (25--100\%). TabICL maintains competitive performance even with limited training data. Shaded regions indicate $\pm $1 standard deviation across folds.\relax }}{20}{figure.caption.60}}
+\newlabel{fig:pct_train_sweep}{{5}{20}{Data efficiency across five Perturb-seq datasets. Each panel shows model performance as a function of training data fraction (25--100\%). TabICL maintains competitive performance even with limited training data. Shaded regions indicate $\pm $1 standard deviation across folds.\relax }{figure.caption.60}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces PCA vs alternative dimensionality reduction methods. Replacing PCA with ICA or NMF+ICA as the decomposition step in the TabICL pipeline leads to catastrophic performance degradation across all three datasets tested (HepG2, Jurkat, RPE1). Percentage labels indicate the relative increase in relMSE compared to the PCA baseline. Jurkat ICA-only experiments were not available. These results confirm that PCA's orthogonal, variance-maximizing decomposition is critical for stable in-context learning.\relax }}{20}{figure.caption.61}}
+\newlabel{fig:decomposition}{{6}{20}{PCA vs alternative dimensionality reduction methods. Replacing PCA with ICA or NMF+ICA as the decomposition step in the TabICL pipeline leads to catastrophic performance degradation across all three datasets tested (HepG2, Jurkat, RPE1). Percentage labels indicate the relative increase in relMSE compared to the PCA baseline. Jurkat ICA-only experiments were not available. These results confirm that PCA's orthogonal, variance-maximizing decomposition is critical for stable in-context learning.\relax }{figure.caption.61}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Effect of PCA dimensionality on TabICL performance (Jurkat, 3-modality model). \textbf  {Left:} Output PCA components ($d_y$), controlling the dimensionality of the gene expression target space. Performance improves monotonically up to $d_y \approx 80$--$96$, with diminishing returns beyond $d_y = 48$. \textbf  {Right:} Input PCA components ($d_x$), controlling the dimensionality of the perturbation feature space. Optimal at $d_x = 64$, with degradation at higher dimensions due to noise amplification.\relax }}{21}{figure.caption.62}}
+\newlabel{fig:pca_sweep}{{7}{21}{Effect of PCA dimensionality on TabICL performance (Jurkat, 3-modality model). \textbf {Left:} Output PCA components ($d_y$), controlling the dimensionality of the gene expression target space. Performance improves monotonically up to $d_y \approx 80$--$96$, with diminishing returns beyond $d_y = 48$. \textbf {Right:} Input PCA components ($d_x$), controlling the dimensionality of the perturbation feature space. Optimal at $d_x = 64$, with degradation at higher dimensions due to noise amplification.\relax }{figure.caption.62}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces Leave-one-out modality ablation on Jurkat. Each bar shows the change in relMSE when one of six embedding modalities is dropped from the TabICL multiview model, relative to the 6-modality ridge-stacking baseline. Structure-based imaging features (high-res, mid-res) and CRISPR screen features are the most impactful, while protein language model embeddings (ESM, BioGPT) contribute minimally (+1.1\% each).\relax }}{21}{figure.caption.63}}
+\newlabel{fig:modality_loo}{{8}{21}{Leave-one-out modality ablation on Jurkat. Each bar shows the change in relMSE when one of six embedding modalities is dropped from the TabICL multiview model, relative to the 6-modality ridge-stacking baseline. Structure-based imaging features (high-res, mid-res) and CRISPR screen features are the most impactful, while protein language model embeddings (ESM, BioGPT) contribute minimally (+1.1\% each).\relax }{figure.caption.63}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces Support-set ablation: cosine similarity (top-20 DE) vs fraction of training perturbations on 3 Perturb-seq datasets $\times $ 2 TFMs. Random (grey circles) and FPS (blue triangles) overlap at every fraction; the red square shows the 100\% baseline. Error bars are SEM across 5 folds.\relax }}{22}{figure.caption.67}}
+\newlabel{fig:supportset_ablation}{{9}{22}{Support-set ablation: cosine similarity (top-20 DE) vs fraction of training perturbations on 3 Perturb-seq datasets $\times $ 2 TFMs. Random (grey circles) and FPS (blue triangles) overlap at every fraction; the red square shows the 100\% baseline. Error bars are SEM across 5 folds.\relax }{figure.caption.67}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Support-set ablation for TabICL and TabPFN. Each row shows cosine similarity (top-20 DE) at a given fraction of training perturbations, comparing \emph  {random} subsampling (same seed across folds) with \emph  {farthest-point sampling (FPS)} on pseudobulk effect vectors. \emph  {Full} is the 100\% baseline. Mean $\pm $ SEM across 5 folds.\relax }}{22}{table.caption.68}}
+\newlabel{tab:supportset_ablation}{{6}{22}{Support-set ablation for TabICL and TabPFN. Each row shows cosine similarity (top-20 DE) at a given fraction of training perturbations, comparing \emph {random} subsampling (same seed across folds) with \emph {farthest-point sampling (FPS)} on pseudobulk effect vectors. \emph {Full} is the 100\% baseline. Mean $\pm $ SEM across 5 folds.\relax }{table.caption.68}{}}

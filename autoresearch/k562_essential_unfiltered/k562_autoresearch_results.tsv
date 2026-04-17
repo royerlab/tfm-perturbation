@@ -1,0 +1,22 @@
+exp_id	val_mse	val_cos	test_mse	test_cos	status	description	hydra_overrides
+0	0.964839	0.359730	0.950077	0.417550	keep	LOO: remove biogpt_gene2biogpt	
+1	0.964934	0.357639	0.950221	0.408504	keep	LOO: remove esm_gene2esm	
+2	0.964934	0.357639	0.950221	0.408504	keep	baseline (defaults)	
+3	0.965586	0.354641	0.951289	0.399389	keep	baseline (defaults)	
+4	0.965826	0.350383	0.952269	0.399716	keep	baseline (defaults)	
+5	0.966275	0.353547	0.952144	0.409667	keep	LOO: remove stringdb_human_medium	
+6	0.966293	0.329509	0.951348	0.386262	keep	baseline (defaults)	
+7	0.966333	0.353287	0.951990	0.407315	keep	baseline (defaults)	
+8	0.966341	0.356661	0.952175	0.411364	keep	baseline (defaults)	
+9	0.966359	0.331409	0.952038	0.383907	keep	baseline (defaults)	
+10	0.966367	0.353481	0.952062	0.407884	keep	baseline (defaults)	
+11	0.966395	0.353728	0.951782	0.407136	keep	baseline (defaults)	
+12	0.966411	0.331208	0.951957	0.384243	keep	baseline (defaults)	
+13	0.966431	0.330751	0.952009	0.383449	keep	baseline (defaults)	
+14	0.966474	0.331239	0.951919	0.384665	keep	baseline (defaults)	
+15	0.966569	0.331404	0.951909	0.383589	keep	baseline (defaults)	
+16	0.966865	0.340729	0.952418	0.394314	keep	LOO: remove crispr_gene_effect_depmap	
+17	0.967021	0.351683	0.952926	0.405665	keep	baseline (defaults)	
+18	0.967052	0.351303	0.953746	0.406790	keep	LOO: remove stringdb_human_highest	
+19	0.967104	0.310557	0.952248	0.371822	keep	baseline (defaults)	
+21	0.967980	0.340347	0.954045	0.389815	keep	LOO: remove funk_cellprofiler	

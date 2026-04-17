@@ -1,0 +1,8 @@
+# @package model
+modality_pickle_paths:
+  crispr_gene_effect_depmap: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl
+  funk_cellprofiler: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/funk.cellprofiler.embeddings.pkl
+  genept_ada: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/GenePT_ada.pkl
+  genept_protein: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/GenePT_protein_embedding.pkl
+  biogpt_gene2biogpt: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/biogpt_emb_gene2biogpt.pkl
+  esm_gene2esm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/esm_emb_gene2esm.pkl

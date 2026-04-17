@@ -1,0 +1,4 @@
+# Backward-compatible shim. Prefer selecting dataset-specific variants:
+# model: transcriptomics/presage/<dataset_id>
+defaults:
+  - /model/transcriptomics/presage/base@_here_

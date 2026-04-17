@@ -1,25 +1,97 @@
 """Main training/evaluation script for ops_multi_modal benchmark."""
 
+import hashlib
 import logging
+import os
 from pathlib import Path
 
-import anndata as ad  # type: ignore[import-untyped]
 import hydra
 import pytorch_lightning as pl
+from hydra.core.hydra_config import HydraConfig
 from hydra.utils import instantiate
 from omegaconf import DictConfig, OmegaConf
 
 log = logging.getLogger(__name__)
 
 
+def _upload_resolved_hydra_config_to_wandb(
+    wandb_logger: object | None, cfg: DictConfig, output_dir: Path
+) -> None:
+    """Upload full resolved Hydra config early for troubleshooting."""
+    if wandb_logger is None:
+        return
+    try:
+        experiment = getattr(wandb_logger, "experiment", None)
+        if experiment is None:
+            return
+        resolved_cfg = OmegaConf.to_container(cfg, resolve=True)
+        if isinstance(resolved_cfg, dict) and hasattr(experiment, "config"):
+            experiment.config.update(
+                {"hydra_config": resolved_cfg},
+                allow_val_change=True,
+            )
+
+        resolved_yaml = OmegaConf.to_yaml(cfg, resolve=True)
+        config_dump_path = output_dir / "wandb_hydra_config_resolved.yaml"
+        config_dump_path.write_text(resolved_yaml, encoding="utf-8")
+        if hasattr(experiment, "save"):
+            experiment.save(str(config_dump_path))
+        if hasattr(experiment, "summary"):
+            experiment.summary["hydra_config_path"] = str(config_dump_path)
+    except (AttributeError, OSError, TypeError, ValueError, RuntimeError) as exc:
+        log.warning("Failed to upload resolved Hydra config to WandB: %s", exc)
+
+
+_EXCLUDE_PREFIXES = ("launcher", "logger.", "hydra.", "~")
+
+
+def _build_sweep_folder_name() -> str:
+    """Build a deterministic folder name from config_name + MD5 of CLI overrides.
+
+    The full (untruncated) config_name and override values are concatenated and
+    hashed with MD5 so the folder name is always unique and deterministic.
+    Infrastructure overrides (launcher, logger, hydra, deletions) are excluded.
+    """
+    hc = HydraConfig.get()
+    parts: list[str] = []
+
+    cn = hc.job.config_name.replace("/", "_")
+    parts.append(cn)
+
+    for override in hc.overrides.task:
+        if any(override.startswith(p) for p in _EXCLUDE_PREFIXES):
+            continue
+        if "=" not in override:
+            continue
+        value = override.split("=", 1)[1].replace("/", "_")
+        parts.append(value)
+
+    full = ",".join(parts) if parts else hc.job.config_name
+    md5 = hashlib.md5(full.encode()).hexdigest()
+    return f"{cn},{md5}"
+
+
+def _get_full_overrides_dict() -> dict[str, str]:
+    """Return all task overrides as a dict for wandb logging."""
+    hc = HydraConfig.get()
+    result: dict[str, str] = {"config_name": hc.job.config_name}
+    for override in hc.overrides.task:
+        if "=" in override:
+            key, value = override.split("=", 1)
+            result[key] = value
+        else:
+            result[override] = ""
+    return result
+
+
 @hydra.main(version_base=None, config_path="../configs", config_name="config")
 def main(cfg: DictConfig) -> None:
-    """Main training/evaluation script.
+    """Main training script.
 
     Modes
     -----
-    - train_and_eval: Train model, extract representations, evaluate
-    - eval_only: Load checkpoint, extract representations, evaluate
+    - train_and_eval: Train model and save checkpoint
+    - eval_only: Validate checkpoint settings (no external evaluation)
 
     Parameters
     ----------
@@ -35,22 +107,59 @@ def main(cfg: DictConfig) -> None:
     pl.seed_everything(cfg.seed, workers=True)
     log.info(f"Set random seed: {cfg.seed}")
 
-    # Setup output directories
-    # Use data config's output_dir (user-managed) instead of Hydra's runtime dir
-    output_dir = Path(cfg.data.output_dir)
+    # Build output path: explicit override or deterministic hash-based naming
+    if cfg.get("output_dir"):
+        output_dir = Path(cfg.output_dir)
+        sweep_folder = output_dir.name
+    else:
+        sweep_folder = _build_sweep_folder_name()
+        project = (
+            cfg.logger.project
+            if cfg.get("logger") and cfg.logger.get("project")
+            else "default"
+        )
+        output_dir = Path(cfg.data.base_output_dir) / project / sweep_folder
     output_dir.mkdir(parents=True, exist_ok=True)
-    checkpoint_dir = output_dir / "checkpoints"
-    checkpoint_dir.mkdir(parents=True, exist_ok=True)
-    representation_dir = output_dir / "representations"
-    representation_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_dir = output_dir
 
-    log.info(f"\nOutput directory: {output_dir}")
+    log.info(f"\nOutput folder: {sweep_folder}")
+    log.info(f"Output directory: {output_dir}")
+
+    wandb_logger = None
+    if cfg.get("logger"):
+        if cfg.logger.get("enabled", False):
+            logger_cfg_dict = OmegaConf.to_container(cfg.logger, resolve=True)
+            if not isinstance(logger_cfg_dict, dict):
+                raise TypeError("logger config must resolve to a mapping.")
+            base_url = logger_cfg_dict.pop("base_url", None)
+            if isinstance(base_url, str) and base_url:
+                os.environ["WANDB_BASE_URL"] = base_url
+            logger_cfg_dict["name"] = sweep_folder
+            logger_cfg_dict.pop("enabled", None)
+            logger_cfg = OmegaConf.create(logger_cfg_dict)
+            wandb_logger = instantiate(logger_cfg)
+            if callable(wandb_logger):
+                wandb_logger = wandb_logger()
+            # Log sweep overrides to wandb
+            try:
+                experiment = getattr(wandb_logger, "experiment", None)
+                if experiment and hasattr(experiment, "config"):
+                    experiment.config.update(
+                        {"sweeps": _get_full_overrides_dict()},
+                        allow_val_change=True,
+                    )
+            except Exception as exc:
+                log.warning("Failed to log sweep overrides to WandB: %s", exc)
+    _upload_resolved_hydra_config_to_wandb(
+        wandb_logger=wandb_logger,
+        cfg=cfg,
+        output_dir=output_dir,
+    )
 
     # Instantiate model (models handle their own data loading)
     log.info("\n" + "=" * 80)
     log.info("Instantiating model...")
     log.info("=" * 80)
-
     model = instantiate(cfg.model)
 
     log.info(f"Model: {model.__class__.__name__}")
@@ -60,6 +169,11 @@ def main(cfg: DictConfig) -> None:
     # Execute based on mode
     results = {}
 
+    perturbation_key = cfg.data.get(
+        "perturbation_key", cfg.data.get("target_key", "Perturbation")
+    )
+    context_key = cfg.data.get("context_key", None)
+
     if cfg.mode == "train_and_eval":
         # Training phase
         log.info("\n" + "=" * 80)
@@ -68,131 +182,72 @@ def main(cfg: DictConfig) -> None:
 
         log.info(f"Max epochs: {cfg.model.max_epochs}")
 
-        train_results = model.fit(
-            data_path=cfg.data.data_path,
-            output_dir=output_dir,
-            target_key=cfg.data.get("target_key", "Perturbation"),
-            train_ratio=cfg.data.get("train_ratio", 0.8),
-            val_ratio=cfg.data.get("val_ratio", 0.1),
-            test_ratio=cfg.data.get("test_ratio", 0.1),
-            n_cells=cfg.data.get("n_cells"),
-            counts_layer=cfg.data.get("counts_layer", "raw_counts"),
-            max_epochs=cfg.model.max_epochs,
-            accelerator=cfg.model.accelerator,
-            devices=cfg.model.devices,
-            seed=cfg.get("seed", 42),
-        )
-        results["training"] = train_results
+        datamodule = None
+        datamodule_cfg = cfg.get("datamodule")
+        if datamodule_cfg and datamodule_cfg.get("_target_"):
+            log.info("Instantiating datamodule from Hydra config...")
+            datamodule = instantiate(datamodule_cfg)
+            perturbation_key = getattr(datamodule, "perturbation_col", perturbation_key)
+            log.info(f"Datamodule: {datamodule.__class__.__name__}")
+
+        train_success = False
+        try:
+            if datamodule is not None:
+                train_results = model.fit(
+                    output_dir=output_dir,
+                    datamodule=datamodule,
+                    max_epochs=cfg.model.max_epochs,
+                    accelerator=cfg.model.accelerator,
+                    devices=cfg.model.devices,
+                    logger=wandb_logger,
+                    seed=cfg.get("seed", 42),
+                    save_representations=False,
+                )
+            else:
+                train_results = model.fit(
+                    data_path=cfg.data.get("data_path"),
+                    output_dir=output_dir,
+                    perturbation_key=perturbation_key,
+                    context_key=context_key,
+                    train_ratio=cfg.data.get("train_ratio", 0.8),
+                    val_ratio=cfg.data.get("val_ratio", 0.1),
+                    test_ratio=cfg.data.get("test_ratio", 0.1),
+                    n_cells=cfg.data.get("n_cells"),
+                    counts_layer=cfg.data.get("counts_layer", "raw_counts"),
+                    max_epochs=cfg.model.max_epochs,
+                    accelerator=cfg.model.accelerator,
+                    devices=cfg.model.devices,
+                    logger=wandb_logger,
+                    seed=cfg.get("seed", 42),
+                    save_representations=False,
+                )
+            results["training"] = train_results
+            train_success = True
+        finally:
+            # PRESAGE uses a custom training loop (no Lightning Trainer finalize hook).
+            # Finalize explicitly so WANDB reliably uploads and marks run complete.
+            if wandb_logger is not None and hasattr(wandb_logger, "finalize"):
+                finalize_status = "success" if train_success else "failed"
+                wandb_logger.finalize(finalize_status)
 
         # Save final checkpoint
-        model.save_checkpoint(checkpoint_dir / "scvi_model")
-        log.info(f"\nSaved final checkpoint to: {checkpoint_dir / 'scvi_model'}")
+        model_name = model.__class__.__name__.lower().replace("model", "")
+        checkpoint_name = f"{model_name}_model.ckpt"
+        model.save_checkpoint(checkpoint_dir / checkpoint_name)
+        log.info(f"\nSaved final checkpoint to: {checkpoint_dir / checkpoint_name}")
 
-    elif cfg.mode == "eval_only":
-        # Load checkpoint
-        checkpoint_path = Path(cfg.checkpoint_path)
-        if not checkpoint_path.exists():
-            raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
-
-        log.info("\n" + "=" * 80)
-        log.info(f"Loading checkpoint from: {checkpoint_path}")
-        log.info("=" * 80)
-
-        # TODO: Load model state from checkpoint
-        # This depends on the trainer implementation
-        log.warning("Checkpoint loading not yet implemented in skeleton.")
-
-    # Load representations (saved by trainer for scVI)
-    if cfg.mode in ["train_and_eval", "eval_only"]:
-        log.info("\n" + "=" * 80)
-        log.info("Loading representations...")
-        log.info("=" * 80)
-
-        repr_path = representation_dir / "latent_representations.h5ad"
-        adata_repr = ad.read_h5ad(repr_path)
-        log.info(f"Loaded representations from: {repr_path}")
-        log.info(f"  Shape: {adata_repr.shape}")
-
-        target_key = cfg.data.get("target_key", "Perturbation")
-        representations = {}
-        for split in ["train", "val", "test"]:
-            mask = adata_repr.obs["split"] == split
-            representations[split] = {
-                "embeddings": adata_repr[mask].X,
-                "labels": adata_repr[mask].obs[target_key].values,
-            }
-            log.info(
-                f"  {split}: {representations[split]['embeddings'].shape}, "
-                f"labels: {len(representations[split]['labels'])}"
-            )
-
-    # Evaluation phase
-    if cfg.mode in ["train_and_eval", "eval_only"]:
-        log.info("\n" + "=" * 80)
-        log.info("Starting evaluation...")
-        log.info("=" * 80)
-
-        evaluator = instantiate(cfg.evaluation)
-
-        log.info(f"Evaluator: {evaluator.__class__.__name__}")
-        log.info(f"Task type: {evaluator.task_type}")
-
-        # Evaluate on validation set
-        log.info("\nEvaluating on validation set...")
-        val_results = evaluator.evaluate_all(
-            train_representations=representations["train"]["embeddings"],
-            train_labels=representations["train"]["labels"],
-            test_representations=representations["val"]["embeddings"],
-            test_labels=representations["val"]["labels"],
-        )
-        log.info(f"Validation results: {val_results}")
-        results["validation"] = val_results
-
-        # Evaluate on test set
-        log.info("\nEvaluating on test set...")
-        test_results = evaluator.evaluate_all(
-            train_representations=representations["train"]["embeddings"],
-            train_labels=representations["train"]["labels"],
-            test_representations=representations["test"]["embeddings"],
-            test_labels=representations["test"]["labels"],
-        )
-        log.info(f"Test results: {test_results}")
-        results["test"] = test_results
-
-        # Cross-validation (optional)
-        if cfg.evaluation.get("run_cv", False):
-            log.info("\nRunning cross-validation...")
-            cv_results = {}
-
-            # Run CV for logistic regression
-            if evaluator.lr_model is not None:
-                log.info("  Logistic Regression CV...")
-                lr_cv = evaluator.cross_validate(
-                    representations=representations["train"]["embeddings"],
-                    labels=representations["train"]["labels"],
-                    method="logistic_regression",
-                )
-                cv_results.update(lr_cv)
-
-            # Run CV for k-NN
-            if evaluator.knn_model is not None:
-                log.info("  k-NN CV...")
-                knn_cv = evaluator.cross_validate(
-                    representations=representations["train"]["embeddings"],
-                    labels=representations["train"]["labels"],
-                    method="knn",
-                )
-                cv_results.update(knn_cv)
-
-            log.info(f"CV results: {cv_results}")
-            results["cross_validation"] = cv_results
+        presage_val_metrics = results.get("training", {}).get("presage_val_metrics")
+        presage_test_metrics = results.get("training", {}).get("presage_test_metrics")
+        if isinstance(presage_val_metrics, dict):
+            results["validation"] = presage_val_metrics
+            log.info("PRESAGE validation metrics: %s", presage_val_metrics)
+        if isinstance(presage_test_metrics, dict):
+            results["test"] = presage_test_metrics
+            log.info("PRESAGE test metrics: %s", presage_test_metrics)
 
     log.info("\n" + "=" * 80)
     log.info("Benchmark complete!")
     log.info("=" * 80)
-
-    return results
-
 
 if __name__ == "__main__":
     main()

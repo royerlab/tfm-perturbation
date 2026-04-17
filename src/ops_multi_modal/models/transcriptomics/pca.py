@@ -68,9 +68,9 @@ class PCAModel(BaseModel):
         x_np = x.detach().cpu().numpy()
 
         if not self.is_fitted:
-            # Fit PCA on first batch (not ideal, but for demo purposes)
-            self.pca.fit(x_np)
-            self.is_fitted = True
+            raise ValueError(
+                "PCA model is not fitted. Call `fit(data)` before `forward`/`get_representation`."
+            )
 
         embedding_np = self.pca.transform(x_np)
         embedding = torch.from_numpy(embedding_np).to(x.device).float()

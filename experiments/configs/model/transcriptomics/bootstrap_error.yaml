@@ -1,0 +1,26 @@
+_target_: ops_multi_modal.models.transcriptomics.nonparametric_baselines.BootstrapErrorModel
+modality: transcriptomics
+
+# Data/split wiring
+split_json_path: ${data.split_json_path}
+split_id: ${data.split_id}
+control_label: ${data.control_label}
+perturbation_key: perturbation
+batch_key: Batch
+
+# Bootstrap configuration
+bootstrap_seed: ${seed}
+n_bootstrap_outer: null
+n_bootstrap_inner: null
+
+# PRESAGE evaluator resources
+presage_data_root: /hpc/projects/icd.fast.ops/multpert/presage/data
+degs_cache_dir: ${data.degs_cache_dir}
+log_raw_eval_metrics: true
+strict_split_checks: true
+
+# train.py compatibility fields
+batch_size: 128
+max_epochs: 1
+accelerator: auto
+devices: auto

@@ -1,0 +1,15 @@
+# @package data
+# Base vision data configuration - PATHS ONLY
+# Models handle their own data loading and preprocessing
+
+# Data paths (to be specified in specific configs)
+data_path: ???
+
+# Output directory base path
+base_output_dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results
+
+# Output directory (override in specific configs)
+output_dir: ${data.base_output_dir}/${hydra:runtime.choices.data}
+
+# Random seed for reproducibility
+seed: ${seed}

@@ -1,0 +1,15 @@
+\begin{table}[t]
+\caption{Cell-level cross-cell-type prediction on HVG (5k genes). Mean $\pm$ SEM across 3 donors $\times$ 3 cell types. Best per column in \textbf{bold}.}
+\label{tab:cell_eval_hvg5k}
+\centering
+\small
+\begin{tabular}{lcccccc}
+\toprule
+Model & Pearson $\Delta$$\uparrow$ & DE Spearman$\uparrow$ & Direction$\uparrow$ & DE Recall$\uparrow$ & Discrim.$\uparrow$ & E-distance$\uparrow$ \\
+\midrule
+TabICL (OT) & \textbf{0.519\tiny{$\pm$0.022}} & \textbf{0.632\tiny{$\pm$0.047}} & 0.375\tiny{$\pm$0.052} & 0.730\tiny{$\pm$0.015} & \textbf{0.763\tiny{$\pm$0.013}} & 0.489\tiny{$\pm$0.045} \\
+CatBoost (OT) & 0.507\tiny{$\pm$0.022} & 0.603\tiny{$\pm$0.050} & 0.367\tiny{$\pm$0.052} & \textbf{0.750\tiny{$\pm$0.014}} & 0.732\tiny{$\pm$0.013} & 0.411\tiny{$\pm$0.039} \\
+STACK & 0.441\tiny{$\pm$0.019} & 0.487\tiny{$\pm$0.051} & \textbf{0.417\tiny{$\pm$0.041}} & 0.238\tiny{$\pm$0.028} & 0.716\tiny{$\pm$0.016} & \textbf{0.524\tiny{$\pm$0.061}} \\
+\bottomrule
+\end{tabular}
+\end{table}

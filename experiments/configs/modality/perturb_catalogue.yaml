@@ -1,0 +1,5 @@
+# @package model
+modality_pickle_paths:
+  perturb_catalogue_depmap: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/depmap_table_processed.pkl
+  perturb_catalogue_biogrid: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/biogrid_table_processed.pkl
+

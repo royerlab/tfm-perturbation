@@ -34,14 +34,11 @@ pre-commit run --all-files               # All hooks
 
 ### Running Experiments
 ```bash
-# Train scVI model on transcriptomics data
-python experiments/scripts/train.py model=transcriptomics/scvi
+# Train PRESAGE model
+python experiments/scripts/train.py --config-name presage
 
 # Override config values
-python experiments/scripts/train.py model=transcriptomics/scvi data.n_cells=1000 model.n_latent=20
-
-# Train only (no evaluation)
-python experiments/scripts/train.py model=transcriptomics/scvi mode=train_only
+python experiments/scripts/train.py --config-name presage data.split_id=0 model.max_epochs=100
 ```
 
 ## Architecture
@@ -59,27 +56,19 @@ Models and trainers are instantiated via `hydra.utils.instantiate()` using `_tar
 
 **Models** (`src/ops_multi_modal/models/`):
 - `BaseModel` - Abstract interface requiring `forward()`, `get_representation()`, `compute_loss()`
-- `SCVIModel` - scVI wrapper for transcriptomics (handles its own data loading via AnnData)
+- `PRESAGEModel` - PRESAGE wrapper for perturbation prediction
+- `TabICLMultiviewModel`, `CatBoostMultiviewModel` - Multiview baselines
 - `PCAModel`, `LinearModel` - Simple baselines
 
-**Training** (`src/ops_multi_modal/training/`):
-- `BaseTrainer` - Generic PyTorch training loop
-- `SCVITrainer` - Specialized trainer for scVI (delegates to scvi-tools internals)
-
 **Evaluation** (`src/ops_multi_modal/evaluation/`):
-- `Evaluator` - Logistic regression and k-NN evaluation on learned representations
+- `ClassifierEvaluator` - Logistic regression and k-NN evaluation on learned representations
+- `PresageEvaluatorWrapper` - PRESAGE-specific evaluation suite
 
 **Data Flow**:
-1. `train.py` instantiates model/trainer via Hydra
-2. Trainer loads data, performs stratified splits, preprocesses
+1. `train.py` instantiates model via Hydra
+2. Model loads data, performs splits, preprocesses
 3. Model trains and extracts latent representations
-4. Evaluator runs classification on representations
-
-### scVI-Specific Notes
-- scVI models use AnnData objects, not standard PyTorch DataLoaders
-- Preprocessing includes HVG selection via scanpy
-- `batch_key` config enables batch correction (set to column name in `adata.obs`)
-- Training uses scvi-tools' internal PyTorch Lightning trainer
+4. Evaluator runs metrics on representations
 
 ## Code Standards
 

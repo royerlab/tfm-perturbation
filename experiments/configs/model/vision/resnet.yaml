@@ -1,4 +1,6 @@
 # ResNet model configuration for OPS imaging
+# NOTE: Placeholder config. `ops_multi_modal.models.vision.ResNetModel`
+# is not implemented in this repository yet.
 _target_: ops_multi_modal.models.vision.ResNetModel
 
 # Modality

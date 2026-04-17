@@ -1,0 +1,94 @@
+_target_: ops_multi_modal.models.transcriptomics.presage.PRESAGEModel
+modality: transcriptomics
+
+# External PRESAGE wiring
+presage_repo_path: /hpc/mydata/giovanni.palla/repos/PRESAGE
+presage_data_root: /hpc/projects/icd.fast.ops/multpert/presage/data
+split_json_path: ${data.split_json_path}
+split_id: ${data.split_id}
+control_label: ${data.control_label}
+perturbation_key: ${data.perturbation_key}
+
+# Training defaults (dataset variants may override)
+batch_size: 16
+max_epochs: 10000
+accelerator: auto
+devices: auto
+log_every_n_steps: 20
+learning_rate: 2.4e-3
+weight_decay: 2.17e-13
+
+# PRESAGE architecture / embeddings
+# pathway_files is superseded by modality_pickle_paths when set
+pathway_files: ""
+embedding_files: None
+
+# Knowledge / embedding pickle paths (replaces sample.knowledge_experimental.txt)
+modality_pickle_paths:
+  hela_dmem: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/HeLa_DMEM.pkl
+  a549_cp186: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/A549_CP186.pkl
+  hela_hplm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/HeLa_HPLM.pkl
+  crispr_gene_effect_depmap: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/CRISPRGeneEffectDepMap.pkl
+  funk_cellprofiler: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/funk.cellprofiler.embeddings.pkl
+  genept_ada: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/GenePT_ada.pkl
+  genept_protein: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/GenePT_protein_embedding.pkl
+  biogpt_gene2biogpt: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/biogpt_emb_gene2biogpt.pkl
+  esm_gene2esm: /hpc/projects/icd.fast.ops/multpert/presage/cache/other_embeddings/esm_emb_gene2esm.pkl
+  stringdb_human_highest: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.highest.pkl
+  stringdb_human_high: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.high.pkl
+  stringdb_human_medium: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/stringdb.human.medium.pkl
+  c1_all_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c1.all.v2023.2.Hs.symbols.pkl
+  c2_cgp_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c2.cgp.v2023.2.Hs.symbols.pkl
+  c2_cp_pid_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c2.cp.pid.v2023.2.Hs.symbols.pkl
+  c2_cp_reactome_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c2.cp.reactome.v2023.2.Hs.symbols.pkl
+  c2_cp_wikipathways_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c2.cp.wikipathways.v2023.2.Hs.symbols.pkl
+  c3_all_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c3.all.v2023.2.Hs.symbols.pkl
+  c3_mir_mirdb_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c3.mir.mirdb.v2023.2.Hs.symbols.pkl
+  c3_mir_mir_legacy_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c3.mir.mir_legacy.v2023.2.Hs.symbols.pkl
+  c3_mir_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c3.mir.v2023.2.Hs.symbols.pkl
+  c3_tft_gtrd_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c3.tft.gtrd.v2023.2.Hs.symbols.pkl
+  c3_tft_tft_legacy_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c3.tft.tft_legacy.v2023.2.Hs.symbols.pkl
+  c3_tft_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c3.tft.v2023.2.Hs.symbols.pkl
+  c4_3ca_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c4.3ca.v2023.2.Hs.symbols.pkl
+  c4_all_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c4.all.v2023.2.Hs.symbols.pkl
+  c4_cgn_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c4.cgn.v2023.2.Hs.symbols.pkl
+  c4_cm_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c4.cm.v2023.2.Hs.symbols.pkl
+  c5_all_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c5.all.v2023.2.Hs.symbols.pkl
+  c5_go_bp_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c5.go.bp.v2023.2.Hs.symbols.pkl
+  c5_go_cc_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c5.go.cc.v2023.2.Hs.symbols.pkl
+  c5_go_mf_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c5.go.mf.v2023.2.Hs.symbols.pkl
+  c5_go_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c5.go.v2023.2.Hs.symbols.pkl
+  c5_hpo_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c5.hpo.v2023.2.Hs.symbols.pkl
+  c6_all_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c6.all.v2023.2.Hs.symbols.pkl
+  c7_all_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c7.all.v2023.2.Hs.symbols.pkl
+  c7_immunesigdb_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c7.immunesigdb.v2023.2.Hs.symbols.pkl
+  c7_vax_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c7.vax.v2023.2.Hs.symbols.pkl
+  c8_all_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/c8.all.v2023.2.Hs.symbols.pkl
+  h_all_v2023_2_hs_symbols: /hpc/projects/icd.fast.ops/multpert/presage/cache/pathway_embeddings/h.all.v2023.2.Hs.symbols.pkl
+n_nmf_embedding: 128
+node2vec_walk_length: 100
+node2vec_context_size: 5
+node2vec_walks_per_node: 3
+node2vec_num_negative_samples: 3
+node2vec_p: 1.0
+node2vec_q: 2.0
+node2vec_batchsize: 32
+dim_red_alg: Node2Vec
+pathway_weight_type: gat
+pathway_item_hidden_size: 128
+pathway_item_nlayers: 2
+item_hidden_size: 512
+item_nlayers: 0
+pool_nlayers: 2
+softmax_temperature: 0.15
+gat_weight: 0.85
+batch_norm: true
+pca_dim: null
+
+# Dataset representation target for PRESAGE dataset class
+use_pseudobulk: true
+z_score: false
+pseudobulk_batch_column: Batch
+shift_pseudobulk_datasets: []
+degs_cache_dir: ${data.degs_cache_dir}
+log_raw_eval_metrics: true

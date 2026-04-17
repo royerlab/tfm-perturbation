@@ -1,20 +1,24 @@
 # @package _global_
 
 defaults:
-  - data: default
+  - data: transcriptomics/default
   - model: ???  # Must be specified at runtime
-  - evaluation: default
+  - datamodule: default
+  - logger: default
   - launcher: default
   - _self_
 
 # Global settings
 seed: 42
+
+# Explicit output directory override (bypasses hash-based naming when set)
+output_dir: null
 checkpoint_dir: ${data.output_dir}/checkpoints
 representation_dir: ${data.output_dir}/representations
 
 # Mode selection
-# - train_and_eval: Train model, extract representations, evaluate
-# - eval_only: Load checkpoint, extract representations, evaluate
+# - train_and_eval: Train model and save checkpoints
+# - eval_only: Validate config/checkpoint settings (no external evaluation)
 mode: train_and_eval
 
 # Optional checkpoint path for eval_only mode
@@ -23,7 +27,7 @@ checkpoint_path: null
 # Hydra configuration
 hydra:
   run:
-    dir: experiments/outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
   sweep:
-    dir: experiments/multirun/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    dir: /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
     subdir: ${hydra.job.num}
