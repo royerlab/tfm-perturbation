@@ -399,3 +399,41 @@ bash scripts/submit_cd4_gw_crossdonor.sh
 ### Results
 
 *Pending — jobs submitted 2026-04-14.*
+
+### Job status (2026-04-16)
+
+#### CD4GW cross-donor jobs
+
+| Job Array | Name | State | Notes |
+|-----------|------|-------|-------|
+| 31000921_0 | presage_d1d3 | **TIMEOUT** | Hit 24h wall time |
+| 31000921_1 | presage_d1d3 | **TIMEOUT** | Hit 24h wall time |
+| 31000921_2 | presage_d1d3 | COMPLETED | 23h58m (barely made it) |
+| 31000921_3 | presage_d1d3 | **TIMEOUT** | Hit 24h wall time |
+| 31000921_4 | presage_d1d3 | **TIMEOUT** | Hit 24h wall time |
+| 31004920_0-4 | catboost_d2d3 | COMPLETED | 2–34h |
+| 31004921_0-4 | presage_d2d3 | COMPLETED | 25–28h (36h limit) |
+| 31004924_0 | tabpfn_d1d3 | **RUNNING** | 35h41m / 36h limit — at risk |
+| 31004924_1-4 | tabpfn_d1d3 | COMPLETED | 4–12h |
+
+**Action needed**: Resubmit presage_d1d3 splits 0,1,3,4 with 36h wall time (matching d2d3).
+
+#### OpenProblems HVG2k non-sweep jobs
+
+| Job | Name | State | Notes |
+|-----|------|-------|-------|
+| 31011355 | tabpfn_ot_hvg2k_Donor_1 | **RUNNING** | 21h32m / 24h — at risk |
+| 31011356 | tabpfn_ot_hvg2k_Donor_2 | **FAILED** | Exit code 11 (segfault) at 20h39m |
+| 31011357 | tabpfn_ot_hvg2k_Donor_3 | **RUNNING** | 21h32m / 24h — at risk |
+| 31011358 | tabpfn_nn_hvg2k_Donor_1 | **RUNNING** | 21h32m / 24h — at risk |
+| 31011359 | tabpfn_nn_hvg2k_Donor_2 | COMPLETED | 8h48m |
+| 31011360 | tabpfn_nn_hvg2k_Donor_3 | COMPLETED | 8h22m |
+
+#### OpenProblems HVG2k context sweep (all COMPLETED)
+
+| Model | Jobs | Runtime range |
+|-------|------|---------------|
+| TabICL (OT) | 12/12 done | 7–93 min |
+| CatBoost (OT) | 12/12 done | 2–5 min |
+| TabPFN (OT) | 12/12 done | 3–18h |
+| STACK | 12/12 done | 54–76 min |

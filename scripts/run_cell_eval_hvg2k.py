@@ -35,8 +35,20 @@ MODELS: dict[str, dict[str, Path]] = {
     "TabICL-HVG2k-pca100": {
         d: OUTPUT_ROOT / f"tabicl_hvg2k_pca100_{d}" / "predictions" for d in DONORS
     },
+    "TabICL-HVG2k-pca100-NN": {
+        d: OUTPUT_ROOT / f"tabicl_hvg2k_pca100_nn_{d}" / "predictions" for d in DONORS
+    },
     "CatBoost-HVG2k-pca100": {
         d: OUTPUT_ROOT / f"catboost_hvg2k_pca100_{d}" / "predictions" for d in DONORS
+    },
+    "CatBoost-HVG2k-pca100-NN": {
+        d: OUTPUT_ROOT / f"catboost_hvg2k_pca100_nn_{d}" / "predictions" for d in DONORS
+    },
+    "TabPFN-HVG2k-pca100": {
+        d: OUTPUT_ROOT / f"tabpfn_hvg2k_pca100_{d}" / "predictions" for d in DONORS
+    },
+    "TabPFN-HVG2k-pca100-NN": {
+        d: OUTPUT_ROOT / f"tabpfn_hvg2k_pca100_nn_{d}" / "predictions" for d in DONORS
     },
 }
 
@@ -124,6 +136,9 @@ def align_and_intersect(
     return adata_pred, adata_real
 
 
+MIN_PRED_FILES = 100
+
+
 def run_single_eval(
     model: str,
     donor: str,
@@ -136,6 +151,14 @@ def run_single_eval(
 
     pred_dir = MODELS[model][donor]
     donor_path = DONOR_DATA[donor]
+
+    n_pred = len(list(pred_dir.glob("*.h5ad"))) if pred_dir.exists() else 0
+    if n_pred < MIN_PRED_FILES:
+        log.warning(
+            "[%s / %s] only %d prediction files (<%d) — skipping",
+            model, donor, n_pred, MIN_PRED_FILES,
+        )
+        return None
 
     safe_ct = cell_type.replace(" ", "_")
     outdir = output_dir / model / donor / safe_ct

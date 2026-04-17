@@ -4,11 +4,11 @@
 \subsection{Cell-level cross-cell-type prediction}
 \label{sec:results_celllevel}
 
-We first evaluate cell-level prediction using the cross-cell-type protocol, where models are trained on one cell type and must predict perturbation responses in a held-out cell type. Table~\ref{tab:cell_eval_hvg5k} compares TabICL with optimal-transport (OT) matching against CatBoost (OT) and STACK on HVG (5k genes). TabICL (OT) achieves the highest Pearson $\Delta$, DE Spearman correlation, and direction match, while showing competitive performance on discrimination and energy distance metrics.
+We first evaluate cell-level prediction using the cross-cell-type protocol, where models are trained on one cell type and must predict perturbation responses in a held-out cell type. Table~\ref{tab:cell_eval_openproblems} compares three tabular cell-match regressors---TabICL, CatBoost, and TabPFN, each with optimal-transport (OT) matching---against the STACK foundation model on the OpenProblems 2k-HVG benchmark. TabPFN (OT) is the strongest overall, leading on Pearson~$\Delta$ (0.569), DE Spearman (0.682), and perturbation discrimination (0.790); TabICL (OT) and CatBoost (OT) are within SEM on Pearson~$\Delta$ and DE Spearman. STACK retains an edge on direction match (0.484) and energy distance (0.567).
 
-\input{tables/cell_eval_hvg5k}
+\input{tables/cell_eval_openproblems}
 
-OT matching consistently outperforms nearest-neighbor matching: TabICL (OT) achieves 0.519 Pearson~$\Delta$ versus 0.434 for TabICL (NN), a 20\% improvement (Appendix, Table~\ref{tab:ot_vs_nn}). To assess robustness to context size, we sweep the fraction of source cells from 10\% to 100\% (Figure~\ref{fig:context_sweep}). TabICL (OT) and CatBoost (OT) degrade gracefully, while STACK is more sensitive to context size.
+OT matching consistently outperforms nearest-neighbour matching across all three regressors (Appendix, Table~\ref{tab:ot_vs_nn}): Pearson~$\Delta$ gains of $+0.07$ (TabICL), $+0.11$ (CatBoost), and $+0.06$ (TabPFN). To assess robustness to context size, we sweep the fraction of source cells from 10\% to 100\% (Figure~\ref{fig:context_sweep}). The OT regressors degrade gracefully, while STACK is more sensitive to context size.
 
 \begin{figure}[t]
   \centering
@@ -31,6 +31,8 @@ We next evaluate all models on pseudobulk perturbation prediction across five Pe
 
 Interestingly, multi-modal features do not improve TabICL or PRESAGE performance (Appendix, Figure~\ref{fig:pseudobulk_multimodal}): Perturb-seq--only TabICL achieves 0.468 relMSE on HepG2 versus 0.549 with multi-modal features, a 17\% degradation. This pattern is consistent across datasets and models, suggesting that the additional embedding modalities (ESM, BioGPT, CellProfiler, etc.) introduce noise that dilutes the perturbation signal in PCA space.
 
+We also probe whether the TFMs are sensitive to the specific choice of in-context training perturbations. Replacing random subsampling with farthest-point sampling (FPS) on pseudobulk effect vectors---a selection strategy designed to maximise coverage of the response manifold---leaves both TabICL and TabPFN essentially unchanged at matched context sizes (Appendix~\ref{app:supportset}, Figure~\ref{fig:supportset_ablation}). In other words, the TFMs are \emph{robust to support-set composition}: the existing Perturb-seq training pools are already diverse enough that uniform sampling suffices, and both models degrade smoothly with fewer training perturbations regardless of how those perturbations are chosen. This is a practical advantage---no manifold-aware curation of the context is required to recover near-full performance.
+
 \subsection{Data efficiency}
 \label{sec:results_efficiency}
 
@@ -39,7 +41,9 @@ We evaluate data efficiency by training each model on 25\%, 50\%, 75\%, and 100\
 \subsection{Genome-wide CD4$^{+}$ T~cell screen}
 \label{sec:results_cd4}
 
-We next evaluate scalability on the genome-wide CD4$^{+}$ T~cell Perturb-seq dataset from \citet{Zhu2025.12.23.696273}, which includes thousands of perturbations across two donors (Table~\ref{tab:cd4_gw}). TabICL is the top-performing learned model across all four metrics, achieving the lowest relative MSE (0.828) and highest cosine similarity (0.262), phenocopy AUROC (0.564), and recall@10 (0.078). CatBoost ranks second overall, while PRESAGE, scGPT, and scLAMBDA perform near the mean baseline, indicating that their learned representations do not generalize to this genome-scale setting.
+We next evaluate on the genome-wide CD4$^{+}$ T~cell Perturb-seq screen from \citet{Zhu2025.12.23.696273}, which profiles CRISPR knockouts of ${\sim}11$k expressed genes in primary human T~cells across two donors (D1, D2). Models are evaluated with a 5-fold perturbation-holdout protocol per donor; we report the mean $\pm$ std across 2 donors $\times$ 5 folds (Table~\ref{tab:cd4_gw}). TabPFN is the only learned model that clearly exceeds the mean baseline on both top-20 DE cosine (0.229 vs 0.051) and relative MSE (0.942 vs 0.961). CatBoost is competitive on AUROC (0.532, best among learned models) but only marginally improves cosine. PRESAGE, scGPT, and TabICL produce negative cosine on this benchmark---consistent with a regime where the signal from the multi-modal prior modalities does not disentangle weak per-perturbation effects. The Bootstrap oracle (cosine 0.917) indicates that an experimental noise floor exists, but learned models leave most of this room on the table.
+
+Despite this gap, the metrics on this screen remain modest in absolute terms compared with the Perturb-seq cell-line benchmarks (Section~\ref{sec:results_pseudobulk}). Four factors compound to explain this. (i)~\emph{Weak per-perturbation signal from a genome-wide design}: the logFC standard deviation across perturbations is $\approx 0.057$ with ${\sim}93\%$ of values within $\pm 0.1$, whereas curated cell-line screens target perturbations with much stronger effects. (ii)~\emph{Guide-level pseudobulk aggregation} (${\sim}2$ guides per gene) yields substantially noisier targets than cell-line Perturb-seq, which typically pools 30--100$+$ cells per guide. (iii)~\emph{Primary-cell variability}: primary CD4$^{+}$ T~cells are more heterogeneous across donors and batches than immortalised cell lines. (iv)~\emph{Gene panel composition}: the evaluation panel is the union of top-3k HVGs and all perturbation target genes, so it includes many weakly expressed or low-variance genes; the 2k HVG filtering that lifts cell-line cosine from ${\sim}0.2$ to ${\sim}0.5$ is not applied here.
 
 \input{tables/cd4_gw_results}
 

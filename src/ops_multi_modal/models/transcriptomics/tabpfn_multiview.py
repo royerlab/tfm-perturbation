@@ -27,6 +27,7 @@ TABPFN_REGRESSOR_DEFAULTS: dict[str, Any] = {
     "memory_saving_mode": "auto",
     "random_state": 0,
     "n_preprocessing_jobs": 1,
+    "n_jobs": None,
     "inference_config": None,
 }
 
@@ -84,6 +85,9 @@ class TabPFNMultiviewModel(TabICLMultiviewModel):
             None if merged["random_state"] is None else int(merged["random_state"])
         )
         merged["n_preprocessing_jobs"] = int(merged["n_preprocessing_jobs"])
+        merged["n_jobs"] = (
+            None if merged["n_jobs"] is None else int(merged["n_jobs"])
+        )
         merged["inference_config"] = cls._coerce_inference_config(
             merged["inference_config"]
         )

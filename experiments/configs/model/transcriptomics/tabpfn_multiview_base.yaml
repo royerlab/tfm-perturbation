@@ -27,6 +27,10 @@ ica_n_seeds: 1
 ica_r2_threshold: 0.0
 ica_ensemble_y_values: null
 concat_modality_features: false
+# Source for gene co-expression PCA when use_coexpression_embedding=true.
+# - train_logfc: PCA on training perturbation logFC matrix (default)
+# - ntc_controls: PCA on NTC (control) pseudobulk rows from adata
+coexpression_source: train_logfc
 scale_representation: true
 scale_genes: true
 # Fusion behavior:
@@ -63,6 +67,14 @@ log_progress_every_components: 10
 log_timing: true
 log_device_info: true
 strict_split_checks: true
+
+# Support-set size / composition ablation knobs
+# pct_train: fraction of fold's train perturbations used as TFM in-context support set
+# train_selection: "random" uses pct_train_seed; "fps_effect" does deterministic
+# farthest-point sampling on pseudobulk effect vectors (see research_log_interp_q1_supportset.md)
+pct_train: 1.0
+pct_train_seed: 42
+train_selection: random
 
 # train.py compatibility fields
 batch_size: 128

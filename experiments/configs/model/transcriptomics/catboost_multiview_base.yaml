@@ -10,6 +10,11 @@ control_label: ${data.control_label}
 perturbation_key: perturbation
 batch_key: Batch
 
+# Source for gene co-expression PCA when use_coexpression_embedding=true.
+# - train_logfc: PCA on training perturbation logFC matrix (default)
+# - ntc_controls: PCA on NTC (control) pseudobulk rows from adata
+coexpression_source: train_logfc
+
 # PCA behavior
 x_pca_n_components: 128
 y_pca_n_components: 128

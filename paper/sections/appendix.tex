@@ -15,7 +15,13 @@ All pseudobulk datasets specify a perturbation column identifying each genetic p
 
 \subsection{CD4 Genome-Wide Dataset}
 
-The CD4 genome-wide (GW) dataset is derived from Zhu et al.\ and consists of genome-wide CRISPR perturbations in primary human CD4+ T~cells from 2 donors (d1, d2). Evaluation uses 5-fold stratified cross-validation, where folds are stratified by perturbation effect size. Control perturbations are always included in the training set.
+The CD4 genome-wide (GW) dataset is derived from \citet{Zhu2025.12.23.696273} and consists of genome-wide CRISPR perturbations in primary human CD4$^{+}$ T~cells from two donors (D1, D2). Raw guide-level pseudobulk counts are aggregated per donor to gene-level log-fold-changes (Stim48hr vs.\ Rest), starting from guides passing the `keep\_for\_DE=True` quality filter; non-targeting guides are merged under the label \texttt{control}.
+
+\paragraph{Within-donor protocol.} Each donor is treated independently. Data are log-normalised (target sum $10^4$ + $\log1p$), filtered to the top-5k HVGs by variance across perturbations, and DEGs are precomputed per perturbation (top 2{,}000 genes by absolute DESeq2 log-fold-change, from the provided \texttt{DE\_stats} table).
+
+\paragraph{Splits.} Perturbations are split into five perturbation-disjoint folds using a fixed random seed (control is always in the training set). Each model is trained 5 times per donor (2 donors $\times$ 5 folds = 10 runs), and metrics are aggregated across all 10 runs.
+
+\paragraph{Modality features.} Tabular cell-match models (CatBoost, TabICL, TabPFN) concatenate per-perturbation feature vectors from ten modalities: five Perturb-seq pseudobulk references (Replogle K562 GW, K562 Essential, RPE1 Essential; Nadig HepG2, Jurkat), three protein-text or structure-based priors (ESM2, BioGPT, CellProfiler), two STRING-DB pathway embeddings, and DepMap CRISPR gene-effect scores.
 
 \subsection{Zebrafish Developmental Perturbation Atlas (zscape)}
 
@@ -46,10 +52,61 @@ Controls (5 timepoint conditions, $5 \times 99 = 495$ rows) are always included 
 \paragraph{Evaluation metrics.} We evaluate using Spearman rank correlation and $R^2$ score. For each (perturbation $\times$ timepoint) condition, both metrics are computed over the 99 cell type proportion values (predicted vs.\ ground truth). Metrics are first averaged across conditions within each fold, then across the 5 folds.
 
 \subsection{OpenProblems Cell-Level Dataset}
+\label{app:openproblems}
 
-The cell-level benchmark uses data from the NeurIPS 2023 OpenProblems challenge. The dataset contains 298,087 cells across 21,265 genes (full transcriptome) or 5,000 highly variable genes (HVG) selected via \texttt{seurat\_v3} on raw counts. Cells come from 3 donors and are exposed to 144 drug conditions (143 active compounds plus DMSO vehicle control) across 4 cell types: T~cells, NK~cells, B~cells, and Myeloid cells.
+The cell-level benchmark uses data from the NeurIPS 2023 OpenProblems chemical-perturbation challenge. The raw dataset (\texttt{sc\_counts.h5ad}) contains 298{,}087 cells from three donors (Donor\_1, Donor\_2, Donor\_3) across 21{,}265 genes (full transcriptome), annotated into four cell types (T~cells, NK~cells, B~cells, Myeloid cells) and exposed to 144 drug conditions (143 active compounds plus DMSO vehicle control).
 
-The evaluation follows a cross-cell-type transfer protocol: models are trained on T~cell perturbation responses (source) and must predict responses in the remaining target cell types (NK, B, Myeloid) given only their DMSO control profiles.
+\paragraph{Gene panel.} Following the STACK paper evaluation protocol, we restrict to 2{,}000 highly variable genes selected via \texttt{scanpy.pp.highly\_variable\_genes(n\_top\_genes=2000, flavor=seurat\_v3)} on the raw counts of the full cohort. For each donor we materialise three HDF5 files:
+\begin{itemize}
+  \item \texttt{\{Donor\}\_hvg2k.h5ad} — \emph{log-normalised} counts ($\log_1p$ of per-cell counts scaled to $10^4$), 2k HVGs, all cell types and drugs. Consumed by the cell-match tabular models.
+  \item \texttt{\{Donor\}\_hvg2k\_context.h5ad} — \emph{raw} counts, T~cells only (all drugs), 2k HVGs. The STACK ``context.''
+  \item \texttt{\{Donor\}\_hvg2k\_test.h5ad} — \emph{raw} counts, DMSO-treated NK/B/Myeloid cells only, 2k HVGs. The STACK ``test'' / target control pool.
+\end{itemize}
+
+\paragraph{Evaluation protocol.} All models solve the same cross-cell-type prediction task: given drug-treated source (T~cell) profiles and DMSO-treated target cells, predict the distribution of drug-treated target cells under each of the 143 active drugs, separately for NK, B, and Myeloid cell types. Models are run independently per donor (no cross-donor pooling) and evaluated against the ground-truth drug-treated target cells in the same donor.
+
+\subsection{Cell-Level Cross-Cell-Type Pipeline}
+\label{app:cellmatch}
+
+This section gives end-to-end input/output, normalisation, and evaluation details for the four cell-level models (TabICL, CatBoost, TabPFN with OT cell matching, and STACK).
+
+\paragraph{Tabular cell-match models (TabICL / TabPFN / CatBoost).} Implementations live in \texttt{src/ops\_multi\_modal/models/transcriptomics/\{tabicl,tabpfn,catboost\}\_cellmatch.py}; all three share the same pipeline and differ only in the per-PCA-component regressor:
+\begin{enumerate}
+\item \textbf{Input.} A single log-normalised donor file \texttt{\{Donor\}\_hvg2k.h5ad}. We extract three cell populations: \emph{source control} ($S^{\mathrm{ctrl}}$, T~cells with DMSO), \emph{source drug} ($S^{d}$, T~cells with each of the 143 active drugs), and \emph{target control} ($T^{\mathrm{ctrl}}_c$, DMSO cells of each target type $c\in\{\text{NK},\text{B},\text{Myeloid}\}$).
+\item \textbf{Shared PCA.} For each target cell type $c$, fit \texttt{sklearn.decomposition.PCA} with $k=50$ components on the row-stacked matrix $[S^{\mathrm{ctrl}};\, T^{\mathrm{ctrl}}_c]$; project all three populations plus $S^{d}$ into the same $k$-dim subspace.
+\item \textbf{OT cell matching.} Compute the $|S^{\mathrm{ctrl}}| \times |T^{\mathrm{ctrl}}_c|$ squared-Euclidean cost matrix in PCA space (normalised by its max for numerical stability), solve exact OT via POT's \texttt{ot.emd} under uniform marginals, and extract the nonzero entries as source-target index pairs. If $|S^{\mathrm{ctrl}}|$ exceeds 2{,}000, we subsample source cells uniformly (seed~42) before forming the cost matrix.
+\item \textbf{Per-component regression.} Let $X\in\mathbb{R}^{N\times k}$ be matched source-control PCA scores and $Y\in\mathbb{R}^{N\times k}$ matched target-control PCA scores. Standardise $X$ with a \texttt{StandardScaler}. Then:
+\begin{itemize}
+  \item \textbf{TabICL} (\texttt{tabicl.TabICLRegressor}, \texttt{tabicl-regressor-v2-20260212}): fits one regressor per output component ($j=1,\dots,k$) with KV-cache enabled for efficient reuse across components; 16~estimators, robust normalisation, outlier threshold 3.5.
+  \item \textbf{TabPFN} (\texttt{tabpfn.TabPFNRegressor}): identical per-component loop with 8~estimators, softmax temperature 0.9.
+  \item \textbf{CatBoost} (\texttt{catboost.CatBoostRegressor}, \texttt{loss=MultiRMSE}): a single model predicting all $k$ components jointly; 1{,}000 iterations, depth 6, $\ell_2$ leaf reg 3.0.
+\end{itemize}
+\item \textbf{Prediction \& inverse PCA.} Apply the fitted regressor to PCA-projected source-drug cells to obtain target PCA scores, then invert the PCA transform to get log-normalised expression over 2k HVGs.
+\item \textbf{Output.} One HDF5 per drug, with rows concatenated across the three target cell types; \texttt{obs} carries \texttt{predicted\_cell\_type} and \texttt{sm\_name}; \texttt{X} stores log-normalised predicted expression (clipped at~0) in a sparse matrix over 2k genes.
+\end{enumerate}
+
+Two variants are reported: \textbf{OT matching} (the default, as above) and a \textbf{nearest-neighbour (NN) matching} ablation that replaces step~3 with sklearn's 1-NN between source and target control cells in the same PCA space. All other steps are identical.
+
+\paragraph{STACK foundation model.} We run the STACK \texttt{bc\_large\_aligned} checkpoint via the \texttt{stack-generation} command-line binary \citep{Dong2026.01.09.698608} with:
+\begin{itemize}
+\item \textbf{Context} \texttt{\{Donor\}\_hvg2k\_context.h5ad}: raw counts from source (T~cell) cells across all drugs.
+\item \textbf{Test} \texttt{\{Donor\}\_hvg2k\_test.h5ad}: raw counts from DMSO-treated target cells (NK, B, Myeloid).
+\item \textbf{Gene list} \texttt{basecount\_1000per\_15000max.pkl}: STACK's fixed 15{,}012-gene vocabulary. The intersection with the 2k HVG panel is what ultimately enters the evaluation.
+\item \textbf{Split column} \texttt{sm\_name}: instructs STACK to generate one output per drug.
+\end{itemize}
+STACK performs zero-shot in-context generation: for each drug $d$ it uses the source-drug and source-control cells as context and the target DMSO cells as the conditioning target, producing raw-count predictions for the target population under drug $d$. The output is written as one HDF5 per drug, with raw counts across the STACK vocabulary; rows inherit cell-type annotations from the test file. At evaluation time we log-normalise STACK outputs (\texttt{normalize\_total(1e4)+log1p}) and intersect their variable names with the 2k HVG panel so that all models are compared on an identical gene set.
+
+\paragraph{Normalisation summary.}
+\begin{itemize}
+  \item \emph{Input to tabular models:} log-normalised counts (already stored on disk).
+  \item \emph{Input to STACK:} raw counts.
+  \item \emph{Regression target (tabular models):} log-normalised target-control PCA scores.
+  \item \emph{Output written to disk (tabular models):} log-normalised expression, 2k genes.
+  \item \emph{Output written to disk (STACK):} raw counts, 15{,}012 genes.
+  \item \emph{Common representation at eval time:} log-normalised, intersected to the shared gene set.
+\end{itemize}
+
+\paragraph{Cell-eval protocol.} Evaluation is performed with the \texttt{cell-eval} library's \texttt{MetricsEvaluator} running with the \texttt{full} profile (CPU, 16 threads). For each (donor, target cell type) pair we pair the predicted AnnData with the real drug-treated target cells from the same donor, restrict both to the intersection of variable names, filter to the intersection of drugs actually predicted, and compute all metrics per drug. We report mean $\pm$ SEM across 3 donors $\times$ 3 target cell types (Table~\ref{tab:cell_eval_openproblems}). The subsampled context-cell-count sweep (Figure~\ref{fig:context_sweep}) uses the same pipeline with reduced source populations at fractions $\{0.1, 0.25, 0.5, 0.75, 1.0\}$ and PCA $k=50$.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -262,20 +319,27 @@ All pseudobulk and CD4 experiments were run on a single NVIDIA A100 GPU (80\,GB)
   \label{fig:modality_loo}
 \end{figure}
 
-\begin{table}[h]
-\caption{Optimal-transport (OT) vs nearest-neighbor (NN) cell matching on HVG (5k genes). Mean across 3 donors $\times$ 3 cell types. OT matching consistently outperforms NN across all metrics and both models.}
-\label{tab:ot_vs_nn}
-\centering
-\small
-\begin{tabular}{lcccccc}
-\toprule
-Model & Pearson $\Delta$$\uparrow$ & DE Spearman$\uparrow$ & Direction$\uparrow$ & DE Recall$\uparrow$ & Discrim.$\uparrow$ & E-distance$\uparrow$ \\
-\midrule
-TabICL (OT) & \textbf{0.519} & \textbf{0.632} & \textbf{0.375} & \textbf{0.730} & \textbf{0.764} & \textbf{0.489} \\
-TabICL (NN) & 0.434 & 0.579 & 0.339 & 0.701 & 0.725 & 0.424 \\
-\midrule
-CatBoost (OT) & \textbf{0.507} & \textbf{0.603} & \textbf{0.367} & \textbf{0.750} & \textbf{0.732} & \textbf{0.411} \\
-CatBoost (NN) & 0.417 & 0.490 & 0.326 & 0.658 & 0.668 & 0.400 \\
-\bottomrule
-\end{tabular}
-\end{table}
+\input{tables/ot_vs_nn}
+
+\subsection{Robustness to support-set composition}
+\label{app:supportset}
+
+The in-context performance of TFMs depends on both the \emph{size} and the \emph{composition} of the support set. We designed a controlled ablation on three Perturb-seq datasets (Nadig HepG2, Nadig Jurkat, Replogle RPE1 Essential) and both TFMs (TabICL, TabPFN) to test how sensitive the models are to which training perturbations are kept in context.
+
+\paragraph{Design.} For every (model, dataset, fold) we subsample the training perturbations to $\text{pct\_train} \in \{0.25, 0.5, 0.75\}$ using two strategies:
+\begin{itemize}
+  \item \textbf{Random}: uniform sample with a fixed seed (42). The same seed is used across folds so that fold-to-fold variance reflects data, not sampling.
+  \item \textbf{FPS (farthest-point sampling on pseudobulk effect vectors)}: for each perturbation $p$ in the training split we form the effect vector $e_p = \bar{x}_p - \bar{x}_{\mathrm{ctrl}}$, reduce to 16 PCs, seed with the perturbation of largest $\|e_p\|$, then greedily add $\arg\max_p \min_{q\in S}\|e_p-e_q\|_2$ until $|S|=\lceil \text{pct\_train}\cdot |\mathrm{train}| \rceil$. Deterministic given (fold, pct).
+\end{itemize}
+FPS explicitly maximises coverage of the response manifold; comparing it against random quantifies whether a diversity-aware selection strategy improves in-context prediction. The 100\% baseline is the full training set, reused from the pseudobulk headline sweep (no rerun). We run 5 folds per configuration, giving $6 \text{ (model,dataset)} \times 2 \text{ strategies} \times 3 \text{ pcts} \times 5 \text{ folds} = 180$ runs, plus 30 baseline runs.
+
+\paragraph{Results.} TabICL and TabPFN are essentially invariant to the choice of support-set composition at every fraction we tested. Across all 36 (model, dataset, pct) cells the FPS and random curves overlap within SEM (Table~\ref{tab:supportset_ablation}, Figure~\ref{fig:supportset_ablation}), and fold-level cosine(top-20 DE) agrees across arms to within $10^{-3}$. Both strategies degrade gracefully with reduced context size: at 75\% of the training pool both TFMs sit within one SEM of the 100\% baseline on all three datasets, and even at 25\% they retain most of the full-context signal. We interpret this as \textbf{robustness to support-set composition}: the curated Perturb-seq training pools are already diverse enough that uniform sampling captures the response manifold as effectively as a diversity-aware selection, so practitioners can subsample the context for speed or memory without sacrificing quality, and no manifold-aware curation step is required to reach near-full performance.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\linewidth]{figures/supportset_ablation.pdf}
+  \caption{Support-set ablation: cosine similarity (top-20 DE) vs fraction of training perturbations on 3 Perturb-seq datasets $\times$ 2 TFMs. Random (grey circles) and FPS (blue triangles) overlap at every fraction; the red square shows the 100\% baseline. Error bars are SEM across 5 folds.}
+  \label{fig:supportset_ablation}
+\end{figure}
+
+\input{tables/supportset_ablation}

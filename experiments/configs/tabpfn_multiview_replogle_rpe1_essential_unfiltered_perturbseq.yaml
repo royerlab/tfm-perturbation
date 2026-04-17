@@ -18,7 +18,7 @@ model:
   concat_modality_features: true
   x_pca_n_components: 64
   tabpfn_regressor:
-    n_estimators: 16
+    n_estimators: 8
 
 logger:
   project: presage_final_perturbseq

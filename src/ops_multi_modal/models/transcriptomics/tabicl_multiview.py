@@ -58,6 +58,7 @@ TABICL_REGRESSOR_DEFAULTS: dict[str, Any] = {
 _VALID_DECOMPOSITIONS = {"pca", "ica", "nmf", "none"}
 _VALID_CROSS_DECOMPOSITIONS = {"none", "pls", "cca"}
 _VALID_ICA_ALGORITHMS = {"parallel", "deflation"}
+_VALID_TRAIN_SELECTIONS = {"random", "fps_effect"}
 _VALID_ICA_FUNS = {"logcosh", "exp", "cube"}
 
 
@@ -824,48 +825,35 @@ def _build_coexpression_feature_map(
     control_label: str,
     n_components: int = 64,
     target_gene_col: np.ndarray | None = None,
+    ntc_matrix: np.ndarray | None = None,
 ) -> dict[str, np.ndarray]:
-    """Compute gene co-expression PCA embedding from training data.
+    """Compute gene co-expression PCA embedding used as a modality feature.
 
-    Transposes the training logFC matrix to (genes x perturbations), applies PCA
-    to get a low-dimensional embedding per gene, then maps each perturbation to
-    its target gene's embedding.  This guarantees 100% perturbation coverage.
-
-    Parameters
-    ----------
-    gene_matrix
-        (n_perturbations, n_genes) logFC matrix.
-    gene_names
-        Gene names (var_names), length n_genes.
-    pert_labels
-        Perturbation labels, length n_perturbations.
-    gene_index
-        {perturbation_name: row_index} mapping.
-    fold_splits
-        Split dict with "train"/"val"/"test" keys.
-    control_label
-        Control perturbation label.
-    n_components
-        PCA components for gene embeddings.
-    target_gene_col
-        Optional array mapping each perturbation to its target gene name.
-        Falls back to matching perturbation name against gene_names.
+    Runs PCA on the transpose of a (samples x genes) matrix to obtain a
+    low-dimensional embedding per gene, then maps each perturbation to its
+    target gene's embedding.  By default the source is the training logFC
+    matrix.  When ``ntc_matrix`` is provided, PCA is run on the NTC pseudobulk
+    instead (unperturbed baseline co-expression).
     """
     from sklearn.decomposition import PCA as _PCA
 
-    # Use only training perturbations for co-expression computation
-    train_set = {
-        normalize_perturbation_label(p, control_label) for p in fold_splits["train"]
-    }
-    train_mask = np.array(
-        [p in train_set and p != control_label for p in pert_labels]
-    )
-    train_matrix = gene_matrix[train_mask]
+    if ntc_matrix is not None:
+        source_matrix = ntc_matrix
+        source_desc = f"ntc_pseudobulk (n_samples={ntc_matrix.shape[0]})"
+    else:
+        train_set = {
+            normalize_perturbation_label(p, control_label)
+            for p in fold_splits["train"]
+        }
+        train_mask = np.array(
+            [p in train_set and p != control_label for p in pert_labels]
+        )
+        source_matrix = gene_matrix[train_mask]
+        source_desc = f"train_logfc (n_samples={source_matrix.shape[0]})"
 
-    # Gene co-expression: PCA on transposed matrix (genes x train_perturbations)
-    n_comp = min(n_components, train_matrix.shape[0], train_matrix.shape[1])
+    n_comp = min(n_components, source_matrix.shape[0], source_matrix.shape[1])
     pca = _PCA(n_components=n_comp)
-    gene_embeddings = pca.fit_transform(train_matrix.T)  # (n_genes, n_comp)
+    gene_embeddings = pca.fit_transform(source_matrix.T)  # (n_genes, n_comp)
 
     gene_emb_dict = {name: gene_embeddings[i] for i, name in enumerate(gene_names)}
 
@@ -883,8 +871,9 @@ def _build_coexpression_feature_map(
             feature_map[pert] = gene_emb_dict[target].astype(np.float32)
 
     log.info(
-        "[coexpression] Built feature map: %d/%d perturbations mapped, "
+        "[coexpression] Built feature map from %s: %d/%d perturbations mapped, "
         "n_components=%d, explained_variance=%.3f",
+        source_desc,
         len(feature_map),
         len(pert_labels) - 1,
         n_comp,
@@ -1141,6 +1130,7 @@ class TabICLMultiviewModel(BaseModel):
         concat_modality_features: bool = False,
         concat_impute_missing: bool = True,
         use_coexpression_embedding: bool = False,
+        coexpression_source: str = "train_logfc",
         scale_representation: bool = True,
         scale_genes: bool = True,
         fusion_weighting_mode: str = "none",
@@ -1162,6 +1152,7 @@ class TabICLMultiviewModel(BaseModel):
         strict_split_checks: bool = True,
         pct_train: float = 1.0,
         pct_train_seed: int = 42,
+        train_selection: str = "random",
     ) -> None:
         super().__init__(modality=modality)
         self.split_json_path = (
@@ -1209,6 +1200,12 @@ class TabICLMultiviewModel(BaseModel):
         self.concat_modality_features = bool(concat_modality_features)
         self.concat_impute_missing = bool(concat_impute_missing)
         self.use_coexpression_embedding = bool(use_coexpression_embedding)
+        coexpression_source = str(coexpression_source).lower()
+        if coexpression_source not in {"train_logfc", "ntc_controls"}:
+            raise ValueError(
+                "coexpression_source must be one of {'train_logfc', 'ntc_controls'}."
+            )
+        self.coexpression_source = coexpression_source
         self.scale_representation = bool(scale_representation)
         self.scale_genes = bool(scale_genes)
         fusion_weighting_mode = str(fusion_weighting_mode).lower()
@@ -1288,6 +1285,12 @@ class TabICLMultiviewModel(BaseModel):
         self.strict_split_checks = bool(strict_split_checks)
         self.pct_train = float(pct_train)
         self.pct_train_seed = int(pct_train_seed)
+        train_selection = str(train_selection).lower()
+        if train_selection not in _VALID_TRAIN_SELECTIONS:
+            raise ValueError(
+                f"train_selection must be one of {_VALID_TRAIN_SELECTIONS}"
+            )
+        self.train_selection = train_selection
         self._last_run_payload: dict[str, Any] | None = None
 
     @staticmethod
@@ -1435,6 +1438,58 @@ class TabICLMultiviewModel(BaseModel):
             )
         return adata
 
+    def _extract_ntc_matrix(self, adata: ad.AnnData) -> np.ndarray:
+        """Return NTC (control) rows as a dense (n_ntc, n_genes) matrix."""
+        pert_col = adata.obs[self.perturbation_key].astype(str)
+        mask = (pert_col == self.control_label).to_numpy()
+        if not mask.any():
+            raise ValueError(
+                f"coexpression_source='ntc_controls' requires control rows "
+                f"labeled '{self.control_label}' in AnnData."
+            )
+        return to_dense_float32(adata[mask].X)
+
+    def _fps_select(
+        self,
+        train_labels: list[str],
+        gene_matrix: np.ndarray,
+        gene_index: Mapping[str, int],
+        n_keep: int,
+        n_pca: int = 16,
+    ) -> list[str]:
+        """Farthest-point sampling on pseudobulk effect vectors."""
+        if n_keep >= len(train_labels):
+            return sorted(train_labels)
+        effects = np.vstack(
+            [gene_matrix[gene_index[p]] for p in train_labels]
+        ).astype(np.float32)
+        max_pca = min(int(n_pca), effects.shape[0] - 1, effects.shape[1])
+        if max_pca >= 2:
+            effects_scaled = StandardScaler().fit_transform(effects)
+            effects_reduced = PCA(
+                n_components=max_pca, random_state=42
+            ).fit_transform(effects_scaled)
+        else:
+            effects_reduced = effects
+        norms = np.linalg.norm(effects_reduced, axis=1)
+        first_idx = int(np.argmax(norms))
+        selected_mask = np.zeros(len(train_labels), dtype=bool)
+        selected_mask[first_idx] = True
+        min_dists = np.linalg.norm(
+            effects_reduced - effects_reduced[first_idx], axis=1
+        )
+        for _ in range(n_keep - 1):
+            masked = np.where(selected_mask, -np.inf, min_dists)
+            next_idx = int(np.argmax(masked))
+            selected_mask[next_idx] = True
+            new_dists = np.linalg.norm(
+                effects_reduced - effects_reduced[next_idx], axis=1
+            )
+            min_dists = np.minimum(min_dists, new_dists)
+        return sorted(
+            [train_labels[i] for i in range(len(train_labels)) if selected_mask[i]]
+        )
+
     def _fit_single_modality(
         self,
         modality_name: str,
@@ -1462,13 +1517,21 @@ class TabICLMultiviewModel(BaseModel):
         )
         train_labels = split_labels["train"]
         if self.pct_train < 1.0:
-            rng = np.random.RandomState(self.pct_train_seed)
             n_keep = max(1, int(len(train_labels) * self.pct_train))
-            train_labels = sorted(rng.choice(train_labels, size=n_keep, replace=False))
+            if self.train_selection == "fps_effect":
+                train_labels = self._fps_select(
+                    train_labels, gene_matrix, gene_index, n_keep
+                )
+            else:
+                rng = np.random.RandomState(self.pct_train_seed)
+                train_labels = sorted(
+                    rng.choice(train_labels, size=n_keep, replace=False)
+                )
             log.info(
-                "[TabICL][%s] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                "[TabICL][%s] pct_train=%.2f (%s): subsampled %d -> %d train perturbations",
                 modality_name,
                 self.pct_train,
+                self.train_selection,
                 len(split_labels["train"]),
                 len(train_labels),
             )
@@ -2230,6 +2293,11 @@ class TabICLMultiviewModel(BaseModel):
                     if "target_gene" in adata_logfc.obs.columns
                     else None
                 )
+                ntc_matrix = (
+                    self._extract_ntc_matrix(adata)
+                    if self.coexpression_source == "ntc_controls"
+                    else None
+                )
                 feature_maps["gex_coexpression"] = _build_coexpression_feature_map(
                     gene_matrix=gene_matrix,
                     gene_names=gene_names,
@@ -2239,6 +2307,7 @@ class TabICLMultiviewModel(BaseModel):
                     control_label=self.control_label,
                     n_components=self.x_pca_n_components,
                     target_gene_col=target_gene_col,
+                    ntc_matrix=ntc_matrix,
                 )
             concat_tables = self._fit_concatenated(
                 feature_maps=feature_maps,

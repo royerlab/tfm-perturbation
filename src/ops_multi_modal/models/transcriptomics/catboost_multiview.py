@@ -84,6 +84,7 @@ class CatBoostMultiviewModel(BaseModel):
         concat_modality_features: bool = False,
         concat_impute_missing: bool = True,
         use_coexpression_embedding: bool = False,
+        coexpression_source: str = "train_logfc",
         fusion_weighting_mode: str = "none",
         stacking_alpha: float = 1.0,
         uncertainty_weight_epsilon: float = 1e-8,
@@ -121,6 +122,12 @@ class CatBoostMultiviewModel(BaseModel):
         self.concat_modality_features = bool(concat_modality_features)
         self.concat_impute_missing = bool(concat_impute_missing)
         self.use_coexpression_embedding = bool(use_coexpression_embedding)
+        coexpression_source = str(coexpression_source).lower()
+        if coexpression_source not in {"train_logfc", "ntc_controls"}:
+            raise ValueError(
+                "coexpression_source must be one of {'train_logfc', 'ntc_controls'}."
+            )
+        self.coexpression_source = coexpression_source
         fusion_weighting_mode = str(fusion_weighting_mode).lower()
         valid_modes = {
             "none", "global", "variance_modulated", "ridge_stacking", "lasso_stacking",
@@ -231,6 +238,17 @@ class CatBoostMultiviewModel(BaseModel):
                 f"Control label '{self.control_label}' missing in provided AnnData."
             )
         return adata
+
+    def _extract_ntc_matrix(self, adata: ad.AnnData) -> np.ndarray:
+        """Return NTC (control) rows as a dense (n_ntc, n_genes) matrix."""
+        pert_col = adata.obs[self.perturbation_key].astype(str)
+        mask = (pert_col == self.control_label).to_numpy()
+        if not mask.any():
+            raise ValueError(
+                f"coexpression_source='ntc_controls' requires control rows "
+                f"labeled '{self.control_label}' in AnnData."
+            )
+        return to_dense_float32(adata[mask].X)
 
     # ------------------------------------------------------------------
     # Per-modality fitting: CatBoost with MultiRMSE
@@ -726,6 +744,11 @@ class CatBoostMultiviewModel(BaseModel):
                     if "target_gene" in adata_logfc.obs.columns
                     else None
                 )
+                ntc_matrix = (
+                    self._extract_ntc_matrix(adata)
+                    if self.coexpression_source == "ntc_controls"
+                    else None
+                )
                 feature_maps["gex_coexpression"] = _build_coexpression_feature_map(
                     gene_matrix=gene_matrix,
                     gene_names=gene_names,
@@ -735,6 +758,7 @@ class CatBoostMultiviewModel(BaseModel):
                     control_label=self.control_label,
                     n_components=self.x_pca_n_components,
                     target_gene_col=target_gene_col,
+                    ntc_matrix=ntc_matrix,
                 )
             fused = self._fit_concatenated(
                 feature_maps=feature_maps,

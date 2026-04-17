@@ -1,78 +1,115 @@
 \section{Background}
 \label{sec:background}
 
-\subsection{Problem formulation}
+\subsection{Perturbation prediction as regression}
 \label{sec:problem}
 
-We consider the task of predicting the transcriptomic response of cells to genetic perturbations. Let $\mathbf{X} \in \mathbb{R}^{N \times G}$ denote a gene expression matrix with $N$ cells and $G$ genes, and let $p \in \mathcal{P}$ denote a perturbation from a set of perturbations $\mathcal{P}$. We distinguish two prediction granularities:
+Perturbation prediction can be formulated at multiple biological scales. At the \emph{cell level}, given drug-treated source cells and untreated target cells of a different type, the goal is to predict what drug-treated target cells look like. At the \emph{pseudobulk level}, given aggregated treatment effects for training perturbations, the goal is to predict the treatment effect for held-out perturbations. At the \emph{organism level}, the target may be a non-expression readout such as cell type composition.
 
-\paragraph{Pseudobulk prediction.} For each perturbation $p$, we aggregate cells sharing that perturbation into a mean expression profile $\bar{\mathbf{x}}_p \in \mathbb{R}^{G}$. The task is to predict $\bar{\mathbf{x}}_p$ for held-out perturbations given the pseudobulk profiles of training perturbations and the corresponding control profile $\bar{\mathbf{x}}_{\text{ctrl}}$.
-
-\paragraph{Cell-level prediction.} Given a set of control cells $\{\mathbf{x}_i^{\text{ctrl}}\}_{i=1}^{n}$ and a perturbation $p$, the goal is to predict a distribution of perturbed single-cell profiles $\{\hat{\mathbf{x}}_j^{p}\}_{j=1}^{m}$ that captures both the mean shift and the cell-to-cell variability induced by the perturbation.
-
-\subsection{Per-modality regression with TabICL}
-\label{sec:tabicl}
-
-Our approach treats perturbation prediction as a standard tabular regression problem. The pipeline consists of three steps:
-
-\paragraph{Step 1: Dimensionality reduction.} We apply PCA to the gene expression matrix, projecting from $G$ genes to $d$ principal components ($d \ll G$, typically $d = 50$). Let $\mathbf{W} \in \mathbb{R}^{G \times d}$ denote the PCA projection matrix fitted on the training data. The reduced representation for perturbation $p$ is $\mathbf{z}_p = \mathbf{W}^{\top} \bar{\mathbf{x}}_p \in \mathbb{R}^d$.
-
-\paragraph{Step 2: Per-component TabICL regression.} We treat each principal component $k \in \{1, \ldots, d\}$ as an independent regression target. For each component, we construct a tabular dataset where rows correspond to training perturbations, features are derived from perturbation metadata (e.g., gene identity encodings), and the target is the $k$-th principal component value. TabICLv2 \citep{Qu2026-oa} performs in-context learning by conditioning on the full training set presented as context and predicting the target for held-out perturbations in a single forward pass, without any gradient-based fine-tuning.
-
-\paragraph{Step 3: Inverse PCA reconstruction.} The predicted principal component vector $\hat{\mathbf{z}}_p \in \mathbb{R}^d$ is mapped back to gene space via $\hat{\bar{\mathbf{x}}}_p = \mathbf{W} \hat{\mathbf{z}}_p$.
-
-This per-modality approach---running TabICL independently on each principal component---avoids the need for multi-output regression and naturally decomposes the high-dimensional prediction task into manageable subproblems.
-
-\subsection{Baseline models}
-\label{sec:baselines}
-
-We compare against the following baselines:
-
-\paragraph{CatBoost.} Gradient-boosted decision trees trained per principal component, mirroring the TabICL pipeline but replacing the in-context learner with a conventional supervised model. CatBoost serves as a strong tabular baseline without foundation-model pretraining.
-
-\paragraph{PRESAGE.} A conditional generative model for perturbation prediction that learns a mapping from control to perturbed expression profiles conditioned on perturbation embeddings. PRESAGE operates in the full gene expression space and is evaluated using its native evaluation suite.
-
-\paragraph{STACK.} A single-cell foundation model trained on 149 million human cells using tabular attention \citep{Dong2026.01.09.698608}. STACK performs in-context learning at the cell level, generating representations for each cell informed by its cellular context. We evaluate STACK in the cell-level prediction setting.
-
-\paragraph{scGPT and scLAMBDA.} Single-cell transformer models pretrained on large-scale transcriptomic atlases. Both are fine-tuned on each benchmark dataset following their respective recommended protocols.
-
-\paragraph{Prophet.} A Transformer-based model for predicting cellular responses to perturbations. % TODO: add Prophet bib entry
-Prophet decomposes experiments into intervention, cell state, and phenotype embeddings, processes them through a multi-head Transformer encoder, and regresses on the target readout. We evaluate Prophet on the zebrafish composition prediction task, providing custom embeddings derived from gene-level SVD (300 components), pseudobulk HVG profiles (300 genes), and control cell type proportions per timepoint.
-
-\paragraph{Mean baseline.} Predicts the mean training treatment effect for every test perturbation, serving as a negative control.
-
-\paragraph{Bootstrap baseline.} An oracle upper bound that resamples cells from each held-out perturbation's own observed cells and recomputes the pseudobulk treatment effect from the resample, estimating the experimental noise floor (see Appendix~\ref{app:bootstrap} for details).
+Specialized models (PRESAGE, scGPT, scLAMBDA, STACK, Prophet) address these tasks through domain-specific architectures that operate in the full gene space, jointly predicting all output dimensions through \emph{multi-output regression}. Tabular foundation models (TFMs), by contrast, are \emph{univariate regressors}: they predict a single scalar target from a feature vector and a labeled context set. Below we describe how we adapt TFMs to each setting.
 
 \subsection{Cell-level prediction via optimal-transport matching}
 \label{sec:ot}
 
-TabICL operates at the pseudobulk level, producing a single predicted mean profile per perturbation. To generate cell-level predictions, we introduce an optimal-transport (OT) matching procedure that assigns predicted mean shifts to individual control cells.
+In the cell-level setting, the goal is to predict single-cell expression profiles for a target cell type given drug-treated source cells and untreated target cells. TFMs serve as componentwise regressors, where each context row is an \emph{individual cell}.
 
-Given a predicted pseudobulk shift $\hat{\boldsymbol{\delta}}_p = \hat{\bar{\mathbf{x}}}_p - \bar{\mathbf{x}}_{\text{ctrl}}$ and a set of control cells $\{\mathbf{x}_i^{\text{ctrl}}\}_{i=1}^{n}$, a na\"{i}ve approach would simply add $\hat{\boldsymbol{\delta}}_p$ to each control cell. However, this fails to capture the heterogeneity of perturbation responses across cells.
-
-Instead, we solve an optimal-transport problem to find a coupling between control cells and cells from a reference perturbation population that preserves cell-to-cell structure. Specifically, we compute the OT plan $\boldsymbol{\pi}^{*}$ between the control cell distribution and the predicted perturbed distribution, using the squared Euclidean distance in PCA space as the ground cost. The matched control cells are then shifted according to their individualized transport vectors, yielding a distribution of predicted perturbed cells:
+\paragraph{Cell matching.}
+Let $\mathbf{S}_{\text{ctrl}} \in \mathbb{R}^{n_s \times G}$ denote source (e.g., T cell) control cells and $\mathbf{T}_{\text{ctrl}} \in \mathbb{R}^{n_t \times G}$ denote target (e.g., NK cell) control cells. We fit PCA on the pooled control cells to obtain a shared embedding space $\mathbb{R}^{d}$. We then solve an optimal-transport problem between the source and target control distributions in PCA space, computing a transport plan $\boldsymbol{\pi}^*$ that pairs source cells with target cells based on transcriptomic similarity:
 \begin{equation}
-    \hat{\mathbf{x}}_i^{p} = \mathbf{x}_i^{\text{ctrl}} + \boldsymbol{T}_{\boldsymbol{\pi}^{*}}(\mathbf{x}_i^{\text{ctrl}}),
+    \boldsymbol{\pi}^* = \arg\min_{\boldsymbol{\pi} \in \Pi(\mathbf{a}, \mathbf{b})} \sum_{i,j} \pi_{ij} \| \mathbf{s}_i - \mathbf{t}_j \|^2,
 \end{equation}
-where $\boldsymbol{T}_{\boldsymbol{\pi}^{*}}$ denotes the barycentric transport map derived from $\boldsymbol{\pi}^{*}$.
+where $\Pi(\mathbf{a}, \mathbf{b})$ is the set of transport plans with uniform marginals. This yields $n$ matched pairs $\{(\mathbf{s}_i, \mathbf{t}_{\sigma(i)})\}$, where $\sigma$ is the assignment derived from $\boldsymbol{\pi}^*$.
 
-\subsection{Evaluation metrics}
+\paragraph{Componentwise cell-level regression.}
+The matched control pairs define the training data for the TFM. Let $\mathbf{s}_i^{\text{pca}} \in \mathbb{R}^{d}$ and $\mathbf{t}_{\sigma(i)}^{\text{pca}} \in \mathbb{R}^{d}$ be the PCA projections of matched source and target control cells. For each PCA component $k$:
+\begin{equation}
+    \mathcal{D}_k^{\text{cell}} = \bigl\{(\mathbf{s}_i^{\text{pca}}, \; t_{\sigma(i),k}^{\text{pca}}) : i = 1, \ldots, n \bigr\},
+\end{equation}
+where each row is a single cell and the target is the $k$-th PCA component of the matched target cell. The TFM learns a mapping from source to target cell space using these pairs as context. At test time, drug-treated source cells $\{\mathbf{s}_j^{\text{drug}}\}$ are projected to PCA space and passed through the TFM:
+\begin{equation}
+    \hat{t}_{j,k} = \text{TFM}(\mathbf{s}_j^{\text{drug,pca}} \mid \mathcal{D}_k^{\text{cell}}).
+\end{equation}
+Repeating for all $k$ and applying inverse PCA yields predicted drug-treated target cell profiles $\hat{\mathbf{t}}_j \in \mathbb{R}^G$. This produces a \emph{distribution} of predicted cells (one per source drug cell), capturing cell-to-cell heterogeneity. The context set here contains ${\sim}2{,}000$--$5{,}000$ matched cell pairs.
+
+\subsection{Pseudobulk prediction via componentwise regression}
+\label{sec:pseudobulk_pipeline}
+
+At the pseudobulk level, we predict perturbation-level treatment effects. For each perturbation $p$, aggregating cells yields $\boldsymbol{\delta}_p \in \mathbb{R}^G$ (perturbed mean minus control mean). We decompose the $G$-dimensional target into $d_y$ independent scalar regressions via PCA, where each context row is a \emph{perturbation}.
+
+\paragraph{Output decomposition.}
+Let $\boldsymbol{\Delta} \in \mathbb{R}^{K_{\text{train}} \times G}$ be the matrix of training treatment effects. We fit PCA to obtain $\mathbf{W}_y \in \mathbb{R}^{G \times d_y}$ ($d_y \ll G$, typically 128) and project each perturbation's response: $\mathbf{z}_p = \mathbf{W}_y^\top \boldsymbol{\delta}_p \in \mathbb{R}^{d_y}$.
+
+\paragraph{Perturbation features.}
+Each perturbation $p$ is represented by a feature vector $\mathbf{x}_p \in \mathbb{R}^{d_x}$, constructed from one or more embedding modalities. In the \emph{single-modality} setting, features are derived from gene co-expression: we transpose the training treatment effect matrix to $\mathbb{R}^{G \times K_{\text{train}}}$, apply PCA to obtain gene-level embeddings $\mathbf{E} \in \mathbb{R}^{G \times d_x}$, and look up the embedding of each perturbation's target gene: $\mathbf{x}_p = \mathbf{E}_{g(p)}$, where $g(p)$ is the gene targeted by perturbation $p$. In the \emph{multi-modal} setting, multiple embedding sources (gene co-expression, protein interaction networks, pathway memberships, etc.) are each independently PCA-projected and concatenated into a single feature vector per perturbation.
+
+\paragraph{Componentwise in-context learning.}
+For each output component $k \in \{1, \ldots, d_y\}$, we form a tabular dataset:
+\begin{equation}
+    \mathcal{D}_k = \bigl\{(\mathbf{x}_p, \; z_{p,k}) : p \in \mathcal{P}_{\text{train}} \bigr\},
+\end{equation}
+where $\mathbf{x}_p \in \mathbb{R}^{d_x}$ is the feature vector and $z_{p,k} \in \mathbb{R}$ is the $k$-th principal component of the treatment effect. Each row is a perturbation; the context set typically contains ${\sim}50$--$500$ rows. The TFM predicts the target for a query perturbation in a single forward pass:
+\begin{equation}
+    \hat{z}_{q,k} = \text{TFM}(\mathbf{x}_q \mid \mathcal{D}_k),
+    \label{eq:tfm_predict}
+\end{equation}
+without any gradient update---the pretrained weights are frozen. This is repeated independently for each $k$, yielding $\hat{\mathbf{z}}_q \in \mathbb{R}^{d_y}$, which is reconstructed via $\hat{\boldsymbol{\delta}}_q = \mathbf{W}_y \hat{\mathbf{z}}_q \in \mathbb{R}^G$.
+
+The full pipeline thus makes $d_y$ TFM calls, each on a small tabular dataset (${\sim}100$ rows, ${\sim}64$ features, 1 target)---the regime where prior-fitted networks excel \citep{Hollmann2025}.
+
+\paragraph{Unifying observation.}
+The TFM architecture and inference mechanism are identical across all settings---only the semantics of rows and features differ (Table~\ref{tab:tfm_settings}).
+
+\begin{table}[t]
+\caption{TFM input structure across the three evaluation settings. In all cases, the TFM receives a context set of (feature vector, scalar target) pairs and predicts the target for a query, repeated independently per output component.}
+\label{tab:tfm_settings}
+\centering
+\footnotesize
+\begin{tabular}{lccc}
+\toprule
+ & Cell-level & Pseudobulk & Zebrafish \\
+\midrule
+Context row = & cell & perturbation & (pert, timepoint, cell type) \\
+Rows per context & 2{,}000--5{,}000 & 50--500 & ${\sim}7{,}000$ \\
+Features & PCA of expression & gene embeddings & concat. embeddings \\
+Feature dim ($d_x$) & 100 & 64--128 & 699 \\
+Target & 1 PC of target cell & 1 PC of treatment effect & cell type proportion \\
+TFM calls & $d$ (${\sim}100$) & $d_y$ (${\sim}128$) & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Baseline models}
+\label{sec:baselines}
+
+\paragraph{CatBoost.} Gradient-boosted trees using the identical pipeline (PCA, per-component regression, reconstruction) as TabICL, isolating the TFM's pretrained in-context learning from the decomposition strategy.
+
+\paragraph{PRESAGE.} A conditional generative model that maps control to perturbed expression conditioned on perturbation embeddings, operating in the full gene space.
+
+\paragraph{STACK.} A single-cell foundation model (149M cells) using tabular attention \citep{Dong2026.01.09.698608}, performing zero-shot in-context learning at the cell level.
+
+\paragraph{scGPT and scLAMBDA.} Single-cell transformers fine-tuned on each benchmark dataset.
+
+\paragraph{Prophet.} A Transformer for perturbation prediction \citep{Ji2024_prophet}, evaluated on the zebrafish composition task.
+
+\paragraph{Mean and Bootstrap.} The Mean baseline predicts the training-set average treatment effect. The Bootstrap is an oracle upper bound that resamples cells from the held-out perturbation's own data (Appendix~\ref{app:bootstrap}).
+
+\subsection{Evaluation}
 \label{sec:metrics}
 
-\paragraph{Pseudobulk.} Following the treatment-matched benchmark protocol, we evaluate using: (i)~relative MSE on the top-20 DE genes; (ii)~cosine similarity of the perturbation direction; (iii)~phenocopy AUROC; and (iv)~phenocopy Recall@10. See Appendix~\ref{app:metrics} for formal definitions.
+\paragraph{Cell-level.} Pearson $\Delta$ (mean expression change correlation), DE Spearman, direction match, DE recall, discrimination score, and energy distance.
 
-\paragraph{Cell-level.} We use metrics from the OpenProblems perturbation prediction benchmark: treatment identification accuracy and mechanism-of-action (MoA) recovery.
+\paragraph{Pseudobulk.} Relative MSE (top-20 DE genes), cosine similarity, phenocopy AUROC, and Recall@10 (Appendix~\ref{app:metrics}).
 
-\subsection{Datasets and experimental setup}
+\subsection{Datasets}
 \label{sec:datasets}
 
-\paragraph{Pseudobulk benchmarks.} We evaluate on five Perturb-seq datasets spanning diverse cell types and perturbation libraries, following the data splits and preprocessing protocol established in prior work. Each dataset is split into training and test perturbations using replicate-aware splits that prevent information leakage between biological replicates.
+\paragraph{Cell-level cross-cell-type benchmark.} 298K cells from 3 donors, 144 drug conditions, 4 cell types. Models train on T cell responses and predict NK, B, and Myeloid cell responses. Evaluated on 5,000 HVGs.
 
-\paragraph{Genome-wide CD4$^{+}$ T~cell screen.} We use the genome-scale Perturb-seq dataset from \citet{Zhu2025.12.23.696273}, which profiles transcriptomic responses to CRISPR perturbations of all expressed genes in primary human CD4$^{+}$ T~cells across four donors and two stimulation conditions (resting and stimulated).
+\paragraph{Pseudobulk benchmarks.} Five Perturb-seq datasets (HepG2, Jurkat, K562 Essential, K562 Genome-Wide, RPE1 Essential) with replicate-aware 5-fold CV.
 
-\paragraph{Cell-level cross-cell-type benchmarks.} For the cell-level setting, we train on perturbation responses in one cell type and predict responses in a held-out cell type, testing the ability of models to generalize perturbation effects across cellular contexts.
+\paragraph{Genome-wide CD4$^{+}$ T~cell screen.} CRISPR perturbations of all expressed genes in primary CD4$^{+}$ T~cells from two donors \citep{Zhu2025.12.23.696273}. We evaluate \emph{within-donor} generalization: each donor is treated independently, with 5-fold perturbation-holdout cross-validation (control always in train). The prediction target is the guide-level pseudobulk log-fold-change vector (Stim48hr vs.\ Rest) on the top-5k HVGs per donor. Tabular cell-match models (CatBoost, TabICL, TabPFN) use the five Perturb-seq pseudobulk reference modalities plus ESM2, BioGPT, CellProfiler, two STRING-DB pathway embeddings, and DepMap CRISPR gene-effect scores as per-perturbation features.
 
-\paragraph{Zebrafish developmental perturbation atlas.} We use the zscape dataset, % TODO: add zscape bib entry
-a single-cell atlas of ${\sim}2.7$M cells from zebrafish embryos. The dataset spans 28 genetic perturbations---18 single-gene knockouts, 5 combinatorial perturbations, and 5 mutant variants---across 5 developmental timepoints (18, 24, 36, 48, 72\,hpf) with 99 broad cell types. Unlike the Perturb-seq benchmarks where the target is gene expression, here the prediction task is compositional: given a perturbation and timepoint, predict the proportion of each cell type in the embryo. Five-fold CV splits hold out perturbation families to prevent information leakage. Controls are always in the training set.
+\paragraph{Zebrafish developmental atlas.} The zscape dataset% TODO: add zscape bib entry
+: ${\sim}2.7$M cells, 28 genetic perturbations, 5 timepoints (18--72\,hpf), 99 cell types. Prediction target: cell type proportions (no PCA decomposition needed---the target is already low-dimensional). Perturbation-family holdout CV.
 
-\paragraph{Implementation details.} For TabICL, we use the publicly available TabICLv2 weights \citep{Qu2026-oa} without any fine-tuning. PCA is fitted on the training split of each dataset. We set $d = 50$ principal components for all pseudobulk experiments unless otherwise noted. CatBoost baselines use default hyperparameters. All experiments are run on a single NVIDIA A100 GPU with 80\,GB memory.
+\paragraph{Implementation.} TabICLv2 \citep{Qu2026-oa} and TabPFN \citep{Hollmann2025} weights used without fine-tuning. PCA: $d_x = d_y = 128$ (pseudobulk), $d = 100$ (cell-level). All experiments on a single NVIDIA A100 GPU (80\,GB).
