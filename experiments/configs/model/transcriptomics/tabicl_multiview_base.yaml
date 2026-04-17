@@ -81,6 +81,10 @@ pct_train: 1.0
 pct_train_seed: 42
 train_selection: random
 
+# Q2 geometry ablation: seed for pca_random_rot and gaussian_projection.
+# Ignored by pca / ica / nmf / pca_tail (all deterministic given data).
+geometry_seed: 42
+
 # train.py compatibility fields
 batch_size: 128
 max_epochs: 1

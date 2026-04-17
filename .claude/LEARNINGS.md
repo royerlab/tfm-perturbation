@@ -177,3 +177,27 @@ logger:
 ### SCIPY_ARRAY_API=1 required for ALL models, not just TabPFN
 **Problem:** `tabpfn` is imported transitively via `ops_multi_modal.models.transcriptomics.__init__` (which imports all model modules). This means ANY model instantiation — TabICL, CatBoost, etc. — triggers `from tabpfn import TabPFNRegressor`, which fails without `SCIPY_ARRAY_API=1`.
 **Fix:** Always set `export SCIPY_ARRAY_API=1` inside the sbatch `--wrap` for ALL benchmark scripts, not just TabPFN ones. The env var must be set before Python imports, so it goes at the top of the wrap command.
+
+### Always verify the installed code contains the experimental branch BEFORE submitting SLURM jobs
+**Problem (2026-04-17):** The interp-Q1 support-set ablation silently produced identical "FPS" and "random" results because the `_fps_select` method and `train_selection` dispatch branch were not yet in the `src/ops_multi_modal/models/transcriptomics/tabicl_multiview.py` picked up at SLURM job start time. Hydra still wrote `train_selection: fps_effect` to the resolved config — but the model's `__init__` did not accept that kwarg, so it was swallowed by `**kwargs` and the code silently fell through to the default `random.choice` branch. Per-fold cosine metrics matched to 5–6 decimals across both arms as a result.
+**Root cause:** I relied on the research log's "code landed" changelog entry without verifying that the `_fps_select` method was actually on disk and imported at submission time. `git log --format=%ai` for the relevant file showed the FPS commit (`8b06004`) landed **after** the SLURM submission timestamp.
+**Fix:** Before submitting any ablation that depends on new code paths, run a one-liner smoke test against the same interpreter the jobs will use:
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python -c "
+from ops_multi_modal.models.transcriptomics.tabicl_multiview import TabICLMultiviewModel
+import inspect
+sig = inspect.signature(TabICLMultiviewModel.__init__)
+assert 'train_selection' in sig.parameters, 'FPS branch not installed!'
+assert hasattr(TabICLMultiviewModel, '_fps_select'), 'FPS branch not installed!'
+print('OK')
+"
+```
+If it fails or raises, **do not submit**. Also check `git status` / `git log -1 -- <file>` to confirm the commit containing the new code is already present on the checked-out branch and — critically — installed in the target venv (editable install picks up disk state at import time, so an uncommitted working-tree change is fine **only if** the submit runs from the same checkout).
+
+### Verify the call path — not just the method's existence (addendum 2026-04-17)
+**Continuation of the FPS ablation bug.** After confirming `hasattr(TabICLMultiviewModel, '_fps_select')` and that `train_selection` was in the `__init__` signature, I resubmitted the FPS arm — and the numbers were still identical to random to 5 decimals. The reason: the runs set `concat_modality_features: true`, which dispatches to `_fit_concatenated()`, not `_fit_single_modality()`. The `_fps_select` branch was only wired into `_fit_single_modality`; `_fit_concatenated` had its own copy of the pct_train subsampling that unconditionally used `rng.choice`.
+**Lesson:** Class-level `hasattr`/signature checks don't prove the FPS code is on the hot path. Before declaring a fix live, trace the branch that is actually executed for the experimental config:
+```bash
+grep -n "pct_train\|train_selection\|subsampled" src/.../tabicl_multiview.py
+```
+If there are multiple `pct_train` gates (one per code path), every path that can be reached by the target config must dispatch on `train_selection`. Also: a strategy-conditioned log line (e.g., `"... (%s): subsampled ..."` that prints `self.train_selection`) is a cheap runtime witness — if the log shows `(fps_effect)` you know the FPS branch ran; if it just shows `subsampled` with no strategy, a different (un-patched) code path is active.

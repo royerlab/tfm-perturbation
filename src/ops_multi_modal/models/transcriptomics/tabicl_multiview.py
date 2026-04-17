@@ -15,10 +15,12 @@ import pandas as pd  # type: ignore[import-untyped]
 import scanpy as sc  # type: ignore[import-untyped]
 import torch
 from omegaconf import DictConfig, OmegaConf
+from scipy.stats import ortho_group
 from sklearn.cross_decomposition import CCA, PLSRegression  # type: ignore[import-untyped]
 from sklearn.decomposition import NMF, PCA, FastICA  # type: ignore[import-untyped]
 from sklearn.linear_model import Lasso, Ridge  # type: ignore[import-untyped]
 from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
+from sklearn.random_projection import GaussianRandomProjection  # type: ignore[import-untyped]
 from tabicl import TabICLRegressor  # type: ignore[import-untyped]
 
 from ops_multi_modal.evaluation import (
@@ -55,7 +57,15 @@ TABICL_REGRESSOR_DEFAULTS: dict[str, Any] = {
 }
 
 
-_VALID_DECOMPOSITIONS = {"pca", "ica", "nmf", "none"}
+_VALID_DECOMPOSITIONS = {
+    "pca",
+    "ica",
+    "nmf",
+    "none",
+    "pca_tail",
+    "pca_random_rot",
+    "gaussian_projection",
+}
 _VALID_CROSS_DECOMPOSITIONS = {"none", "pls", "cca"}
 _VALID_ICA_ALGORITHMS = {"parallel", "deflation"}
 _VALID_TRAIN_SELECTIONS = {"random", "fps_effect"}
@@ -78,12 +88,115 @@ class _IdentityDecomposition:
         return X.astype(np.float32)
 
 
+class _PCATail:
+    """PCA keeping the bottom `n_components` (lowest-variance) components.
+
+    Fits PCA at the full available rank, then slices to the tail. Matches the
+    sklearn PCA contract (components_, mean_, fit_transform / transform /
+    inverse_transform) so downstream code in this module treats it as PCA.
+    """
+
+    def __init__(self, n_components: int) -> None:
+        self.n_components = int(n_components)
+        self._pca: PCA | None = None
+        self.components_: np.ndarray = np.zeros((0, 0), dtype=np.float32)
+        self.mean_: np.ndarray = np.zeros(0, dtype=np.float32)
+        self._start: int = 0
+
+    def fit_transform(self, X: np.ndarray) -> np.ndarray:
+        max_rank = int(min(X.shape[0], X.shape[1]))
+        if self.n_components > max_rank:
+            raise ValueError(
+                f"pca_tail: n_components={self.n_components} exceeds max rank {max_rank}."
+            )
+        self._pca = PCA(n_components=max_rank)
+        Z = self._pca.fit_transform(X)
+        self._start = max_rank - self.n_components
+        self.components_ = np.asarray(
+            self._pca.components_[self._start :], dtype=np.float32
+        )
+        self.mean_ = np.asarray(self._pca.mean_, dtype=np.float32)
+        return Z[:, self._start :].astype(np.float32)
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        assert self._pca is not None, "pca_tail: call fit_transform first."
+        return self._pca.transform(X)[:, self._start :].astype(np.float32)
+
+    def inverse_transform(self, Z: np.ndarray) -> np.ndarray:
+        return (np.asarray(Z) @ self.components_ + self.mean_).astype(np.float32)
+
+
+class _PCARandomRot:
+    """PCA followed by a fixed random orthogonal rotation of the basis.
+
+    Same subspace as PCA (span of top-`n_components`) and same Parseval
+    identity (rows of `components_` remain orthonormal), but the axes are
+    scrambled, destroying variance ordering.
+    """
+
+    def __init__(self, n_components: int, random_state: int = 42) -> None:
+        self.n_components = int(n_components)
+        self.random_state = int(random_state)
+        self._pca: PCA | None = None
+        self._R: np.ndarray = np.zeros((0, 0), dtype=np.float32)
+        self.components_: np.ndarray = np.zeros((0, 0), dtype=np.float32)
+        self.mean_: np.ndarray = np.zeros(0, dtype=np.float32)
+
+    def fit_transform(self, X: np.ndarray) -> np.ndarray:
+        self._pca = PCA(n_components=self.n_components)
+        Z = self._pca.fit_transform(X)
+        R = ortho_group.rvs(self.n_components, random_state=self.random_state)
+        self._R = np.asarray(R, dtype=np.float32)
+        self.components_ = (self._R.T @ self._pca.components_).astype(np.float32)
+        self.mean_ = np.asarray(self._pca.mean_, dtype=np.float32)
+        return (Z @ self._R).astype(np.float32)
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        assert self._pca is not None, "pca_random_rot: call fit_transform first."
+        return (self._pca.transform(X) @ self._R).astype(np.float32)
+
+    def inverse_transform(self, Z: np.ndarray) -> np.ndarray:
+        return (np.asarray(Z) @ self.components_ + self.mean_).astype(np.float32)
+
+
+class _GaussianProjection:
+    """Random Gaussian projection with QR-orthonormalized rows (Parseval).
+
+    The raw `GaussianRandomProjection` rows are only asymptotically
+    orthonormal; we re-orthonormalize so that inverse_transform = Z @ components_
+    is exact on the projected subspace (matches PCA / PCA-rotation behavior).
+    """
+
+    def __init__(self, n_components: int, random_state: int = 42) -> None:
+        self.n_components = int(n_components)
+        self.random_state = int(random_state)
+        self.components_: np.ndarray = np.zeros((0, 0), dtype=np.float32)
+        self.mean_: np.ndarray = np.zeros(0, dtype=np.float32)
+
+    def fit_transform(self, X: np.ndarray) -> np.ndarray:
+        proj = GaussianRandomProjection(
+            n_components=self.n_components, random_state=self.random_state
+        )
+        proj.fit(X)
+        Q, _ = np.linalg.qr(np.asarray(proj.components_, dtype=np.float64).T)
+        self.components_ = Q.T.astype(np.float32)
+        self.mean_ = X.mean(axis=0).astype(np.float32)
+        return ((X - self.mean_) @ self.components_.T).astype(np.float32)
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        return ((X - self.mean_) @ self.components_.T).astype(np.float32)
+
+    def inverse_transform(self, Z: np.ndarray) -> np.ndarray:
+        return (np.asarray(Z) @ self.components_ + self.mean_).astype(np.float32)
+
+
 def _make_decomposition(
     method: str,
     n_components: int,
     random_state: int = 42,
     ica_algorithm: str = "parallel",
     ica_fun: str = "logcosh",
+    geometry_seed: int = 42,
 ) -> Any:
     """Factory for decomposition objects (returns raw sklearn estimators)."""
     method = method.lower()
@@ -106,6 +219,12 @@ def _make_decomposition(
             max_iter=500,
             init="nndsvda",
         )
+    if method == "pca_tail":
+        return _PCATail(n_components)
+    if method == "pca_random_rot":
+        return _PCARandomRot(n_components, random_state=geometry_seed)
+    if method == "gaussian_projection":
+        return _GaussianProjection(n_components, random_state=geometry_seed)
     raise ValueError(f"Unknown decomposition method '{method}'. Use: {_VALID_DECOMPOSITIONS}")
 
 
@@ -1153,6 +1272,7 @@ class TabICLMultiviewModel(BaseModel):
         pct_train: float = 1.0,
         pct_train_seed: int = 42,
         train_selection: str = "random",
+        geometry_seed: int = 42,
     ) -> None:
         super().__init__(modality=modality)
         self.split_json_path = (
@@ -1291,6 +1411,7 @@ class TabICLMultiviewModel(BaseModel):
                 f"train_selection must be one of {_VALID_TRAIN_SELECTIONS}"
             )
         self.train_selection = train_selection
+        self.geometry_seed = int(geometry_seed)
         self._last_run_payload: dict[str, Any] | None = None
 
     @staticmethod
@@ -1583,6 +1704,7 @@ class TabICLMultiviewModel(BaseModel):
             x_effective_components,
             ica_algorithm=self.ica_algorithm,
             ica_fun=self.ica_fun,
+            geometry_seed=self.geometry_seed,
         )
 
         # NMF requires non-negative input; shift per-feature if needed.
@@ -1635,6 +1757,7 @@ class TabICLMultiviewModel(BaseModel):
                 ica_algorithm=self.ica_algorithm,
                 ica_fun=self.ica_fun,
                 random_state=ica_random_state,
+                geometry_seed=self.geometry_seed,
             )
             y_for_decomp = y_train_scaled
             if self.y_decomposition == "nmf":
@@ -1892,12 +2015,20 @@ class TabICLMultiviewModel(BaseModel):
 
         train_labels = split_labels["train"]
         if self.pct_train < 1.0:
-            rng = np.random.RandomState(self.pct_train_seed)
             n_keep = max(1, int(len(train_labels) * self.pct_train))
-            train_labels = sorted(rng.choice(train_labels, size=n_keep, replace=False))
+            if self.train_selection == "fps_effect":
+                train_labels = self._fps_select(
+                    train_labels, gene_matrix, gene_index, n_keep
+                )
+            else:
+                rng = np.random.RandomState(self.pct_train_seed)
+                train_labels = sorted(
+                    rng.choice(train_labels, size=n_keep, replace=False)
+                )
             log.info(
-                "[TabICL][concat] pct_train=%.2f: subsampled %d -> %d train perturbations",
+                "[TabICL][concat] pct_train=%.2f (%s): subsampled %d -> %d train perturbations",
                 self.pct_train,
+                self.train_selection,
                 len(split_labels["train"]),
                 len(train_labels),
             )
@@ -1941,7 +2072,9 @@ class TabICLMultiviewModel(BaseModel):
             x_for_decomp = x_scaled
             if self.x_decomposition == "nmf":
                 x_for_decomp, nmf_shift = _shift_nonneg(x_scaled)
-            decomp = _make_decomposition(self.x_decomposition, rank)
+            decomp = _make_decomposition(
+                self.x_decomposition, rank, geometry_seed=self.geometry_seed
+            )
             x_decomposed = decomp.fit_transform(x_for_decomp)
             # Build full train matrix — zero-fill for missing (= mean in PCA space)
             avail_set = set(avail_train)
@@ -1986,6 +2119,7 @@ class TabICLMultiviewModel(BaseModel):
             y_eff,
             ica_algorithm=self.ica_algorithm,
             ica_fun=self.ica_fun,
+            geometry_seed=self.geometry_seed,
         )
         y_for_decomp = y_train_scaled
         y_nmf_shift: np.ndarray | None = None
