@@ -15,7 +15,7 @@ import pandas as pd  # type: ignore[import-untyped]
 import scanpy as sc  # type: ignore[import-untyped]
 import torch
 from omegaconf import DictConfig, OmegaConf
-from scipy.stats import ortho_group
+from scipy.stats import kurtosis, ortho_group
 from sklearn.cross_decomposition import CCA, PLSRegression  # type: ignore[import-untyped]
 from sklearn.decomposition import NMF, PCA, FastICA  # type: ignore[import-untyped]
 from sklearn.linear_model import Lasso, Ridge  # type: ignore[import-untyped]
@@ -60,6 +60,7 @@ TABICL_REGRESSOR_DEFAULTS: dict[str, Any] = {
 _VALID_DECOMPOSITIONS = {
     "pca",
     "ica",
+    "ica_fullrank",
     "nmf",
     "none",
     "pca_tail",
@@ -190,6 +191,70 @@ class _GaussianProjection:
         return (np.asarray(Z) @ self.components_ + self.mean_).astype(np.float32)
 
 
+class _ICAFullRank:
+    """Full-rank FastICA; keeps n_components sources ordered by |excess kurtosis|.
+
+    sklearn's ``FastICA(n_components=k)`` with unit-variance whitening PCA-reduces
+    to the top-k variance subspace before rotating. This wrapper instead fits
+    FastICA at the maximum feasible rank (``min(n_samples, n_features)``) and
+    selects the ``n_components`` most non-Gaussian sources by absolute excess
+    kurtosis, so the resulting basis is not confined to the top-k PCA subspace.
+    """
+
+    def __init__(
+        self,
+        n_components: int,
+        random_state: int = 42,
+        algorithm: str = "parallel",
+        fun: str = "logcosh",
+    ) -> None:
+        self.n_components = int(n_components)
+        self.random_state = int(random_state)
+        self.algorithm = str(algorithm)
+        self.fun = str(fun)
+        self._ica: FastICA | None = None
+        self._idx: np.ndarray = np.zeros(0, dtype=np.int64)
+        self.components_: np.ndarray = np.zeros((0, 0), dtype=np.float32)
+        self.mixing_: np.ndarray = np.zeros((0, 0), dtype=np.float32)
+        self.mean_: np.ndarray = np.zeros(0, dtype=np.float32)
+
+    def fit_transform(self, X: np.ndarray) -> np.ndarray:
+        # Centering costs one dof, so effective rank is min(n-1, p).
+        full_rank = int(min(X.shape[0] - 1, X.shape[1]))
+        if self.n_components > full_rank:
+            raise ValueError(
+                f"ica_fullrank: n_components={self.n_components} exceeds "
+                f"max rank {full_rank}."
+            )
+        self._ica = FastICA(
+            n_components=full_rank,
+            whiten="unit-variance",
+            algorithm=self.algorithm,
+            fun=self.fun,
+            random_state=self.random_state,
+            max_iter=1000,
+        )
+        S = self._ica.fit_transform(X)
+        kurt = kurtosis(S, axis=0, bias=False)
+        order = np.argsort(-np.abs(kurt))[: self.n_components]
+        self._idx = np.sort(order.astype(np.int64))
+        self.components_ = np.asarray(
+            self._ica.components_[self._idx], dtype=np.float32
+        )
+        self.mixing_ = np.asarray(
+            self._ica.mixing_[:, self._idx], dtype=np.float32
+        )
+        self.mean_ = np.asarray(self._ica.mean_, dtype=np.float32)
+        return S[:, self._idx].astype(np.float32)
+
+    def transform(self, X: np.ndarray) -> np.ndarray:
+        assert self._ica is not None, "ica_fullrank: call fit_transform first."
+        return self._ica.transform(X)[:, self._idx].astype(np.float32)
+
+    def inverse_transform(self, Z: np.ndarray) -> np.ndarray:
+        return (np.asarray(Z) @ self.mixing_.T + self.mean_).astype(np.float32)
+
+
 def _make_decomposition(
     method: str,
     n_components: int,
@@ -211,6 +276,13 @@ def _make_decomposition(
             fun=ica_fun,
             random_state=random_state,
             max_iter=1000,
+        )
+    if method == "ica_fullrank":
+        return _ICAFullRank(
+            n_components,
+            random_state=random_state,
+            algorithm=ica_algorithm,
+            fun=ica_fun,
         )
     if method == "nmf":
         return NMF(
@@ -241,7 +313,7 @@ def _reconstruction_components(decomp: Any) -> np.ndarray:
     """
     if isinstance(decomp, (PLSRegression, CCA)):
         return np.asarray(decomp.y_loadings_.T, dtype=np.float32)
-    if isinstance(decomp, FastICA) and hasattr(decomp, "mixing_"):
+    if isinstance(decomp, (FastICA, _ICAFullRank)) and hasattr(decomp, "mixing_"):
         return np.asarray(decomp.mixing_.T, dtype=np.float32)
     return np.asarray(decomp.components_, dtype=np.float32)
 

@@ -98,9 +98,10 @@ logger:
 
 ## CD4 GW Dataset (2026-04-01)
 
-### CTRL gene collides with control label normalization
-**Problem:** The gene `CTRL` (a serine protease) normalizes to `"control"` via `normalize_perturbation_label()`, causing train/test overlap validation to fail.
-**Fix:** Exclude both `"control"` and `"CTRL"` from KFold splitting; always place both in train.
+### CTRL gene is a real perturbation, not a control
+**Problem:** The gene `CTRL` (a serine protease) used to be normalized to `"control"` via a heuristic in `normalize_perturbation_label()`, and an early fix pinned `CTRL` to train. Both behaviours are wrong.
+**Correct behaviour:** `normalize_perturbation_label` in `src/ops_multi_modal/utils/preprocessing.py:42-50` already excludes `"ctrl"` from the control aliases. Splits must treat `CTRL` as any other perturbation — free to land in train/val/test according to the random shuffle. Only `"control"` (the merged non-targeting label) goes into train unconditionally.
+**Verification:** After regenerating splits, confirm `CTRL` appears in different slots (train/val/test) across the 5 random seeds, not pinned to any one of them.
 
 ### BootstrapErrorModel is incompatible with pseudobulk data
 **Problem:** `_pseudobulk_from_counts` applies `sum → normalize_total → log1p` to data that is already logFC (values can be negative). `np.log1p` on negative sums produces NaN, which propagates to sklearn's `mean_squared_error`.

@@ -13,6 +13,8 @@ mode: train_and_eval
 
 model:
   pct_train: 1.0
+  use_coexpression_embedding: true
+  concat_modality_features: true
 
 logger:
   project: cd4gw_final

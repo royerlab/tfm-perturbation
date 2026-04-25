@@ -16,6 +16,7 @@ mode: train_and_eval
 model:
   scale_genes: false
   concat_modality_features: true
+  use_coexpression_embedding: true
   x_pca_n_components: 64
   tabicl_regressor:
     n_estimators: 16

@@ -23,6 +23,9 @@ import scipy.sparse as sp
 from sklearn.decomposition import TruncatedSVD
 from sklearn.preprocessing import StandardScaler
 
+# /hpc/projects/data.science/yangjoon.kim/rnaquarium_gene_embedding_analysis/esm2_15B_embeddings_gene_names.csv
+
+
 # --- Config ---
 DATA_DIR = Path("/hpc/projects/icd.fast.ops/multpert/zscape")
 RAW_PATH = DATA_DIR / "zscape_perturb_full.h5ad"
@@ -31,6 +34,7 @@ CELL_TYPE_COL = "cell_type_broad"
 N_HVG_CL = 300  # HVGs for cell state embedding
 N_HVG_IV = 2000  # HVGs for treatment embedding SVD
 N_PCA = 300  # SVD components for treatment embedding
+MIN_CELLS_PER_CT_TP = 10  # drop cells whose (cell_type, timepoint) has <= this count
 
 # All control gene targets → "control"
 CONTROLS = {
@@ -137,6 +141,25 @@ def main():
     gt = adata.obs["gene_target"].astype(str)
     gt[gt.isin(CONTROLS)] = "control"
     adata.obs["gene_target"] = pd.Categorical(gt)
+
+    # --- Drop rare (cell_type, timepoint) pairs ---
+    print(f"Filtering (cell_type, timepoint) pairs with <= {MIN_CELLS_PER_CT_TP} cells...")
+    pair_counts = (
+        adata.obs.groupby([CELL_TYPE_COL, "timepoint"], observed=True).size()
+    )
+    valid_pairs = pair_counts[pair_counts > MIN_CELLS_PER_CT_TP].index
+    pair_idx = pd.MultiIndex.from_arrays(
+        [adata.obs[CELL_TYPE_COL], adata.obs["timepoint"]]
+    )
+    keep_mask = pair_idx.isin(valid_pairs)
+    n_before = adata.n_obs
+    adata = adata[keep_mask].copy()
+    print(
+        f"  Kept {adata.n_obs:,} / {n_before:,} cells "
+        f"({n_before - adata.n_obs:,} dropped, "
+        f"{len(pair_counts) - len(valid_pairs)} (ct, tp) pairs removed)"
+    )
+    valid_ct_tp = {(ct, int(tp)) for ct, tp in valid_pairs}
 
     # --- Cell type proportions per embryo ---
     print("Computing cell type proportions per embryo...")
@@ -295,8 +318,11 @@ def main():
 
     rows = []
     for (iv1, tp), means in cond_props.iterrows():
-        tp_str = f"{int(tp)}hpf"
+        tp_int = int(tp)
+        tp_str = f"{tp_int}hpf"
         for ct in cell_types:
+            if (ct, tp_int) not in valid_ct_tp:
+                continue
             rows.append(
                 {
                     "cell_line": ct.lower(),

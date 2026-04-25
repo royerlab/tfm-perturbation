@@ -1,439 +1,184 @@
-# CD4 Genome-Wide (CD4 GW) Benchmark — Research Log
+# CD4 Genome-Wide Benchmark — Research Log
 
-**Campaign dates**: 2026-04-01 to 2026-04-04
-**W&B project**: `cd4_gw`
-**Results directory**: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/cd4_gw/`
+**Current campaign**: Within-donor rebuild of `cd4_gw_d1` and `cd4_gw_d2` with (i)~`ontarget_significant` perturbation filter, (ii)~pool-by-perturbation before normalization, (iii)~3 k HVG ∪ target genes panel, (iv)~co-expression embeddings flipped on by default. **Bootstrap dropped** (pool-by-pert collapses within-pert variance → bootstrap degenerates to deterministic oracle).
+**W&B project**: `cd4_gw_final_filter_pooled`
+**Results directory**: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/cd4_gw_final_filter_pooled/`
+
+Earlier (non-pooled) campaign: `cd4_gw_final_filter` (same filter + gene panel, but normalize+log1p per guide, mean over ~2 guides per pert at model time). Kept on disk for comparison.
 
 ---
 
-## 1. Objective
+## 1. Why rebuild?
 
-Benchmark perturbation prediction models on CD4+ T cells from a genome-wide CRISPR screen, evaluating each of two donors independently across 5 cross-validation folds. This dataset differs from prior benchmarks (Replogle K562/RPE1, Nadig HepG2/Jurkat) in that it uses guide-level pseudobulk from a genome-wide screen, resulting in very low logFC variance — most perturbations have weak effects.
+Prior iterations (DE-stats `cd4_gw_d1_destats`, earlier `cd4gw_final`) produced degenerate metrics (cosine ≈ -0.04, relative MSE ≈ 0.99) across every learned model. Several rounds of investigation showed:
 
-## 2. Dataset
+1. The DE-stats pipeline relies on a `.X = log_fc + ntc_mean` trick that is subtly incompatible with how the evaluator/model preprocessing treat standard Perturb-seq pseudobulk. Rather than patch the trick, the cleanest move is to use the same processing recipe as Nadig/Replogle and evaluate on log1p pseudobulk.
+2. Auxiliary files for effect-filter stratification were missing (`ncells_per_perturbation_seed_*.json`, etc.) — not required by headline metrics but confirmed the dataset wasn't dropped into the standard slot on disk.
+3. An earlier pipeline bug treated the real gene `CTRL` as a control label; this had been patched in `normalize_perturbation_label` but the legacy workaround (pin CTRL to train) is obsolete and must not be re-introduced.
 
-### Source data
+So: start over from `/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.pseudobulk_merged.h5ad`, rebuild both donors the standard way, rerun all 8 models.
 
-- **Raw pseudobulk**: `/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.pseudobulk_merged.h5ad`
-- **DE statistics**: `/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.DE_stats.h5ad`
-- **Processing script**: `scripts/process_cd4_gw_singlecell.py`
+## 2. Scope
 
-### Donors
+- **Within-donor only.** 1 donor at a time, 5 random perturbation-disjoint 60/20/20 splits, predict on held-out perturbations. No cross-donor work in this campaign.
+- **Both donors.** D1=CE0008162 and D2=CE0006864.
+- **Condition.** Stim48hr only (strongest signal).
+- **Quality filter.** Only guides with `keep_for_DE=True`.
 
-| Donor | donor_id | Dataset name |
-|-------|----------|-------------|
-| D1 | CE0008162 | `cd4_gw_d1` |
-| D2 | CE0006864 | `cd4_gw_d2` |
+## 3. Source data
 
-### Processing pipeline
+- Guide-level pseudobulk: `/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.pseudobulk_merged.h5ad` (278,684 guide rows × 18,129 genes; donors D1/D2 and two others; conditions Rest/Stim8hr/Stim48hr).
+- DESeq2 stats: `/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.DE_stats.h5ad` (used to derive DEG cache by descending `|log_fc|`, top 2000 per perturbation).
 
-1. Filter to donor + Stim48hr condition + quality guides (`keep_for_DE=True`)
-2. Map guides to perturbed gene names; non-targeting guides labeled as `"control"` (~944 control guides)
-3. Set `var_names` to gene symbols (matching perturbation names)
-4. Normalize: `normalize_total(target_sum=1e4)` + `log1p`
-5. HVG filtering: top 5000 highly variable genes
-6. Save as `perturb_processed.h5ad`
-7. Extract DEGs from `DE_stats` per perturbation: top 2000 by absolute DESeq2 log fold-change, saved as `merged.degs.json`
+## 4. Processing recipe
 
-### Output data
+Script: `scripts/process_cd4_gw_singlecell.py`
 
-- **Processed data**: `/hpc/projects/icd.fast.ops/multpert/presage/data/cd4_gw_d{1,2}/perturb_processed.h5ad`
-- **DEGs cache**: `/hpc/projects/icd.fast.ops/multpert/presage/data/cd4_gw_d{1,2}/degs/`
-- **CV splits**: `/hpc/projects/icd.fast.ops/multpert/presage/splits/cd4_gw_d{1,2}_random_splits/seed_{0..4}.json`
+Per donor:
+1. From `GWCD4i.DE_stats.h5ad` Stim48hr slice (11 281 perturbations total), take the **7 193 perturbations with `obs["ontarget_significant"] == True`** — these are the perturbations where the knockout significantly downregulated its own target gene.
+2. Filter pseudobulk to `donor_id == DONOR` & `culture_condition == "Stim48hr"` & `keep_for_DE == True`.
+3. Build `obs["perturbation"]` = `perturbed_gene_name`, with `guide_type == "non-targeting"` mapped to `"control"`. Keep only rows where `perturbation == "control"` OR the perturbation is in the 7 193 significant set. (`CTRL` — the real gene — does **not** survive this filter on either donor, because the CTRL knockout didn't significantly downregulate CTRL itself. No need to special-case it.)
+4. Set `var_names = obs["gene_name"]`, make unique.
+5. **Pool raw guide counts by perturbation** (`sc.get.aggregate(func="sum", by="perturbation")`): one row per perturbation, including one `"control"` row built from all NTC guides pooled together. This replaces the earlier "per-guide normalize + log1p + mean across ~2 guides" recipe and is the key change that tightens the per-perturbation target estimate.
+6. `sc.pp.normalize_total(target_sum=1e4)` + `sc.pp.log1p` on the pooled counts.
+7. **Gene panel** = union of (top-3 000 HVGs via `sc.pp.highly_variable_genes(n_top_genes=3000)` on the pooled adata) and (the 7 193 significant target genes ∩ `var_names`). Yields ~9 k genes per donor (|HVG| = 3 000, |target ∩ var_names| = 7 176, |union| ≈ 8 918 / 8 913).
+8. Write `perturb_processed.h5ad` to `/hpc/projects/icd.fast.ops/multpert/presage/data/cd4_gw_d{1,2}/`.
+9. Build DEGs from `DE_stats.h5ad` (Stim48hr), restricted to the final gene panel: for each retained perturbation, rank genes by descending `|log_fc|` and store top 2 000 as `degs/merged.degs.json`.
 
-### Data characteristics
+### Resulting dataset sizes (pooled variant)
 
-- Guide-level pseudobulk (~2 guides per gene)
-- Already log-normalized (not raw counts)
-- LogFC variance is very low: std ≈ 0.057, 93% of values within ±0.1
-- Most genome-wide perturbations have weak effects
+| Donor | Rows (1 per pert, incl. 1 control) | Genes (n_vars) | Non-control perts |
+|-------|-----------------------------------|----------------|-------------------|
+| D1    | 6 934                             | 8 918          | 6 933             |
+| D2    | 7 002                             | 8 913          | 7 001             |
 
-## 3. Models
+A few significant targets in the global 7 193 set are absent from each donor's pseudobulk guide list (260 missing in D1, 192 in D2), so the per-donor non-control count is below 7 193.
 
-### 3.1 Mean Baseline
+### Bootstrap dropped from this variant
 
-Predicts the mean training logFC for all test perturbations. Degenerates to near-zero predictions due to averaging ~6700 near-zero logFCs.
+With 1 row per perturbation (including the control row), `BootstrapErrorModel`'s hierarchical resampling within each perturbation-label group degenerates to deterministic sampling (`rng.choice(indices, size=1, replace=True)` always returns the same row). The oracle row would trivially hit cosine = 1.0 / rel.MSE = 0.0 and stop being an interpretable noise ceiling. Bootstrap is intentionally excluded from the submission script for the pooled variant.
 
-- **Config**: `mean_baseline_cd4_gw_d{1,2}`
-- **Model config**: `model: transcriptomics/mean_baseline`
+## 5. Splits
 
-### 3.2 Bootstrap Error
+Live at `/hpc/projects/icd.fast.ops/multpert/presage/splits/cd4_gw_d{1,2}_random_splits/seed_{0..4}.json`.
 
-Hierarchical bootstrap noise floor. Uses mean aggregation (not sum+normalize) for log-normalized guide-level data.
+Each JSON: `{"train": [...], "val": [...], "test": [...]}` with 60/20/20 of unique non-control perturbation names. `"control"` always added to train.
 
-- **Config**: `bootstrap_error_cd4_gw_d{1,2}`
-- **Model config**: `model: transcriptomics/bootstrap_error`
+Current splits (regenerated against the new `ontarget_significant`-filtered perturbation sets):
+- D1: 4 160 train + 1 387 val + 1 386 test (+ `"control"` in train)
+- D2: 4 201 train + 1 400 val + 1 400 test (+ `"control"` in train)
 
-### 3.3 PRESAGE (+Perturb-seq)
+Note: `CTRL` (the real gene) is filtered out by the `ontarget_significant` step (see §4) and is no longer a special case anywhere in the pipeline.
 
-Neural perturbation predictor with held-out Perturb-seq pseudobulk embeddings as cross-modality priors.
+## 6. Co-expression embedding as default
 
-- **Config**: `presage_cd4_gw_d{1,2}_perturbseq`
-- **Model config**: `model: transcriptomics/presage/cd4_gw_d{1,2}_perturbseq`
-- **Key hyperparameters**: `learning_rate=1.35e-3`, `weight_decay=1e-15`, `batch_size=256`, `item_hidden_size=1024`, `pathway_item_hidden_size=256`, `pathway_item_nlayers=3`
+`use_coexpression_embedding: true` is set directly in each tabular config:
+- `experiments/configs/catboost_topmod_cd4_gw_d{1,2}_perturbseq.yaml`
+- `experiments/configs/tabicl_multiview_cd4_gw_d{1,2}_perturbseq.yaml`
+- `experiments/configs/tabpfn_multiview_cd4_gw_d{1,2}_perturbseq.yaml`
 
-### 3.4 scGPT
+CatBoost additionally needs `concat_modality_features: true` for the flag to take effect — coexpression is only injected in the concat branch (`catboost_multiview.py:727-762`). Both flags are now set in the CatBoost configs.
 
-Foundation model fine-tuned for perturbation prediction.
+`coexpression_source: train_logfc` (the base default). This is a baked-in benchmark choice — no CLI override required.
 
-- **Config**: `scgpt_cd4_gw_d{1,2}`
-- **Model config**: `model: transcriptomics/scgpt/cd4_gw_d{1,2}`
-- **Key hyperparameters**: `batch_size=16`
-- **SLURM override**: `mem_gb=256`
+### How the co-expression feature is computed
 
-### 3.5 TabICL Multiview (+Perturb-seq)
+`_build_coexpression_feature_map` (`tabicl_multiview.py:938-1001`) with the `train_logfc` source:
+1. Subset the per-perturbation log_fc matrix `gene_matrix` to the current fold's training perturbations → `(n_train_perts, n_genes)`.
+2. PCA with `n_components=x_pca_n_components` on that matrix (taking `components_.T` gives a per-gene embedding of shape `(n_genes, n_components)`).
+3. For each perturbation (train + val + test), feature vector = its target gene's embedding.
+4. If a perturbation's target gene is not in `var_names`, that perturbation gets zero-fill in the concat pipeline.
 
-In-context learning with concatenated Perturb-seq modality features.
+### Equivalent / alternative sources
 
-- **Config**: `tabicl_multiview_cd4_gw_d{1,2}_perturbseq`
-- **Model config**: `model: transcriptomics/tabicl_multiview_base`
-- **Modality config**: `modality: top_plus_perturbseq_cd4_gw_d{1,2}`
-- **Setting**: `concat_modality_features: true`
+| Source | Input to PCA | What it captures |
+|---|---|---|
+| `train_logfc` (default — used for the benchmark) | per-perturbation pseudobulk means, train split only | Cross-perturbation response co-variation |
+| `ntc_controls` (alt option in our code) | NTC guide pseudobulk rows, control only | Baseline co-expression in unperturbed cells |
+| (PRESAGE's default `coexpression` mode) | all training guide rows, perturbed + NTC | Guide-level variation: baseline + perturbation mixed |
 
-### 3.6 CatBoost Top-mod (+Perturb-seq)
+PRESAGE internally uses **both** `train_logfc`-style (called `transpose_matrix` inside `PRESAGE/src/presage.py:736-764`) AND the all-training-guides `coexpression` mode, stacked as two channels into a downstream node2vec graph step. Our tabular models pick one; we chose `train_logfc` since it isolates cross-perturbation response signal cleanly and matches what the `_build_rna_logfc_adata` helper already produces.
 
-Gradient boosting baseline with concatenated Perturb-seq features.
+## 7. Models and resources
 
-- **Config**: `catboost_topmod_cd4_gw_d{1,2}_perturbseq`
-- **Model config**: `model: transcriptomics/catboost_multiview_base`
-- **Modality config**: `modality: top_plus_perturbseq_cd4_gw_d{1,2}`
-- **Setting**: `pct_train: 1.0`
+7 models × 2 donors × 5 folds = **70 jobs** (Bootstrap dropped, see §4).
 
-### 3.7 scLAMBDA
-
-VAE-based perturbation predictor. Originally excluded (VAE needs many cells, not suited for guide-level pseudobulk), reintroduced for completeness.
-
-- **Config**: `sclambda_cd4_gw_d{1,2}`
-- **Model config**: `model: transcriptomics/sclambda/cd4_gw_d{1,2}`
-- **Key hyperparameters**: `batch_size=256`, `ctrl_size=null`
-
-## 4. Cross-modality priors (Perturb-seq)
-
-TabICL, CatBoost, and PRESAGE use pseudobulk embeddings from 5 held-out Perturb-seq datasets. Since CD4 is a distinct cell type from all 5, no leakage exclusion is needed.
-
-| Modality key | Source dataset | Pickle path |
-|-------------|---------------|-------------|
-| `perturbseq_k562_gw` | Replogle K562 GW | `.../replogle_k562_gw_pseudobulk.pkl` |
-| `perturbseq_k562_essential` | Replogle K562 Essential | `.../replogle_k562_essential_unfiltered_pseudobulk.pkl` |
-| `perturbseq_rpe1_essential` | Replogle RPE1 Essential | `.../replogle_rpe1_essential_unfiltered_pseudobulk.pkl` |
-| `perturbseq_hepg2` | Nadig HepG2 | `.../nadig_hepg2_pseudobulk.pkl` |
-| `perturbseq_jurkat` | Nadig Jurkat | `.../nadig_jurkat_pseudobulk.pkl` |
-
-Pickle base path: `/hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/`
-
-**Modality coverage fix (2026-04-03)**: The original modality configs included 12 modalities (7 non-perturbseq + 5 perturbseq). In `concat_modality_features` mode, features are required for every perturbation, so the gene intersection across all modalities determines coverage. Some non-perturbseq modalities with limited gene coverage (e.g. 1001 genes) collapsed the intersection from ~2230 val perturbations to just 26. Fixed by removing the 7 non-perturbseq modalities, leaving only 5 Perturb-seq pickles (intersection ~1984 genes, ~207 val / ~189 test perturbations).
-
-## 5. SLURM configuration
-
-All jobs submitted via Hydra + submitit with `launcher=slurm`.
-
-| Parameter | Value |
-|-----------|-------|
-| Timeout | 1440 min (24h) |
-| CPUs | 8 |
-| GPUs | 1 |
-| Memory | 128 GB (256 GB for scGPT) |
-| Partition | gpu |
-| Array parallelism | 5 |
-| Setup | `source /hpc/mydata/giovanni.palla/venv/py312/bin/activate` |
-
-## 6. Submission
-
-### Main batch (60 jobs)
-
-```bash
-bash scripts/submit_cd4_gw_all.sh
-```
-
-6 models × 2 donors × 5 folds = 60 jobs. scLAMBDA excluded from this script.
-
-### scLAMBDA batch (10 jobs)
-
-```bash
-PYTHON=/hpc/mydata/giovanni.palla/venv/py312/bin/python
-$PYTHON experiments/scripts/train.py --config-name sclambda_cd4_gw_d1 --multirun launcher=slurm data.split_id=0,1,2,3,4 &
-sleep 2
-$PYTHON experiments/scripts/train.py --config-name sclambda_cd4_gw_d2 --multirun launcher=slurm data.split_id=0,1,2,3,4 &
-wait
-```
-
-**Total: 70 SLURM jobs** (7 models × 2 donors × 5 folds).
-
-## 7. Results — Aggregated across 5 folds (mean +/- std)
-
-### Donor D1
-
-| Model | MSE | Cos Sim | AUROC | Recall@10 | Top20 Cos DE | Top20 relMSE DE | KNN AUROC | KNN Recall |
-|-------|-----|---------|-------|-----------|-------------|----------------|-----------|------------|
-| Mean Baseline | 0.995 +/- 0.001 | -0.002 +/- 0.002 | 0.499 +/- 0.001 | 0.004 +/- 0.000 | 0.150 +/- 0.021 | 0.974 +/- 0.002 | 0.500 +/- 0.000 | 0.000 +/- 0.000 |
-| **Bootstrap Error** | **0.284 +/- 0.009** | **0.883 +/- 0.003** | **0.976 +/- 0.001** | **0.618 +/- 0.005** | **0.919 +/- 0.003** | **0.168 +/- 0.014** | **0.747 +/- 0.002** | **0.494 +/- 0.005** |
-| PRESAGE (+Pseq) | 1.000 +/- 0.003 | 0.022 +/- 0.015 | 0.503 +/- 0.006 | 0.017 +/- 0.001 | -0.173 +/- 0.097 | 0.987 +/- 0.006 | 0.500 +/- 0.000 | 0.001 +/- 0.001 |
-| CatBoost (+Pseq) | 0.989 +/- 0.001 | 0.029 +/- 0.005 | 0.524 +/- 0.002 | 0.011 +/- 0.001 | 0.078 +/- 0.016 | 0.942 +/- 0.005 | 0.500 +/- 0.000 | 0.001 +/- 0.001 |
-| TabICL (+Pseq) | 1.018 +/- 0.008 | 0.081 +/- 0.008 | 0.548 +/- 0.012 | 0.075 +/- 0.010 | 0.206 +/- 0.038 | 0.874 +/- 0.024 | 0.503 +/- 0.002 | 0.006 +/- 0.003 |
-| scGPT | 1.001 +/- 0.000 | 0.042 +/- 0.007 | 0.500 +/- 0.002 | 0.016 +/- 0.001 | -0.166 +/- 0.011 | 0.992 +/- 0.001 | 0.500 +/- 0.000 | 0.000 +/- 0.000 |
-| scLAMBDA | 0.995 +/- 0.001 | 0.042 +/- 0.009 | 0.512 +/- 0.006 | 0.006 +/- 0.001 | -0.266 +/- 0.045 | 0.978 +/- 0.002 | 0.500 +/- 0.000 | 0.000 +/- 0.000 |
-
-### Donor D2
-
-| Model | MSE | Cos Sim | AUROC | Recall@10 | Top20 Cos DE | Top20 relMSE DE | KNN AUROC | KNN Recall |
-|-------|-----|---------|-------|-----------|-------------|----------------|-----------|------------|
-| Mean Baseline | 0.990 +/- 0.001 | 0.004 +/- 0.007 | 0.500 +/- 0.001 | 0.004 +/- 0.000 | -0.019 +/- 0.069 | 0.959 +/- 0.003 | 0.500 +/- 0.000 | 0.000 +/- 0.000 |
-| **Bootstrap Error** | **0.318 +/- 0.010** | **0.876 +/- 0.003** | **0.975 +/- 0.001** | **0.595 +/- 0.002** | **0.916 +/- 0.004** | **0.184 +/- 0.011** | **0.735 +/- 0.005** | **0.470 +/- 0.010** |
-| PRESAGE (+Pseq) | 0.997 +/- 0.003 | 0.036 +/- 0.013 | 0.512 +/- 0.007 | 0.017 +/- 0.001 | -0.073 +/- 0.033 | 0.973 +/- 0.007 | 0.500 +/- 0.001 | 0.001 +/- 0.002 |
-| CatBoost (+Pseq) | 0.976 +/- 0.002 | 0.053 +/- 0.003 | 0.538 +/- 0.002 | 0.014 +/- 0.000 | 0.073 +/- 0.018 | 0.921 +/- 0.010 | 0.501 +/- 0.000 | 0.002 +/- 0.000 |
-| TabICL (+Pseq) | 0.957 +/- 0.007 | 0.130 +/- 0.014 | 0.581 +/- 0.010 | 0.081 +/- 0.005 | 0.318 +/- 0.028 | 0.781 +/- 0.026 | 0.505 +/- 0.002 | 0.009 +/- 0.005 |
-| scGPT | 1.001 +/- 0.001 | 0.060 +/- 0.012 | 0.500 +/- 0.001 | 0.017 +/- 0.001 | -0.156 +/- 0.023 | 0.993 +/- 0.001 | 0.500 +/- 0.000 | 0.000 +/- 0.000 |
-| scLAMBDA | 0.986 +/- 0.002 | 0.053 +/- 0.008 | 0.516 +/- 0.002 | 0.008 +/- 0.001 | -0.237 +/- 0.019 | 0.958 +/- 0.008 | 0.500 +/- 0.000 | 0.001 +/- 0.000 |
-
-## 8. Completion status
-
-All 70/70 jobs completed successfully (2026-04-04). Each produced both val and test metrics.
-
-| Model | d1 folds | d2 folds |
-|-------|----------|----------|
-| Mean Baseline | 5/5 | 5/5 |
-| Bootstrap Error | 5/5 | 5/5 |
-| PRESAGE (+Perturb-seq) | 5/5 | 5/5 |
-| TabICL Multiview (+Perturb-seq) | 5/5 | 5/5 |
-| CatBoost Top-mod (+Perturb-seq) | 5/5 | 5/5 |
-| scGPT | 5/5 | 5/5 |
-| scLAMBDA | 5/5 | 5/5 |
-
-## 9. Key observations
-
-1. **Bootstrap Error dominates all other models** across every metric. This is expected: GW screen logFCs have very low variance (std ≈ 0.057), so resampling from the same data distribution captures most of the signal. The bootstrap essentially measures experimental noise floor — and all models fail to exceed it.
-
-2. **All predictive models perform near chance level**. MSE ≈ 1.0 (normalized), cosine similarity near zero, AUROC near 0.5. This includes both simple baselines (Mean) and complex models (PRESAGE, scGPT, scLAMBDA).
-
-3. **TabICL shows marginal improvement** over other predictive models (d1: cosine 0.081 +/- 0.008, d2: 0.130 +/- 0.014) but still far below Bootstrap Error (~0.88). Slightly better on D2 than D1.
-
-4. **Mean Baseline degenerates**: averaging ~6700 near-zero logFCs yields near-zero predictions for all test perturbations.
-
-5. **Signal-to-noise challenge**: the GW screen signal is fundamentally weak. Most perturbations produce negligible expression changes, making prediction from prior information (Perturb-seq embeddings, foundation model embeddings) extremely difficult.
-
-6. **D1 vs D2 consistency**: Bootstrap Error is slightly better on D1 (MSE 0.284 vs 0.318, KNN Recall 0.494 vs 0.470). Predictive models show similar trends across both donors, with D2 marginally better for TabICL and CatBoost.
-
-## 10. Known issues and fixes during campaign
-
-1. **BootstrapError NaN on log-normalized data** (2026-04-01): Original `_pseudobulk_from_counts` applied `sum → normalize_total → log1p` to already log-normalized data, producing NaN. Fixed by detecting log-normalized input (`X.max() <= 1000`) and switching to simple mean aggregation.
-
-2. **CTRL gene / control label collision** (2026-04-01): The gene CTRL (serine protease) normalizes to "control" via `normalize_perturbation_label()`, causing train/test overlap. Fixed by excluding both "control" and "CTRL" from KFold splitting.
-
-3. **Modality intersection collapse** (2026-04-03): Non-perturbseq modalities with limited gene coverage (e.g. 1001 genes) collapsed the perturbation intersection from ~2230 to 26. Fixed by using only the 5 Perturb-seq modalities.
-
-4. **Data format mismatch** (2026-04-01): Initial processing stored logFC in `.X`, but all models expect expression counts. Reprocessed to store log-normalized expression (normalize_total + log1p) instead.
-
-5. **Hydra multirun directory collisions** (2026-04-01): Parallel `&` submissions within the same second got identical output dirs. Fixed with `sleep 2` staggering.
-
-6. **scGPT decoder attribute** (2026-04-02): Expression prediction head is `model.decoder`, not `model.expr_decoder`. Fixed in model wrapper.
-
-## 11. Effect size stratification analysis (2026-04-06)
-
-To test the "weak training signal" hypothesis, we stratified test perturbations by effect size (L2 norm of logFC across 5000 genes) and recomputed per-group metrics for the Mean Baseline.
-
-**Script**: `scripts/stratify_cd4_gw_by_effect_size.py`
-
-### Effect size distribution
-
-| Statistic | D1 (11,154 perts) | D2 (11,293 perts) |
-|-----------|-------------------|-------------------|
-| Mean | 4.84 | 4.22 |
-| Median | 4.30 | 3.68 |
-| Max | 24.76 | 24.14 |
-| 90th percentile | 7.21 | 6.35 |
-
-### Mean Baseline stratified by effect size (aggregated across 5 folds)
-
-**Donor D1:**
-
-| Bin | N perts | Mean effect size | Cosine Sim | Normalized MSE |
-|-----|---------|-----------------|------------|----------------|
-| Bottom 50% | 1116 | 3.50 | 0.002 +/- 0.005 | 1.012 +/- 0.001 |
-| 50-75% | 557 | 4.85 | 0.057 +/- 0.006 | 0.997 +/- 0.001 |
-| 75-90% | 335 | 6.22 | 0.099 +/- 0.011 | 0.992 +/- 0.001 |
-| Top 10% | 223 | 9.41 | 0.185 +/- 0.020 | 0.987 +/- 0.002 |
-
-**Donor D2:**
-
-| Bin | N perts | Mean effect size | Cosine Sim | Normalized MSE |
-|-----|---------|-----------------|------------|----------------|
-| Bottom 50% | 1129 | 3.06 | -0.006 +/- 0.003 | 1.026 +/- 0.001 |
-| 50-75% | 564 | 4.14 | 0.085 +/- 0.006 | 0.994 +/- 0.001 |
-| 75-90% | 339 | 5.41 | 0.167 +/- 0.008 | 0.979 +/- 0.001 |
-| Top 10% | 226 | 8.41 | 0.257 +/- 0.010 | 0.975 +/- 0.001 |
-
-### Signal concentration
-
-| Bin | % of perturbations | % of total signal (sum of squared L2 norms) |
-|-----|--------------------|---------------------------------------------|
-| Bottom 50% | 50% | ~22.5% |
-| 50-75% | 25% | ~21% |
-| 75-90% | 15% | ~21% |
-| Top 10% | 10% | **~35%** |
-
-### Interpretation
-
-The effect sizes are not actually tiny (L2 norms range 3-25), but there is a clear gradient: cosine similarity for Mean Baseline goes from ~0.00 (bottom 50%) to 0.19-0.26 (top 10%). The top 10% of perturbations hold ~35% of total signal. However, even the strongest perturbations are poorly predicted (cosine 0.19-0.26), meaning the problem is not purely signal dilution — **models cannot generalize across perturbations** in this cell type, regardless of effect size.
-
-## 12. Modality ablation: Perturb-seq only vs all modalities (2026-04-06)
-
-Tested whether adding non-Perturb-seq modalities (ESM, BioGPT, CellProfiler, StringDB, DepMap CRISPR) improves predictions for CatBoost, TabICL, and PRESAGE.
-
-**W&B project**: `cd4gw_plus_topmod`
-**Results directory**: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/cd4gw_plus_topmod/`
-
-### New configs
-
-- PRESAGE: `presage_cd4_gw_d{1,2}_topmod_perturbseq` (new model configs with all 11 modalities)
-- TabICL/CatBoost: same configs with `logger.project=cd4gw_plus_topmod` override (modality configs already updated in-place)
-
-### Submission
-
-```bash
-# PRESAGE (new configs, project baked in)
-$PYTHON $TRAIN --config-name presage_cd4_gw_d1_topmod_perturbseq --multirun launcher=slurm $SPLITS
-$PYTHON $TRAIN --config-name presage_cd4_gw_d2_topmod_perturbseq --multirun launcher=slurm $SPLITS
-
-# TabICL & CatBoost (override project on CLI)
-$PYTHON $TRAIN --config-name tabicl_multiview_cd4_gw_d{1,2}_perturbseq --multirun launcher=slurm $SPLITS logger.project=cd4gw_plus_topmod
-$PYTHON $TRAIN --config-name catboost_topmod_cd4_gw_d{1,2}_perturbseq --multirun launcher=slurm $SPLITS logger.project=cd4gw_plus_topmod
-```
-
-**Total: 30 jobs** (3 models × 2 donors × 5 folds).
-
-### Completion status
-
-| Model | d1 folds | d2 folds |
-|-------|----------|----------|
-| CatBoost (+all mod) | 5/5 | 5/5 |
-| TabICL (+all mod) | 5/5 | 5/5 |
-| PRESAGE (+all mod) | 5/5 | 5/5 |
-
-### Results — Perturb-seq only vs all modalities (mean +/- std across folds)
-
-| Metric | Model | Perturb-seq only | +All modalities | Delta |
-|--------|-------|-----------------|-----------------|-------|
-| **Relative MSE DE** | CatBoost | 0.932 +/- 0.013 | 0.946 +/- 0.011 | +0.014 (worse) |
-| | TabICL | 0.828 +/- 0.056 | 0.834 +/- 0.063 | +0.006 (worse) |
-| | PRESAGE | 0.980 +/- 0.010 | 0.979 +/- 0.011 | -0.001 (~same) |
-| **Cosine Sim DE** | CatBoost | 0.076 +/- 0.018 | 0.068 +/- 0.021 | -0.008 (worse) |
-| | TabICL | 0.262 +/- 0.069 | 0.265 +/- 0.068 | +0.003 (~same) |
-| | PRESAGE | -0.123 +/- 0.093 | -0.117 +/- 0.097 | +0.006 (~same) |
-| **AUROC** | CatBoost | 0.531 +/- 0.008 | 0.532 +/- 0.007 | ~same |
-| | TabICL | 0.564 +/- 0.021 | 0.565 +/- 0.018 | ~same |
-| | PRESAGE | 0.507 +/- 0.008 | 0.508 +/- 0.009 | ~same |
-| **Recall@10** | CatBoost | 0.012 +/- 0.002 | 0.010 +/- 0.002 | -0.002 (worse) |
-| | TabICL | 0.078 +/- 0.009 | 0.090 +/- 0.011 | +0.012 (better) |
-| | PRESAGE | 0.017 +/- 0.001 | 0.017 +/- 0.001 | ~same |
-
-### Interpretation
-
-Adding ESM, BioGPT, CellProfiler, StringDB, and DepMap CRISPR modalities makes **essentially no difference** across all three models. CatBoost slightly worsens, TabICL is unchanged (except a small Recall@10 gain), and PRESAGE shows negligible movement (cosine -0.123 → -0.117). This is consistent with the v5 Jurkat modality selection findings: non-Perturb-seq modalities add noise rather than signal for perturbation prediction. The fundamental bottleneck is not insufficient prior information but inability to generalize across perturbations in this cell type.
-
-## 13. Cross-donor prediction: train D1/D2, predict D3 (2026-04-14)
-
-Tests whether models can predict perturbation effects in a held-out donor (D3) when trained on a different donor (D1 or D2) from the same genome-wide screen.
-
-**W&B project**: `cd4gw_crossdonor`
-
-### Design
-
-- **Perturbation intersection**: D1 ∩ D2 ∩ D3 = 9,281 shared perturbation genes (CTRL included as a real perturbation)
-- **Gene set**: union of top 3,000 HVG (by logFC variance, pooled across donors) + perturbation intersection genes in var_names = **9,781 genes**
-- **Splits**: 5 random seeds, 60/20/20 train/val/test from the intersection perturbations
-- **Cross-donor merge**: datamodule-level — loads train donor h5ad for train/val rows, swaps in D3 rows for test perturbations at runtime (`test_data_file_path` parameter). No suffix hacks, no merged h5ads. Models require zero code changes.
-- **DEGs**: from D3 (test donor) for evaluation
-- **Co-expression embedding**: enabled for CatBoost, TabICL, TabPFN (`use_coexpression_embedding=true`) — computes gene co-expression PCA from training data, ensures 100% perturbation coverage in modality features
-
-### Processing
-
-**Script**: `scripts/process_cd4_gw_crossdonor.py`
-
-From raw pseudobulk (`GWCD4i.pseudobulk_merged.h5ad`):
-1. Process each donor (D1, D2, D3) independently: aggregate guides → genes, compute logFC(Stim48hr vs Rest)
-2. Compute perturbation intersection D1 ∩ D2 ∩ D3
-3. Select gene set: union(top 3k HVG, intersection perturbation genes)
-4. Filter each donor's adata to intersection perturbations + gene set
-5. Save per-donor h5ads, split JSONs, DEGs
-
-Output structure:
-- Train h5ad: `.../presage/data/cd4_gw_{d1,d2}_pred_d3/perturb_processed.h5ad`
-- Test h5ad (D3): `.../presage/data/cd4_gw_{d1,d2}_pred_d3_test/perturb_processed.h5ad`
-- Splits: `.../presage/splits/cd4_gw_{d1,d2}_pred_d3_random_splits/seed_{0..4}.json`
-- DEGs: `.../presage/data/cd4_gw_{d1,d2}_pred_d3_test/degs/merged.degs.json`
-
-### Data summary
-
-| Dataset | Train donor shape | D3 test shape | Perturbation intersection | Gene set |
-|---------|-------------------|---------------|---------------------------|----------|
-| cd4_gw_d1_pred_d3 | (9282, 9781) | (9282, 9781) | 9,281 | 9,781 |
-| cd4_gw_d2_pred_d3 | (9282, 9781) | (9282, 9781) | 9,281 | 9,781 |
-
-Per fold: train=5,569, val=1,856, test=1,857
-
-### Models
-
-Same 7 models as within-donor benchmark. Reuses existing top-level configs with CLI overrides:
-- `data.dataset=cd4_gw_{d1,d2}_pred_d3` (resolves data/split paths via template)
-- `data.test_data_file_path=...` (D3 h5ad for test rows)
-- `data.degs_cache_dir=...` (D3 DEGs)
-- `model.use_coexpression_embedding=true` (CatBoost, TabICL, TabPFN only)
-- `hydra.launcher.name=cd4gw_{model}_{d1,d2}d3` (descriptive SLURM job names)
-
-### Submission
-
-```bash
-bash scripts/submit_cd4_gw_crossdonor.sh
-```
-
-**Total: 70 SLURM jobs** (7 models × 2 training donors × 5 folds).
-
-### Implementation notes
-
-1. **Datamodule cross-donor merge** (`src/ops_multi_modal/datamodules/presage.py`): new `test_data_file_path` parameter. When set, `setup()` loads both h5ads, reads the split JSON to identify test perturbations, and replaces main adata rows with test adata rows. All models see one merged adata — zero model code changes needed. Defaults to `null` for existing configs (no behavior change).
-
-2. **Co-expression embedding** (`src/ops_multi_modal/models/transcriptomics/tabicl_multiview.py`): new `use_coexpression_embedding` parameter on TabICL/CatBoost (TabPFN inherits). Computes gene-gene co-expression PCA from training logFC data and adds it as an additional modality feature map. Ensures every perturbation has at least one modality feature (100% coverage), analogous to PRESAGE's internal gene co-expression graph.
-
-3. **No suffix, no augmented pickles**: test perturbation names are identical to gene names, so original modality pickles work directly. The `__d3` suffix approach is superseded.
-
-### Results
-
-*Pending — jobs submitted 2026-04-14.*
-
-### Job status (2026-04-16)
-
-#### CD4GW cross-donor jobs
-
-| Job Array | Name | State | Notes |
-|-----------|------|-------|-------|
-| 31000921_0 | presage_d1d3 | **TIMEOUT** | Hit 24h wall time |
-| 31000921_1 | presage_d1d3 | **TIMEOUT** | Hit 24h wall time |
-| 31000921_2 | presage_d1d3 | COMPLETED | 23h58m (barely made it) |
-| 31000921_3 | presage_d1d3 | **TIMEOUT** | Hit 24h wall time |
-| 31000921_4 | presage_d1d3 | **TIMEOUT** | Hit 24h wall time |
-| 31004920_0-4 | catboost_d2d3 | COMPLETED | 2–34h |
-| 31004921_0-4 | presage_d2d3 | COMPLETED | 25–28h (36h limit) |
-| 31004924_0 | tabpfn_d1d3 | **RUNNING** | 35h41m / 36h limit — at risk |
-| 31004924_1-4 | tabpfn_d1d3 | COMPLETED | 4–12h |
-
-**Action needed**: Resubmit presage_d1d3 splits 0,1,3,4 with 36h wall time (matching d2d3).
-
-#### OpenProblems HVG2k non-sweep jobs
-
-| Job | Name | State | Notes |
-|-----|------|-------|-------|
-| 31011355 | tabpfn_ot_hvg2k_Donor_1 | **RUNNING** | 21h32m / 24h — at risk |
-| 31011356 | tabpfn_ot_hvg2k_Donor_2 | **FAILED** | Exit code 11 (segfault) at 20h39m |
-| 31011357 | tabpfn_ot_hvg2k_Donor_3 | **RUNNING** | 21h32m / 24h — at risk |
-| 31011358 | tabpfn_nn_hvg2k_Donor_1 | **RUNNING** | 21h32m / 24h — at risk |
-| 31011359 | tabpfn_nn_hvg2k_Donor_2 | COMPLETED | 8h48m |
-| 31011360 | tabpfn_nn_hvg2k_Donor_3 | COMPLETED | 8h22m |
-
-#### OpenProblems HVG2k context sweep (all COMPLETED)
-
-| Model | Jobs | Runtime range |
-|-------|------|---------------|
-| TabICL (OT) | 12/12 done | 7–93 min |
-| CatBoost (OT) | 12/12 done | 2–5 min |
-| TabPFN (OT) | 12/12 done | 3–18h |
-| STACK | 12/12 done | 54–76 min |
+| Model | Config(s) | Timeout | Memory |
+|-------|-----------|---------|--------|
+| Mean Baseline | `mean_baseline_cd4_gw_d{1,2}` | default | default |
+| CatBoost Multi (+Pseq) | `catboost_topmod_cd4_gw_d{1,2}_perturbseq` | default | default |
+| TabICL Multi (+Pseq) | `tabicl_multiview_cd4_gw_d{1,2}_perturbseq` | default | default |
+| TabPFN Multi (+Pseq) | `tabpfn_multiview_cd4_gw_d{1,2}_perturbseq` | default | default |
+| PRESAGE (+Pseq) | `presage_cd4_gw_d{1,2}_perturbseq` | **2160 min (36 h)** | **256 GB** |
+| scGPT | `scgpt_cd4_gw_d{1,2}` | **2160 min (36 h)** | **256 GB** |
+| scLAMBDA | `sclambda_cd4_gw_d{1,2}` | **2160 min (36 h)** | **256 GB** |
+
+## 8. Submission scripts
+
+- `scripts/submit_cd4_gw_smoke_pooled.sh` — smoke sweep on Mean + TabICL (20 jobs) to validate the pool-by-pert variant before committing. Submitted first.
+- `scripts/submit_cd4_gw_rest_pooled.sh` — remaining 5 models (CatBoost, TabPFN, PRESAGE, scGPT, scLAMBDA) × 2 donors × 5 folds = 50 jobs. Submitted after smoke sweep numbers looked sane.
+
+Both use `logger.project=cd4_gw_final_filter_pooled` and `hydra.launcher.timeout_min=2160 hydra.launcher.mem_gb=256` for scGPT / scLAMBDA / PRESAGE.
+
+## 9. Smoke-sweep result (Mean + TabICL, 10 runs each)
+
+Pooled vs the earlier non-pooled variant, same filter + panel:
+
+| Model | Variant | Rel.MSE ↓ | Cosine ↑ | AUROC ↑ | Recall@10 ↑ |
+|-------|---------|-----------|----------|---------|-------------|
+| Mean  | pooled | **0.865 ± 0.018** | −0.027 ± 0.072 | 0.500 | 0.007 |
+| Mean  | non-pooled | 0.971 ± 0.004 | +0.077 ± 0.033 | 0.501 | 0.007 |
+| TabICL | pooled | **0.866 ± 0.020** | −0.033 ± 0.018 | 0.532 ± 0.007 | 0.017 |
+| TabICL | non-pooled | 0.965 ± 0.006 | −0.029 ± 0.014 | 0.534 ± 0.010 | 0.018 |
+
+Read-off: pooling drops relative MSE by ≈ 0.10 absolute (target is tighter, per-pert variance lower). Cosine / AUROC / Recall are essentially unchanged → directional information the models recover is the same.
+
+## 10. Aggregation
+
+`paper/scripts/make_cd4_gw_final_table.py` — reads from `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/cd4_gw_final_filter_pooled/`, pools across 2 donors × 5 folds = 10 runs per model, writes `paper/tables/cd4_gw_results.tex`. Best learned model per column bold, second-best underlined; Mean is the lone baseline (Bootstrap dropped).
+
+Figures: re-run the within-donor cells of `notebooks/cd4_gw_benchmark.ipynb` with `RESULTS_ROOT = .../cd4_gw_final_filter_pooled`.
+
+## 11. Key files
+
+| Path | Role |
+|------|------|
+| `scripts/process_cd4_gw_singlecell.py` | Data processing (pool-by-pert before normalization) |
+| `scripts/submit_cd4_gw_smoke_pooled.sh` | Smoke sweep (Mean + TabICL) |
+| `scripts/submit_cd4_gw_rest_pooled.sh` | Full rest of sweep (5 models × 2 donors × 5 folds) |
+| `experiments/configs/{catboost_topmod,tabicl_multiview,tabpfn_multiview}_cd4_gw_d{1,2}_perturbseq.yaml` | Co-expression flipped on; CatBoost additionally has `concat_modality_features: true` |
+| `experiments/configs/{mean_baseline,presage,scgpt,sclambda}_cd4_gw_d{1,2}*.yaml` | No changes |
+| `experiments/configs/data/transcriptomics/presage/cd4_gw_d{1,2}.yaml` | Data config (no edits needed) |
+| `/hpc/.../presage/data/cd4_gw_d{1,2}/` | Pooled processed data (1 row per pert + 1 control row) |
+| `/hpc/.../presage/splits/cd4_gw_d{1,2}_random_splits/` | Splits, regenerated against pooled pert sets |
+| `paper/scripts/make_cd4_gw_final_table.py` | Aggregator pointed at `cd4_gw_final_filter_pooled` |
+| `paper/tables/cd4_gw_results.tex` | Paper table (overwritten on each aggregation) |
+| `notebooks/cd4_gw_benchmark.ipynb` | Figures (re-executed with new RESULTS_ROOT) |
+
+## 12. Key issues resolved (LEARNINGS.md reference)
+
+- **`CTRL` is a real gene, not a control.** `normalize_perturbation_label` already excludes `"ctrl"` from control aliases (`src/ops_multi_modal/utils/preprocessing.py:42-50`). Processing script only maps `guide_type=="non-targeting"` → `"control"`. With the new `ontarget_significant` filter, CTRL is excluded automatically because its knockout wasn't effective; no special-casing needed.
+- **`concat_modality_features` must be set for CatBoost to actually use `use_coexpression_embedding`.** Both flags now enabled in `catboost_topmod_cd4_gw_d{1,2}_perturbseq.yaml`.
+- **Hydra multirun dir collisions** — always stagger parallel `&` submissions with `sleep 2`.
+- **scGPT OOM on 128 GB** — use 256 GB.
+- **PRESAGE timeout on 24 h** — use 36 h (prior runs hit the wall without writing metrics).
+
+## 13. Previously tried (superseded, kept here for reference)
+
+- `cd4_gw_d1_destats` (DE-stats targets with `.X = log_fc + ntc_mean`) — abandoned; semantics mismatch.
+- `cd4gw_d1_destats_ypca64` / `cd4gw_d1_destats_ypca200` (y-PCA sweeps on destats) — no meaningful effect; flat target spectrum.
+- `cd4gw_plus_topmod` (add ESM/BioGPT/CellProfiler etc.) — no gain; 6-mod Perturb-seq baseline is sufficient.
+- `cd4gw_crossdonor` (train D1/D2, predict D3) — orthogonal concern; not part of this campaign.
+- `cd4_gw_final_twodonors` — earlier within-donor rebuild without the `ontarget_significant` filter. Replaced by `cd4_gw_final_filter`.
+- `cd4_gw_final_filter` — within-donor rebuild with `ontarget_significant` filter and 3 k HVG ∪ target-gene panel, but normalize-per-guide + mean-across-guides at model time. Replaced by `cd4_gw_final_filter_pooled` to address high per-pert target variance.
+
+## 14. Status (as of 2026-04-23)
+
+- [x] Step 1 — reprocess D1 and D2 (pool-by-pert pipeline)
+- [x] Step 2 — regenerate splits against pooled pert sets
+- [x] Step 3 — bake co-expression default + catboost concat flag
+- [x] Step 4 — smoke sweep (Mean + TabICL, 20 jobs, 10/10 each)
+- [x] Step 5 — submit scripts for smoke + rest of sweep
+- [ ] Step 6 — full 70-job submission: **60/70 complete**. Remaining: 10 PRESAGE folds (5 D1 at ~22 h elapsed on a 36 h wall, 5 D2 at 4–16 h). Expect PRESAGE to land within the next ~10–15 h. All other models (Mean, CatBoost, TabICL, TabPFN, scGPT, scLAMBDA) are 5/5 on both donors.
+- [ ] Step 7 — aggregate + paper table (ready to run once PRESAGE lands)
+- [ ] Step 8 — rebuild notebook figures + final log entry

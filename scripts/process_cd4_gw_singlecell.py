@@ -1,13 +1,18 @@
 """Process CD4 GW guide-level pseudobulk for the benchmark.
 
-Creates perturb_processed.h5ad at guide level (multiple rows per gene) from
-the precomputed pseudobulk. Each row is one guide's summed counts, normalized
-with normalize_total + log1p. This format:
-  - Matches the benchmark format (log-normalized expression in .X)
-  - Allows models to aggregate guides → genes internally
-  - Enables bootstrap resampling across guides per perturbation
-
-Also extracts DEGs from precomputed DE_stats (DESeq2, Stim48hr).
+Pipeline (per donor, Stim48hr only):
+  1. Pick the set of "real" perturbations from GWCD4i.DE_stats.h5ad: those with
+     ``ontarget_significant=True`` in the Stim48hr slice. This drops the long
+     tail of perturbations whose target gene was not effectively knocked down.
+  2. Filter the guide-level pseudobulk to {that perturbation set} + non-targeting
+     guides (merged as ``control``), donor match, Stim48hr, keep_for_DE=True.
+  3. ``normalize_total(1e4) + log1p`` on the filtered counts.
+  4. Select the gene panel as the union of:
+        - top 3,000 HVGs (scanpy, default flavor) on the filtered pseudobulk, and
+        - the target genes of the retained perturbations (intersected with
+          ``var_names`` so we only include genes actually measured).
+  5. Write ``perturb_processed.h5ad`` + ``degs/merged.degs.json`` (top-2,000
+     DEGs per perturbation by descending ``|log_fc|`` on the final gene panel).
 
 Usage:
     python scripts/process_cd4_gw_singlecell.py
@@ -37,22 +42,57 @@ DE_STATS_PATH = Path(
 # D1=CE0008162, D2=CE0006864
 DONORS = {"D1": ("CE0008162", "cd4_gw_d1"), "D2": ("CE0006864", "cd4_gw_d2")}
 CONDITION = "Stim48hr"
+N_HVG = 3000
 TOP_N_DEGS = 2000
 
 
-def extract_degs(perturbations: list[str], dataset_name: str) -> None:
-    """Extract DEGs from precomputed DE_stats for Stim48hr perturbations."""
-    print("  Extracting DEGs from DE_stats...")
-    de = ad.read_h5ad(DE_STATS_PATH)
-    de = de[de.obs["culture_condition"] == CONDITION].copy()
+def load_significant_perturbations() -> tuple[list[str], ad.AnnData]:
+    """Return (sorted list of significant target-gene names, Stim48hr DE table).
 
-    gene_names = de.var["gene_name"].values
-    logfc = de.layers["log_fc"]
+    Uses ``obs["ontarget_significant"]`` on the Stim48hr slice of DE_stats.
+    """
+    print("Loading DE_stats and filtering to Stim48hr...")
+    de = ad.read_h5ad(DE_STATS_PATH)
+    de_stim = de[de.obs["culture_condition"] == CONDITION].copy()
+    de_stim.var_names = de_stim.var["gene_name"].astype(str)
+    de_stim.var_names_make_unique()
+
+    sig_mask = de_stim.obs["ontarget_significant"].astype(bool)
+    sig_targets = (
+        de_stim.obs.loc[sig_mask, "target_contrast_gene_name"]
+        .astype(str)
+        .unique()
+        .tolist()
+    )
+    sig_targets = sorted(set(sig_targets))
+    print(
+        f"  Stim48hr DE_stats: {de_stim.n_obs} perturbations, "
+        f"{len(sig_targets)} with ontarget_significant=True"
+    )
+    return sig_targets, de_stim
+
+
+def extract_degs(
+    perturbations: list[str],
+    de_stim: ad.AnnData,
+    gene_panel: list[str],
+    dataset_name: str,
+) -> None:
+    """Top-N DEGs per perturbation by descending |log_fc|, restricted to
+    ``gene_panel`` (the final adata gene set).
+    """
+    print("  Extracting DEGs from DE_stats...")
+    gene_panel_set = set(gene_panel)
+    gene_names_all = np.asarray(de_stim.var_names.astype(str))
+    keep_mask = np.array([g in gene_panel_set for g in gene_names_all])
+    gene_names = gene_names_all[keep_mask]
+
+    logfc = de_stim.layers["log_fc"]
     if hasattr(logfc, "toarray"):
         logfc = logfc.toarray()
-    logfc = np.asarray(logfc, dtype=np.float64)
+    logfc = np.asarray(logfc, dtype=np.float64)[:, keep_mask]
 
-    pert_names = de.obs["target_contrast_gene_name"].astype(str).values
+    pert_names = de_stim.obs["target_contrast_gene_name"].astype(str).values
     de_pert_set = set(pert_names)
 
     degs: dict[str, list[str]] = {}
@@ -76,57 +116,100 @@ def extract_degs(perturbations: list[str], dataset_name: str) -> None:
 
 
 def process_donor(
-    adata_pb: ad.AnnData, donor_label: str, donor_id: str, dataset_name: str
+    adata_pb: ad.AnnData,
+    donor_label: str,
+    donor_id: str,
+    dataset_name: str,
+    sig_targets: list[str],
+    de_stim: ad.AnnData,
 ) -> None:
-    """Process one donor: filter guides, normalize, save."""
+    """Process one donor: filter guides, pool by perturbation, normalize, save.
+
+    Pooling strategy: after filtering to significant perturbations + NTCs, sum
+    the raw guide counts by perturbation label → one row per perturbation
+    (including one ``control`` row pooled from all NTC guides). Then normalize
+    and log1p. This yields a tighter per-perturbation target than averaging
+    log1p across only ~2 guide pseudobulks.
+    """
     print(f"\n{'=' * 60}")
     print(f"Processing: {dataset_name} (donor {donor_id}, {CONDITION})")
     print(f"{'=' * 60}")
 
-    # Filter to donor + Stim48hr + quality guides
-    mask = (
+    # 1. Filter to donor + Stim48hr + quality guides
+    base_mask = (
         (adata_pb.obs["donor_id"] == donor_id)
         & (adata_pb.obs["culture_condition"] == CONDITION)
         & (adata_pb.obs["keep_for_DE"].astype(bool))
     )
-    adata = adata_pb[mask].copy()
-    print(f"  Filtered: {adata.shape} guides")
+    adata = adata_pb[base_mask].copy()
+    print(f"  After donor/condition/keep_for_DE filter: {adata.shape} guides")
 
-    # Create perturbation column
+    # 2. Build perturbation column; subset to significant perts + NTC
     pert = adata.obs["perturbed_gene_name"].astype(str).copy()
-    pert[adata.obs["guide_type"] == "non-targeting"] = "control"
+    is_ntc = adata.obs["guide_type"] == "non-targeting"
+    pert[is_ntc] = "control"
     adata.obs["perturbation"] = pert.values
-    n_perts = adata.obs["perturbation"].nunique()
-    n_ctrl = (adata.obs["perturbation"] == "control").sum()
-    print(f"  Unique perturbations: {n_perts}, control guides: {n_ctrl}")
 
-    # Set var_names to gene symbols (perturbation names are gene symbols)
-    adata.var_names = adata.var["gene_name"]
+    sig_set = set(sig_targets)
+    keep_pert_mask = np.array(
+        [
+            (p == "control") or (p in sig_set)
+            for p in adata.obs["perturbation"].astype(str)
+        ]
+    )
+    adata = adata[keep_pert_mask].copy()
+    n_ctrl_guides = (adata.obs["perturbation"] == "control").sum()
+    n_sig = adata.obs["perturbation"].nunique() - (1 if n_ctrl_guides > 0 else 0)
+    print(
+        f"  After perturbation filter (ontarget_significant + control): "
+        f"{adata.shape} guides, {n_sig} significant perts, "
+        f"{n_ctrl_guides} control guides"
+    )
+
+    # 3. Set var_names = gene symbols
+    adata.var_names = adata.var["gene_name"].astype(str)
     adata.var_names_make_unique()
 
-    # Normalize guide-level pseudobulk (raw summed counts → log-normalized)
-    print("  Normalizing (normalize_total + log1p)...")
-    sc.pp.normalize_total(adata, target_sum=1e4)
-    sc.pp.log1p(adata)
+    # 4. POOL by perturbation BEFORE normalization: one row per perturbation
+    #    (includes one 'control' row pooling all NTC guides). Sum raw counts.
+    print(f"  Pooling raw counts by perturbation (n_ntc_guides={n_ctrl_guides} → 1 control row)...")
+    pooled = sc.get.aggregate(adata, by=["perturbation"], func="sum")
+    pooled.X = pooled.layers["sum"]
+    print(f"  Pooled: {pooled.shape}")
 
-    # Filter to top 5000 highly variable genes
-    sc.pp.highly_variable_genes(adata, n_top_genes=5000)
-    adata = adata[:, adata.var["highly_variable"]].copy()
+    # 5. normalize_total + log1p on per-perturbation pooled counts
+    print("  Normalizing (normalize_total + log1p) on pooled counts...")
+    sc.pp.normalize_total(pooled, target_sum=1e4)
+    sc.pp.log1p(pooled)
 
-    X = to_dense_float32(adata.X[:10])
-    print(f"  X range (sample): [{X.min():.3f}, {X.max():.3f}]")
+    # 6. Gene panel: union(top-3k HVG on pooled adata, target genes ∩ var_names)
+    sc.pp.highly_variable_genes(pooled, n_top_genes=N_HVG)
+    hvg_mask = pooled.var["highly_variable"].values
+    hvg_genes = pooled.var_names[hvg_mask].astype(str).tolist()
 
-    # Save
+    var_set = set(pooled.var_names.astype(str))
+    target_genes_in_panel = sorted(set(sig_targets) & var_set)
+    panel = sorted(set(hvg_genes) | set(target_genes_in_panel))
+    print(
+        f"  Gene panel: |HVG|={len(hvg_genes)}, "
+        f"|target ∩ var_names|={len(target_genes_in_panel)}, "
+        f"|union|={len(panel)}"
+    )
+    pooled = pooled[:, panel].copy()
+
+    X = to_dense_float32(pooled.X[:10])
+    print(f"  X range (sample): [{X.min():.3f}, {X.max():.3f}]  final shape: {pooled.shape}")
+
+    # 7. Save h5ad + DEGs restricted to final panel
     out_dir = OUTPUT_BASE / dataset_name
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "perturb_processed.h5ad"
     print(f"  Saving to {out_path}...")
-    adata.write_h5ad(out_path)
-    print(f"  Saved: {out_path} ({adata.shape})")
+    pooled.write_h5ad(out_path)
+    print(f"  Saved: {out_path} ({pooled.shape})")
 
-    # Extract DEGs
-    perturbations = adata.obs["perturbation"].unique().tolist()
-    extract_degs(perturbations, dataset_name)
+    perturbations = pooled.obs["perturbation"].unique().tolist()
+    extract_degs(perturbations, de_stim, panel, dataset_name)
 
 
 def main() -> None:
@@ -139,7 +222,9 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    print("Loading pseudobulk...")
+    sig_targets, de_stim = load_significant_perturbations()
+
+    print("\nLoading pseudobulk...")
     adata_pb = ad.read_h5ad(PSEUDOBULK_PATH)
     print(f"  Shape: {adata_pb.shape}")
 
@@ -147,7 +232,7 @@ def main() -> None:
         {args.donor: DONORS[args.donor]} if args.donor else DONORS
     )
     for donor_label, (donor_id, dataset_name) in donors.items():
-        process_donor(adata_pb, donor_label, donor_id, dataset_name)
+        process_donor(adata_pb, donor_label, donor_id, dataset_name, sig_targets, de_stim)
 
     print(f"\n{'=' * 60}")
     print("Done!")
