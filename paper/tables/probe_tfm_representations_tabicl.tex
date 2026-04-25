@@ -1,0 +1,31 @@
+\begin{table}[h]
+\caption{Supplementary probe comparison for TabICL. TabICL does not expose a \texttt{get\_embeddings} API, so we cannot probe an internal hidden state. Instead we probe the TFM's own prediction vector \texttt{mean\_pca} --- the 20-dim vector of predicted $y$-PCs produced by fitting TabICL on each of the top-20 $y$-PCs and stacking the per-component predictions --- against \texttt{x\_pca}. Because the training-set predictions would be tautologically exact (TabICL's training mode reproduces the target by construction), we train the probe on the validation split and evaluate on test (626 $\to$ 470 perturbations). Mean $\pm$ SEM across 5 folds. The large $\Delta$ on P1/P2 is partly inflated by a Ridge capacity issue on \texttt{x\_pca} at $n_{\text{train}}=626$ with $d=640$ (overcomplete); P3/P4 are insensitive to this confound and show the TFM prediction encoding biological categorical structure that exceeds what a linear map on the raw inputs can recover. This comparison is a \emph{weak form} of the probing hypothesis: \texttt{mean\_pca} is the TFM's prediction and thus by definition correlated with the target.}
+\label{tab:probe_tfm_representations_tabicl}
+\centering
+\small
+\begin{tabular}{llccc}
+\toprule
+Task & Dataset & \texttt{x\_pca} (640-d) & \texttt{mean\_pca} (20-d) & $\Delta$ \\
+\midrule
+\multicolumn{5}{l}{\textbf{P1 --- top-20 $y$-PC $R^2$ (val $\to$ test)}}\\
+P1 & HepG2 & $-$3.485\tiny{$\pm$0.058} & 0.480\tiny{$\pm$0.007} & $+$3.96 \\
+P1 & Jurkat & $-$3.784\tiny{$\pm$0.212} & 0.508\tiny{$\pm$0.012} & $+$4.29 \\
+P1 & RPE1 Essential & $-$3.351\tiny{$\pm$0.112} & 0.522\tiny{$\pm$0.004} & $+$3.87 \\
+\midrule
+\multicolumn{5}{l}{\textbf{P2 --- top-20 DE-gene $R^2$ (val $\to$ test)}}\\
+P2 & HepG2 & $-$3.791\tiny{$\pm$0.144} & 0.473\tiny{$\pm$0.007} & $+$4.26 \\
+P2 & Jurkat & $-$3.329\tiny{$\pm$0.312} & 0.538\tiny{$\pm$0.025} & $+$3.87 \\
+P2 & RPE1 Essential & $-$3.378\tiny{$\pm$0.147} & 0.498\tiny{$\pm$0.005} & $+$3.88 \\
+\midrule
+\multicolumn{5}{l}{\textbf{P3 --- phenocopy cluster balanced accuracy (val $\to$ test)}}\\
+P3 & HepG2 & 0.612\tiny{$\pm$0.005} & 0.700\tiny{$\pm$0.010} & $+$0.09 \\
+P3 & Jurkat & 0.521\tiny{$\pm$0.019} & 0.631\tiny{$\pm$0.020} & $+$0.11 \\
+P3 & RPE1 Essential & 0.514\tiny{$\pm$0.024} & 0.643\tiny{$\pm$0.021} & $+$0.13 \\
+\midrule
+\multicolumn{5}{l}{\textbf{P4 --- DE-direction AUROC (val $\to$ test)}}\\
+P4 & HepG2 & 0.646\tiny{$\pm$0.008} & 0.755\tiny{$\pm$0.004} & $+$0.11 \\
+P4 & Jurkat & 0.708\tiny{$\pm$0.009} & 0.815\tiny{$\pm$0.013} & $+$0.11 \\
+P4 & RPE1 Essential & 0.705\tiny{$\pm$0.019} & 0.765\tiny{$\pm$0.018} & $+$0.06 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,21 @@
+\begin{table}[h]
+\caption{Output-space decomposition ablation. Each row replaces the output $y$-decomposition of the TabICL/TabPFN multiview pipeline with a controlled alternative, keeping the input pipeline, context, and per-component regression identical. \texttt{pca} is the baseline (reused from the pseudobulk headline sweep). \texttt{pca\_random\_rot} applies a random orthogonal rotation to the top-128 PCA basis, preserving the subspace and the Parseval identity. \texttt{ica} is FastICA on the same top-128 PCA subspace (principled basis rotation). \texttt{gaussian\_projection} replaces the top-128 subspace with a random 128-d Gaussian projection (QR-orthonormalised). \texttt{nmf} uses non-negative matrix factorisation with 128 components (non-orthogonal, target shifted non-negative). \texttt{pca\_tail} keeps the bottom-128 PCA components. Entries are cosine similarity on top-20 DE genes, mean $\pm$ SEM across 5 folds. $\Delta$ is the difference from the \texttt{pca} baseline within each (model, dataset) row. Large negative $\Delta$ indicates the subspace-breaking interventions (\texttt{pca\_tail}, \texttt{gaussian\_projection}); near-zero $\Delta$ indicates within-subspace rotations (\texttt{pca\_random\_rot}, \texttt{ica}); positive $\Delta$ flags \texttt{nmf} as a noteworthy positive deviation (see text).}
+\label{tab:geometry_ablation}
+\centering
+\small
+\begin{tabular}{llcccccc}
+\toprule
+Model & Dataset & \texttt{pca} & \texttt{pca\_random\_rot} & \texttt{ica} & \texttt{gaussian\_projection} & \texttt{nmf} & \texttt{pca\_tail} \\
+\midrule
+\multirow{3}{*}{TabICL} & HepG2 & 0.458\tiny{$\pm$0.011} & 0.452\tiny{$\pm$0.010} & 0.443\tiny{$\pm$0.013} & 0.120\tiny{$\pm$0.003} & 0.557\tiny{$\pm$0.010} & 0.007\tiny{$\pm$0.002} \\
+ & Jurkat & 0.459\tiny{$\pm$0.014} & 0.453\tiny{$\pm$0.015} & 0.446\tiny{$\pm$0.014} & 0.193\tiny{$\pm$0.007} & 0.545\tiny{$\pm$0.015} & 0.007\tiny{$\pm$0.003} \\
+ & RPE1 Ess. & 0.583\tiny{$\pm$0.008} & 0.593\tiny{$\pm$0.010} & 0.548\tiny{$\pm$0.010} & 0.196\tiny{$\pm$0.006} & 0.608\tiny{$\pm$0.013} & 0.003\tiny{$\pm$0.008} \\
+\midrule
+\multirow{3}{*}{TabPFN} & HepG2 & 0.456\tiny{$\pm$0.012} & 0.452\tiny{$\pm$0.009} & 0.408\tiny{$\pm$0.010} & 0.117\tiny{$\pm$0.004} & 0.657\tiny{$\pm$0.009} & $-$0.007\tiny{$\pm$0.001} \\
+ & Jurkat & 0.451\tiny{$\pm$0.016} & 0.446\tiny{$\pm$0.015} & 0.413\tiny{$\pm$0.016} & 0.186\tiny{$\pm$0.005} & 0.604\tiny{$\pm$0.005} & $-$0.001\tiny{$\pm$0.005} \\
+ & RPE1 Ess. & 0.570\tiny{$\pm$0.011} & 0.571\tiny{$\pm$0.010} & 0.451\tiny{$\pm$0.014} & 0.184\tiny{$\pm$0.005} & 0.581\tiny{$\pm$0.012} & 0.010\tiny{$\pm$0.009} \\
+\midrule
+\multicolumn{2}{l}{Mean $\Delta$ vs \texttt{pca} (6 rows)} & --- & $-$0.002 & $-$0.044 & $-$0.328 & $+$0.085 & $-$0.486 \\
+\bottomrule
+\end{tabular}
+\end{table}

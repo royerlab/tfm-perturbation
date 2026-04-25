@@ -1,0 +1,31 @@
+\begin{table}[h]
+\caption{Linear-probe comparison of TabPFN's hidden embeddings against the raw input feature rep, under leak-free extraction (train embeddings via 5-fold CV over TabPFN contexts). Probes are trained on the train split and evaluated on test. P1: ridge regression on the top-20 $y$-PCs ($R^2$). P2: ridge regression on the top-20 DE-gene log-fold-change panel ($R^2$). P3: logistic regression on phenocopy-cluster IDs (10 clusters, $k$-means on train $y$-PCA; balanced accuracy). P4: logistic regression on the sign of top-20 DE-gene mean logFC (AUROC). Mean $\pm$ SEM across 5 folds; $\Delta$ is the mean gain of \texttt{hidden\_emb} over \texttt{x\_pca}.}
+\label{tab:probe_tfm_representations}
+\centering
+\small
+\begin{tabular}{llccc}
+\toprule
+Task & Dataset & \texttt{x\_pca} (640-d) & \texttt{hidden\_emb} (192-d) & $\Delta$ \\
+\midrule
+\multicolumn{5}{l}{\textbf{P1 — top-20 $y$-PC $R^2$}}\\
+P1 & HepG2 & 0.175\tiny{$\pm$0.010} & $-$0.031\tiny{$\pm$0.030} & $-$0.207 \\
+P1 & Jurkat & 0.137\tiny{$\pm$0.017} & 0.066\tiny{$\pm$0.030} & $-$0.071 \\
+P1 & RPE1 Essential & 0.189\tiny{$\pm$0.012} & $-$0.035\tiny{$\pm$0.021} & $-$0.224 \\
+\midrule
+\multicolumn{5}{l}{\textbf{P2 — top-20 DE-gene $R^2$}}\\
+P2 & HepG2 & 0.250\tiny{$\pm$0.010} & 0.203\tiny{$\pm$0.052} & $-$0.047 \\
+P2 & Jurkat & 0.229\tiny{$\pm$0.033} & 0.306\tiny{$\pm$0.037} & $+$0.077 \\
+P2 & RPE1 Essential & 0.221\tiny{$\pm$0.021} & 0.251\tiny{$\pm$0.016} & $+$0.030 \\
+\midrule
+\multicolumn{5}{l}{\textbf{P3 — phenocopy cluster balanced accuracy}}\\
+P3 & HepG2 & 0.630\tiny{$\pm$0.009} & 0.622\tiny{$\pm$0.013} & $-$0.008 \\
+P3 & Jurkat & 0.521\tiny{$\pm$0.016} & 0.564\tiny{$\pm$0.016} & $+$0.043 \\
+P3 & RPE1 Essential & 0.556\tiny{$\pm$0.015} & 0.548\tiny{$\pm$0.023} & $-$0.008 \\
+\midrule
+\multicolumn{5}{l}{\textbf{P4 — DE-direction AUROC}}\\
+P4 & HepG2 & 0.692\tiny{$\pm$0.022} & 0.740\tiny{$\pm$0.014} & $+$0.048 \\
+P4 & Jurkat & 0.741\tiny{$\pm$0.009} & 0.751\tiny{$\pm$0.010} & $+$0.010 \\
+P4 & RPE1 Essential & 0.704\tiny{$\pm$0.008} & 0.752\tiny{$\pm$0.021} & $+$0.047 \\
+\bottomrule
+\end{tabular}
+\end{table}
