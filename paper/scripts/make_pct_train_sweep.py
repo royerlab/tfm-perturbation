@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from _palette import MODEL_COLORS, MODEL_MARKERS  # noqa: E402
 
-MODEL_ORDER = ["TabICL", "TabPFN", "PRESAGE", "CatBoost"]
+MODEL_ORDER = ["TabICL", "PRESAGE", "CatBoost"]
 COLORS = {m: MODEL_COLORS[m] for m in MODEL_ORDER}
 MARKERS = {m: MODEL_MARKERS[m] for m in MODEL_ORDER}
 
@@ -15,29 +15,21 @@ RESULTS_BASE = Path("/hpc/projects/icd.fast.ops/multpert/gexp_pred_results")
 
 # ── Sources ──────────────────────────────────────────────────────────────────
 
-# pct_train < 1.0 come from the sweep directory (pct_train_sweep/).
-# pct_train = 1.0 anchors come from presage_final/ for all four models —
-# the non-perturbseq (multi-modal) variants — so each model's curve is
-# internally consistent with its own pct<1.0 sweep.
-# TabPFN's logger writes "tabicl_multiview_test_metrics.json" (inherited name).
+# pct_train < 1.0 come from the sweep directory
+# pct_train = 1.0 come from the best-recipe directories (same as boxplot figure)
 FULL_SOURCES = {
     "TabICL": {
-        "dir": RESULTS_BASE / "presage_final",
+        "dir": RESULTS_BASE / "tabicl-presage-perturb-seq",
         "prefix": "tabicl_multiview_",
         "json": "tabicl_multiview_test_metrics.json",
     },
-    "TabPFN": {
-        "dir": RESULTS_BASE / "presage_final",
-        "prefix": "tabpfn_multiview_",
-        "json": "tabicl_multiview_test_metrics.json",
-    },
     "PRESAGE": {
-        "dir": RESULTS_BASE / "presage_final",
+        "dir": RESULTS_BASE / "presage_reproducible_perturbseq",
         "prefix": "presage_",
         "json": "presage_test_metrics.json",
     },
     "CatBoost": {
-        "dir": RESULTS_BASE / "presage_final",
+        "dir": RESULTS_BASE / "catboost_topmodalities",
         "prefix": "catboost_topmod_",
         "json": "catboost_multiview_test_metrics.json",
     },
@@ -47,11 +39,7 @@ SWEEP_DIR = RESULTS_BASE / "pct_train_sweep"
 
 SWEEP_JSON_MAP = {
     "tabicl_multiview": ("TabICL", "tabicl_multiview_test_metrics.json"),
-    "tabpfn_multiview": ("TabPFN", "tabicl_multiview_test_metrics.json"),
     "presage": ("PRESAGE", "presage_test_metrics.json"),
-    # New (current) catboost configs use "catboost_topmod_" prefix.
-    # Old runs used "catboost_multiview_" — kept for legacy compatibility.
-    "catboost_topmod": ("CatBoost", "catboost_multiview_test_metrics.json"),
     "catboost_multiview": ("CatBoost", "catboost_multiview_test_metrics.json"),
 }
 

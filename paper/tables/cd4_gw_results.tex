@@ -1,5 +1,5 @@
 \begin{table}[t]
-\caption{Within-donor prediction on the genome-wide CD4$^{+}$ T~cell Perturb-seq screen~\citep{Zhu2025.12.23.696273}. Models are evaluated on two donors (D1, D2) with 5-fold perturbation-holdout cross-validation per donor. Values are mean $\pm$ std across 2 donors $\times$ 5 folds (10 runs per model). Tabular models (CatBoost, TabICL, TabPFN) use co-expression embedding enabled by default. Bootstrap resamples guide-level pseudobulks and is an oracle upper bound. Best learned model per column in \textbf{bold}, second-best \underline{underlined}. Superscript $^{(k/10)}$ denotes partial fold coverage.}
+\caption{Within-donor prediction on the genome-wide CD4$^{+}$ T~cell Perturb-seq screen~\citep{Zhu2025.12.23.696273}. Models are evaluated on two donors (D1, D2) with 5-fold perturbation-holdout cross-validation per donor. Values are mean $\pm$ std across 2 donors $\times$ 5 folds (10 runs per model). Bootstrap resamples guide-level pseudobulks and is an oracle upper bound. Best learned model per column in \textbf{bold}, second-best \underline{underlined}.}
 \label{tab:cd4_gw}
 \centering
 \footnotesize
@@ -7,15 +7,14 @@
 \toprule
 Model & Rel.~MSE$\downarrow$ & Cosine$\uparrow$ & AUROC$\uparrow$ & Recall@10$\uparrow$ \\
 \midrule
-Mean Baseline & 0.971\tiny{$\pm$0.004} & 0.077\tiny{$\pm$0.033} & 0.501\tiny{$\pm$0.003} & 0.007\tiny{$\pm$0.001} \\
-Bootstrap & 0.159\tiny{$\pm$0.018} & 0.932\tiny{$\pm$0.005} & 0.974\tiny{$\pm$0.002} & 0.591\tiny{$\pm$0.013} \\
+Mean Baseline & 0.961\tiny{$\pm$0.018} & 0.051\tiny{$\pm$0.110} & 0.500\tiny{$\pm$0.002} & 0.004\tiny{$\pm$0.001} \\
+Bootstrap & 0.176\tiny{$\pm$0.016} & 0.917\tiny{$\pm$0.004} & 0.976\tiny{$\pm$0.001} & 0.607\tiny{$\pm$0.013} \\
 \midrule
-CatBoost & \underline{0.958\tiny{$\pm$0.006}} & -0.034\tiny{$\pm$0.033} & \textbf{0.537\tiny{$\pm$0.010}} & 0.014\tiny{$\pm$0.002} \\
-PRESAGE$^{(0/10)}$ & --- & --- & --- & --- \\
-scGPT & 0.998\tiny{$\pm$0.000} & -0.228\tiny{$\pm$0.038} & 0.500\tiny{$\pm$0.004} & 0.007\tiny{$\pm$0.000} \\
-scLAMBDA & 0.975\tiny{$\pm$0.006} & -0.205\tiny{$\pm$0.046} & 0.507\tiny{$\pm$0.008} & 0.008\tiny{$\pm$0.001} \\
-TabICL & 0.964\tiny{$\pm$0.006} & \underline{-0.029\tiny{$\pm$0.014}} & 0.534\tiny{$\pm$0.010} & \textbf{0.018\tiny{$\pm$0.003}} \\
-TabPFN & \textbf{0.948\tiny{$\pm$0.009}} & \textbf{0.085\tiny{$\pm$0.029}} & \underline{0.534\tiny{$\pm$0.010}} & \underline{0.016\tiny{$\pm$0.002}} \\
+CatBoost & \underline{0.946\tiny{$\pm$0.011}} & \underline{0.067\tiny{$\pm$0.021}} & \textbf{0.532\tiny{$\pm$0.007}} & 0.010\tiny{$\pm$0.002} \\
+PRESAGE & 0.992\tiny{$\pm$0.035} & -0.053\tiny{$\pm$0.123} & 0.505\tiny{$\pm$0.008} & \textbf{0.016\tiny{$\pm$0.001}} \\
+scGPT & 0.992\tiny{$\pm$0.001} & -0.154\tiny{$\pm$0.023} & 0.500\tiny{$\pm$0.003} & \underline{0.016\tiny{$\pm$0.002}} \\
+TabICL & 0.956\tiny{$\pm$0.012} & -0.070\tiny{$\pm$0.023} & \underline{0.527\tiny{$\pm$0.006}} & 0.012\tiny{$\pm$0.002} \\
+TabPFN & \textbf{0.942\tiny{$\pm$0.051}} & \textbf{0.229\tiny{$\pm$0.160}} & 0.527\tiny{$\pm$0.006} & 0.011\tiny{$\pm$0.002} \\
 \bottomrule
 \end{tabular}
 \end{table}

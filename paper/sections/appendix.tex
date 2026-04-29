@@ -25,7 +25,8 @@ The CD4 genome-wide (GW) dataset is derived from \citet{Zhu2025.12.23.696273} an
 
 \subsection{Zebrafish Developmental Perturbation Atlas (zscape)}
 
-The zscape dataset comprises 2{,}687{,}135 single cells and 32{,}031 genes from 812 zebrafish embryos carrying 28 genetic perturbations across 5 developmental timepoints (18, 24, 36, 48, 72\,hpf). Perturbations include 18 single-gene knockouts (\textit{cdx4}, \textit{egr2b}, \textit{epha4a}, \textit{foxd3}, \textit{foxi1}, \textit{hand2}, \textit{hgfa}, \textit{hoxb1a}, \textit{mafba}, \textit{met}, \textit{noto}, \textit{phox2a}, \textit{smo}, \textit{tbx1}, \textit{tbx16}, \textit{tbxta}, \textit{tfap2a}, \textit{zc4h2}), 5 combinatorial perturbations (\textit{cdx4-cdx1a}, \textit{tbx16-msgn1}, \textit{tbx16-tbx16l}, \textit{tfap2a-foxd3}, \textit{wnt3a-wnt8}), and 5 mutant variants (\textit{hgfa-mut}, \textit{mafba-mut}, \textit{met-mut}, \textit{noto-mut}, \textit{tbx16-mut}). Six control conditions (\textit{ctrl-inj}, \textit{ctrl-hgfa}, \textit{ctrl-mafba}, \textit{ctrl-met}, \textit{ctrl-noto}, \textit{ctrl-tbx16}) are unified under a single control label, contributing 610{,}839 cells (23\% of the dataset). Cells are annotated into 99 broad cell types.
+The zscape dataset% TODO: add zscape bib entry
+\ comprises 2{,}687{,}135 single cells and 32{,}031 genes from 812 zebrafish embryos carrying 28 genetic perturbations across 5 developmental timepoints (18, 24, 36, 48, 72\,hpf). Perturbations include 18 single-gene knockouts (\textit{cdx4}, \textit{egr2b}, \textit{epha4a}, \textit{foxd3}, \textit{foxi1}, \textit{hand2}, \textit{hgfa}, \textit{hoxb1a}, \textit{mafba}, \textit{met}, \textit{noto}, \textit{phox2a}, \textit{smo}, \textit{tbx1}, \textit{tbx16}, \textit{tbxta}, \textit{tfap2a}, \textit{zc4h2}), 5 combinatorial perturbations (\textit{cdx4-cdx1a}, \textit{tbx16-msgn1}, \textit{tbx16-tbx16l}, \textit{tfap2a-foxd3}, \textit{wnt3a-wnt8}), and 5 mutant variants (\textit{hgfa-mut}, \textit{mafba-mut}, \textit{met-mut}, \textit{noto-mut}, \textit{tbx16-mut}). Six control conditions (\textit{ctrl-inj}, \textit{ctrl-hgfa}, \textit{ctrl-mafba}, \textit{ctrl-met}, \textit{ctrl-noto}, \textit{ctrl-tbx16}) are unified under a single control label, contributing 610{,}839 cells (23\% of the dataset). Cells are annotated into 99 broad cell types.
 
 \paragraph{Data processing.} The raw scRNA-seq counts are processed as follows: (i)~control labels are unified; (ii)~for each of the 812 embryos, we count the number of cells belonging to each of the 99 cell types and normalize by total cell count to obtain per-embryo cell type proportions; (iii)~proportions are averaged across embryo replicates within each (perturbation $\times$ timepoint) condition, yielding 86 conditions (81 perturbed + 5 control timepoints). Each condition is represented as a 99-dimensional proportion vector. The full training DataFrame contains $86 \times 99 = 8{,}514$ rows, where each row corresponds to one (perturbation, timepoint, cell type) triplet with the cell type proportion as the target value (ranging from 0 to ${\sim}0.04$). In parallel, an embryo-level pseudobulk expression matrix ($812 \times 32{,}031$) is constructed by summing counts per embryo, normalizing to $10^4$ counts, and applying log1p---this is used only for embedding construction, not as a prediction target.
 
@@ -138,7 +139,8 @@ STACK uses the \texttt{bc\_large\_aligned} pretrained checkpoint and performs ze
 
 \subsection{Prophet}
 
-Prophet is a Transformer-based model that decomposes perturbation experiments into three components---intervention, cell state, and phenotype---each processed through learned tokenizer networks before being fed as a sequence to a Transformer encoder. The model predicts a scalar readout (here, a cell type proportion) from the encoder's output.
+Prophet% TODO: add Prophet bib entry
+\ is a Transformer-based model that decomposes perturbation experiments into three components---intervention, cell state, and phenotype---each processed through learned tokenizer networks before being fed as a sequence to a Transformer encoder. The model predicts a scalar readout (here, a cell type proportion) from the encoder's output.
 
 \paragraph{Architecture.} We train Prophet from scratch on the zscape dataset (no pretrained checkpoint). The architecture (646K parameters) processes inputs as follows:
 \begin{enumerate}
@@ -272,13 +274,6 @@ All pseudobulk and CD4 experiments were run on a single NVIDIA A100 GPU (80\,GB)
 
 \begin{figure}[h]
   \centering
-  \includegraphics[width=\linewidth]{figures/context_sweep.pdf}
-  \caption{Context cell count sweep for cell-level prediction. TabICL (OT) and CatBoost (OT) degrade gracefully, while STACK shows greater sensitivity to context size.}
-  \label{fig:context_sweep}
-\end{figure}
-
-\begin{figure}[h]
-  \centering
   \includegraphics[width=\linewidth]{figures/pseudobulk_boxplots.pdf}
   \caption{Pseudobulk perturbation prediction using Perturb-seq features across five Perturb-seq datasets and four evaluation metrics. Each boxplot summarizes 5-fold CV results for one model on one dataset. Mean (negative control) and Bootstrap (experimental noise estimate) are separated from learned models by a gap. The Bootstrap serves as an oracle upper bound with access to the held-out perturbation's cells (see Appendix~\ref{app:bootstrap}). Among learned models, TabICL and TabPFN consistently achieve the best performance. All models use Perturb-seq--derived features only; see Figure~\ref{fig:pseudobulk_multimodal} for multi-modal results.}
   \label{fig:pseudobulk_boxplots}
@@ -294,7 +289,7 @@ All pseudobulk and CD4 experiments were run on a single NVIDIA A100 GPU (80\,GB)
 \begin{figure}[h]
   \centering
   \includegraphics[width=\linewidth]{figures/pct_train_sweep.pdf}
-  \caption{Data efficiency across five Perturb-seq datasets. Each panel shows model performance as a function of training data fraction (25--100\%). The Tabular Foundation Models (TabICL, TabPFN) maintain competitive performance even with limited training data. Shaded regions indicate $\pm$1 standard deviation across folds.}
+  \caption{Data efficiency across five Perturb-seq datasets. Each panel shows model performance as a function of training data fraction (25--100\%). TabICL maintains competitive performance even with limited training data. Shaded regions indicate $\pm$1 standard deviation across folds.}
   \label{fig:pct_train_sweep}
 \end{figure}
 
@@ -326,32 +321,19 @@ All pseudobulk and CD4 experiments were run on a single NVIDIA A100 GPU (80\,GB)
 
 \input{tables/ot_vs_nn}
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\section{Mechanism Analyses: Why Do TFMs Work?}
-\label{app:mechanism}
-
-Tabular foundation models (TFMs) such as TabICL and TabPFN consistently match or outperform specialised perturbation-prediction baselines in our benchmarks (Section~\ref{sec:results_pseudobulk}), yet it is not \emph{a priori} clear which component of the pipeline produces this advantage. Three natural candidate mechanisms are (i)~in-context inference that exploits local structure of the training support set, (ii)~a PCA-based feature geometry that happens to make the perturbation regression approximately linear, and (iii)~a learned representation in which biologically meaningful perturbation structure becomes more linearly decodable than in the raw multimodal input space. These three candidates correspond, respectively, to the support-set ablation in \S\ref{app:supportset} (mechanism~i), the output-geometry ablation in \S\ref{app:geometry} (mechanism~ii), and the linear-probing study in \S\ref{app:probe_tfm} (mechanism~iii).
-
-Each study isolates one mechanism by holding the other two fixed: the support-set ablation varies the training context but keeps the feature pipeline and the model architecture fixed; the geometry ablation varies the output $y$-decomposition with controlled interventions (tail-PCA, random orthogonal rotation, random Gaussian projection, ICA, NMF) while keeping the context and the per-component regressor fixed; the probing study varies the feature representation used by a simple linear model but keeps the TFM and the training data fixed.
-
-\subsection{Diversity-aware support-set selection}
+\subsection{Robustness to support-set composition}
 \label{app:supportset}
 
-\paragraph{Motivation and hypothesis.} In-context regressors operate by conditioning on an in-context support set at inference time. Two candidate mechanisms can explain their strong perturbation-prediction performance: the \emph{size} of the support set (more examples, stronger prior) or its \emph{composition} (the specific perturbations and how well they cover the response manifold). If composition matters, then actively selecting a diverse subset of training perturbations as the support set should recover most of the full-context performance from a small fraction of the pool --- and in some regimes may even exceed full context, because redundant near-duplicate perturbations are downweighted. We test this directly.
+The in-context performance of TFMs depends on both the \emph{size} and the \emph{composition} of the support set. We designed a controlled ablation on three Perturb-seq datasets (Nadig HepG2, Nadig Jurkat, Replogle RPE1 Essential) and both TFMs (TabICL, TabPFN) to test how sensitive the models are to which training perturbations are kept in context.
 
-\paragraph{Data and splits.} Three Perturb-seq datasets (Nadig HepG2, Nadig Jurkat, Replogle RPE1 Essential) and both TFMs (TabICL, TabPFN) with the same 5-fold perturbation-disjoint splits used in \S\ref{app:probe_tfm}.
-
-\paragraph{Support-set selection strategies.} For every (model, dataset, fold) we subsample the training perturbations to $\text{pct\_train} \in \{0.25, 0.5, 0.75\}$ using two strategies:
+\paragraph{Design.} For every (model, dataset, fold) we subsample the training perturbations to $\text{pct\_train} \in \{0.25, 0.5, 0.75\}$ using two strategies:
 \begin{itemize}
-  \item \textbf{Random}: uniform sample with a fixed seed (42). The same seed is used across folds so that fold-to-fold variance reflects data variance, not sampling variance.
-  \item \textbf{FPS (farthest-point sampling on pseudobulk effect vectors)}: for each training perturbation $p$ we form the effect vector $e_p = \bar{x}_p - \bar{x}_{\mathrm{ctrl}}$ (pseudobulk log-fold-change), reduce to 16 PCs via PCA fit on the training effect matrix, seed with the perturbation of largest $\|e_p\|$, then iteratively expand $S$ by $\arg\max_p \min_{q\in S}\|e_p-e_q\|_2$ until $|S|=\lceil \text{pct\_train}\cdot |\text{train}| \rceil$. Fully deterministic given (fold, $\text{pct\_train}$).
+  \item \textbf{Random}: uniform sample with a fixed seed (42). The same seed is used across folds so that fold-to-fold variance reflects data, not sampling.
+  \item \textbf{FPS (farthest-point sampling on pseudobulk effect vectors)}: for each perturbation $p$ in the training split we form the effect vector $e_p = \bar{x}_p - \bar{x}_{\mathrm{ctrl}}$, reduce to 16 PCs, seed with the perturbation of largest $\|e_p\|$, then greedily add $\arg\max_p \min_{q\in S}\|e_p-e_q\|_2$ until $|S|=\lceil \text{pct\_train}\cdot |\mathrm{train}| \rceil$. Deterministic given (fold, pct).
 \end{itemize}
-FPS explicitly maximises coverage of the response manifold; random is an unbiased reference. The 100\% baseline is the full training set, reused from the pseudobulk headline sweep without rerun. We run 5 folds per configuration, giving $6\,\text{(model,dataset)} \times 2\,\text{strategies} \times 3\,\text{pcts} \times 5\,\text{folds} = 180$ runs, plus 30 shared baseline runs.
+FPS explicitly maximises coverage of the response manifold; comparing it against random quantifies whether a diversity-aware selection strategy improves in-context prediction. The 100\% baseline is the full training set, reused from the pseudobulk headline sweep (no rerun). We run 5 folds per configuration, giving $6 \text{ (model,dataset)} \times 2 \text{ strategies} \times 3 \text{ pcts} \times 5 \text{ folds} = 180$ runs, plus 30 baseline runs.
 
-\paragraph{Results.} FPS helps both TFMs, with the gain over random monotonically increasing as context size shrinks (Table~\ref{tab:supportset_ablation}, Figure~\ref{fig:supportset_ablation}). On RPE1 Essential at $\text{pct\_train}=0.25$, FPS raises cosine(top-20 DE) by $+0.127$ for TabICL (0.503 $\to$ 0.630) and $+0.195$ for TabPFN (0.416 $\to$ 0.611), \emph{exceeding} the 100\% baseline (0.583 / 0.570) with only a quarter of the training perturbations. The improvement is largest on RPE1 Essential, intermediate on Jurkat ($+0.04$--$0.05$ cosine at 25\%), and smallest on HepG2 ($-0.02$ to $0$). Relative MSE shows the same pattern: FPS lowers relMSE by up to $-0.08$ (TabPFN RPE1 at 25\%). At $\text{pct\_train}=0.75$ the two strategies converge on HepG2 and Jurkat; the RPE1 gap narrows but FPS is still ahead ($+0.04$--$0.05$ cosine).
-
-The TFMs thus benefit substantially from \textbf{diversity-aware curation} of the in-context training set: selecting a maximally spread subset of perturbation effect vectors---via a cheap deterministic FPS pass---recovers most of the full-context signal from a small fraction of the training pool, and in some cases surpasses the full-context baseline because redundant, near-duplicate perturbations drop out of the context. The effect is strongest when (i)~the context is small relative to the response manifold and (ii)~the training pool contains many low-effect perturbations that a diversity-aware selector correctly downweights.
+\paragraph{Results.} TabICL and TabPFN are essentially invariant to the choice of support-set composition at every fraction we tested. Across all 36 (model, dataset, pct) cells the FPS and random curves overlap within SEM (Table~\ref{tab:supportset_ablation}, Figure~\ref{fig:supportset_ablation}), and fold-level cosine(top-20 DE) agrees across arms to within $10^{-3}$. Both strategies degrade gracefully with reduced context size: at 75\% of the training pool both TFMs sit within one SEM of the 100\% baseline on all three datasets, and even at 25\% they retain most of the full-context signal. We interpret this as \textbf{robustness to support-set composition}: the curated Perturb-seq training pools are already diverse enough that uniform sampling captures the response manifold as effectively as a diversity-aware selection, so practitioners can subsample the context for speed or memory without sacrificing quality, and no manifold-aware curation step is required to reach near-full performance.
 
 \begin{figure}[h]
   \centering
@@ -361,112 +343,3 @@ The TFMs thus benefit substantially from \textbf{diversity-aware curation} of th
 \end{figure}
 
 \input{tables/supportset_ablation}
-
-\subsection{Output-space geometry ablation}
-\label{app:geometry}
-
-\paragraph{Motivation and hypothesis.} The TabICL/TabPFN multiview pipeline projects the gene-space target onto a $d_y=128$ PCA basis and fits one regressor per component. Replacing this PCA basis with alternatives that differ in a single controlled way lets us attribute the perturbation-prediction performance to specific geometric properties of the output space rather than to ``PCA in general''. We test the hypothesis:
-\begin{quote}
-  \textbf{H\textsubscript{geom}.} TFM performance depends on (i)~\emph{which} 128-dimensional subspace the gene-space target is projected into and (ii)~the non-orthogonality of that basis, but is approximately invariant to (iii)~an orthogonal rotation of the basis within a fixed subspace.
-\end{quote}
-
-The three subclaims pin down exactly what property of PCA is load-bearing. (i)~is tested by \texttt{pca\_tail} (bottom-128 PCs --- same rank, opposite end of the variance spectrum) and \texttt{gaussian\_projection} (random 128-d Gaussian projection --- same rank, unrelated subspace). (ii)~is tested by \texttt{nmf} (a non-orthogonal, non-negative basis in a related subspace). (iii)~is tested by \texttt{pca\_random\_rot} (PCA followed by a fixed random orthogonal rotation, same subspace and same Parseval identity) and \texttt{ica} (FastICA on the top-128 PCA subspace, a principled rotation that maximises per-axis non-Gaussianity).
-
-\paragraph{Why rotation-invariance is the right null.} The multiview pipeline fits one regressor per PCA component with per-target robust normalisation and then inverse-transforms component-wise predictions back to gene space. Under this contract three manipulations are exact or near-exact no-ops: (a)~permuting the component order, (b)~rescaling each component, and (c)~applying an orthogonal rotation to the basis (the last follows from Parseval: for an orthonormal basis, total gene-space squared error equals the sum of per-component squared errors, so an orthogonal rotation can only change individual per-axis errors by redistributing them across axes). The only ways an orthogonal-rotation intervention can \emph{measurably} change the prediction are non-linear effects of TabICL/TabPFN in the target variable, e.g.\ if the per-component marginal shape (post-scaling) matters. Hence \texttt{pca\_random\_rot} is a tight sanity check: if we see a large deviation there, it means the model is strongly non-linear in $y$ in a way that breaks our per-component abstraction. An insignificant deviation is the expected outcome and is itself informative.
-
-\paragraph{Decomposition interventions.} The six conditions are summarised in Table~\ref{tab:geometry_ablation} (baseline \texttt{pca} plus five alternatives). All five alternatives keep the rank fixed at $d_y=128$, keep the input side of the pipeline ($x$-decomposition, context, regressor hyperparameters, PRESAGE-style evaluation) identical to the pseudobulk headline sweep, and intervene only on the $y$-decomposition step.
-
-\paragraph{Data, splits, and runs.} Same three Perturb-seq datasets (Nadig HepG2, Nadig Jurkat, Replogle RPE1 Essential) and same 5-fold perturbation-disjoint splits as \S\ref{app:supportset}. Two TFMs (TabICL, TabPFN). Six configs $\times$ 5 decomposition alternatives $\times$ 5 folds = 150 new runs; the \texttt{pca} baseline (30 runs) is reused from the pseudobulk headline sweep.
-
-\paragraph{Results.} Table~\ref{tab:geometry_ablation} reports cosine(top-20 DE) mean $\pm$ SEM per (model, dataset, decomposition). The six-row mean $\Delta$ relative to the PCA baseline decomposes as follows (in order of magnitude):
-
-\begin{itemize}
-  \item \textbf{Subspace matters (large negative $\Delta$).} \texttt{pca\_tail} collapses all six rows to near-zero cosine ($\bar{\Delta}=-0.49$): the tail of the variance spectrum carries essentially no perturbation-prediction signal. \texttt{gaussian\_projection} retains some signal ($\bar{\Delta}=-0.33$, end values 0.12--0.20) but loses most of it: a random 128-d subspace is far weaker than the variance-maximising top-128. Together these pin down \emph{which 128-d subspace} as a dominant factor.
-  \item \textbf{Rotation within the subspace is approximately a no-op (near-zero $\Delta$).} \texttt{pca\_random\_rot} averages $\bar{\Delta}=-0.002$, consistent with the theoretical Parseval-based null. \texttt{ica} averages $\bar{\Delta}=-0.044$ (a small but visible drop), with TabPFN more sensitive to it than TabICL; this is the residual non-linearity in $y$ leaking through.
-  \item \textbf{Non-orthogonal NMF is, surprisingly, positive ($\bar{\Delta}=+0.085$).} The non-orthogonal NMF basis \emph{improves} cosine on every (model, dataset) row, with the largest gain on TabPFN HepG2 ($+0.20$). This flips the conclusion of an earlier prototype that compared NMF+ICA against PCA on an incorrect pre-processing pipeline (Figure~\ref{fig:decomposition}, retained for historical continuity). On the corrected data pipeline, NMF with Parseval-breaking non-negative constraints is competitive and in several cases preferable to PCA. We flag this as a follow-up direction rather than a main claim because (a)~\texttt{relmse\_top20\_de} (not shown in the headline table) does not track cosine on NMF as cleanly, hinting at a scale or sign issue, and (b)~NMF's non-negative shift interacts with the per-component robust normaliser in a way that we have not fully diagnosed.
-\end{itemize}
-
-\paragraph{Interpretation.} The data support H\textsubscript{geom} on subclaims (i) and (iii) and partially contradict (ii): the TFM's advantage is robustly tied to the \emph{top-variance subspace of the target} (projecting onto the tail or a random subspace is catastrophic), but is essentially invariant to any orthogonal rotation within that subspace (PCA $\approx$ random rotation $\approx$ ICA to within 0.05 cosine). Non-orthogonal NMF does not hurt and in fact helps --- contrary to what we expected, and worth further investigation. Combined with the support-set result in \S\ref{app:supportset} and the representation-probing null in \S\ref{app:probe_tfm}, the geometric picture is that \textbf{PCA is not a uniquely required decomposition; what matters is that the 128-d target subspace aligns with the directions of largest variance in the training effect matrix.}
-
-\input{tables/geometry_ablation}
-
-\subsection{Linear-probing TabPFN's hidden representation}
-\label{app:probe_tfm}
-
-\paragraph{Motivation and hypothesis.} A recurrent claim in the TabPFN line of work~\citep{Hollmann2025} is that part of the model's strength on tabular benchmarks comes from the transformer constructing a representation space in which the target task becomes approximately linearly separable. If this mechanism transfers to the perturbation-prediction setting, then a simple linear probe trained on TabPFN's internal transformer hidden state should recover biologically meaningful structure more accurately than the same probe trained on the raw multimodal input features. We state this as a falsifiable hypothesis:
-\begin{quote}
-  \textbf{H\textsubscript{probe}.} For at least the majority of biologically meaningful probe targets, a ridge / logistic-regression probe trained on TabPFN's hidden embedding of a perturbation attains a higher held-out score than the same probe trained on the raw multimodal input features passed to the TFM.
-\end{quote}
-A positive result would elevate ``representation reshaping'' to a primary mechanism behind TFM success; a null result would point to the in-context inference step itself (i.e., the attention over the training examples at test time) as the source of the advantage.
-
-\paragraph{Data and splits.} Three Perturb-seq datasets from the pseudobulk benchmark are used (Nadig HepG2, Nadig Jurkat, Replogle RPE1 Essential). Each dataset is partitioned into perturbation-disjoint 5-fold splits with seed~42 (same splits as \S\ref{app:supportset}). Per fold, the train/val/test split sizes are $\approx(1250, 626, 470)$ perturbations on HepG2 and $\approx(1254, 628, 471)$ on Jurkat / RPE1.
-
-\paragraph{Representations.} For every perturbation we compute two representations:
-\begin{itemize}
-  \item \texttt{x\_pca}~(640-d): concatenated per-modality PCA features fed to the TFM (10 modalities $\times$ 64 PCs each; each modality's features are $z$-scored by a \texttt{StandardScaler} fit on train, then PCA-reduced, then concatenated. Modalities missing for a perturbation contribute a zero block; \S\ref{app:mechanism} uses the same feature construction as the multiview baseline).
-  \item \texttt{hidden\_emb}~(192-d): TabPFN transformer hidden state obtained via the public \texttt{TabPFNRegressor.get\_embeddings(X,\,data\_source=`test')} API (192 is TabPFN's final transformer width). We always pass \texttt{data\_source=`test'} so all three splits share a single vector space --- \texttt{data\_source=`train'} returns context-token embeddings that occupy a different subspace and are not directly comparable (empirically, mixing the two modes drives probe $R^2$ to $-13$).
-\end{itemize}
-
-The \texttt{hidden\_emb} extraction involves two additional choices that warrant explanation.
-
-\emph{Averaging over $K$ target-conditioning fits.} TabPFN's hidden state depends on the target values it was fit on because $y$-tokens participate in the transformer attention. A representation extracted from a single fit on $y\text{-PC}_0$ is therefore biased toward variation that predicts that one axis. To produce a representation that is not trivially tied to a particular target, we refit TabPFN ($n_{\text{est}}{=}4$) on each of the top-20 $y$-PCs of the training pseudobulk matrix, extract hidden embeddings per fit, and average them. All other fit hyperparameters match the multiview baseline (Section~\ref{app:baselines}).
-
-\emph{Leakage-free train embedding via 5-fold CV.} For a row $x_i$ in the \emph{training} split, calling \texttt{get\_embeddings} with the training matrix as both context and query places $x_i$ in the TabPFN context and in the query simultaneously. The transformer's self-attention then lets the query attend to its own context token, so the embedding encodes its own $y$-value through a trivial identity path. Averaging over $K=20$ fits compounds the leak rather than averaging it out: the train embedding ends up encoding \emph{the full top-20 target vector} for each training row. A ridge probe fit on these leaky train embeddings learns a near-identity map and fails to generalise to held-out test embeddings (which do not have the same leakage). To eliminate this failure mode, we extract train embeddings via 5-fold CV on the training rows: for each of the 5 CV folds and each of the 20 $y$-PCs, we fit TabPFN on the out-of-fold train rows and call \texttt{get\_embeddings} on the held-in-fold rows. Each training row is thus embedded from a fit where it was not in the context. Val/test embeddings need no CV, since val and test are held out of the training set by construction.
-
-\paragraph{Probe tasks.} On each representation we train four linear probes on the train split and evaluate on the test split:
-\begin{enumerate}
-  \item \textbf{P1 --- top-20 $y$-PC regression.} Ridge regression ($\alpha=1.0$, standardised features) onto the first 20 principal components of the training pseudobulk log-fold-change matrix. Reported as mean $R^2$ across the 20 output components.
-  \item \textbf{P2 --- top-DE gene regression.} Ridge regression ($\alpha=1.0$) onto the 40-gene panel obtained by aggregating the top-20 DE genes of each training perturbation (from the PRESAGE precomputed DE rankings) and keeping the 40 most frequently cited. Reported as mean $R^2$ across the 40 genes.
-  \item \textbf{P3 --- phenocopy cluster classification.} We run $k$-means with $k=10$ (random seed 42) on the training $y$-PCA matrix to obtain a 10-cluster phenocopy partition, then assign each test perturbation to the nearest centroid in $y$-PCA space. The probe is a multinomial logistic regression ($C=1$, lbfgs) trained on the train representations with cluster ID as target. Reported as balanced accuracy on test.
-  \item \textbf{P4 --- DE-direction classification.} Each perturbation is labelled $+1$ if the mean log-fold-change of its top-20 DE genes is positive and $-1$ otherwise. The probe is a binary logistic regression ($C=1$). Reported as AUROC on test.
-\end{enumerate}
-All probes use sklearn defaults with the specified regularisation strength; features are $z$-scored per-column on the train split before fitting. No hyperparameter tuning on a validation split is performed, since the goal is to measure the \emph{intrinsic} linear decodability of each representation rather than the best achievable probe.
-
-\paragraph{Results.} Table~\ref{tab:probe_tfm_representations} reports mean $\pm$ SEM across 5 folds for each (task, dataset, representation) cell. Aggregating across the 12 (task, dataset) comparisons:
-
-\begin{itemize}
-  \item \textbf{P1 --- top-$y$-PC recovery: \texttt{hidden\_emb} loses on all three datasets} by $\Delta=-0.07$ (Jurkat), $-0.21$ (HepG2), $-0.22$ (RPE1) $R^2$. Part of this gap is a capacity confound: \texttt{x\_pca} has 640~dimensions and \texttt{hidden\_emb} only~192, so a linear probe has three times more regressors to fit the 20-dim target. Even so, the sign of the effect is unambiguous --- more dimensions does not imply more information per~se, and the input PCA features do carry strictly more linear signal about the $y$-PC subspace than TabPFN's hidden state.
-  \item \textbf{P2 --- top-DE gene reconstruction: dataset-dependent, roughly a wash on average.} \texttt{hidden\_emb} wins on Jurkat ($+0.08\,R^2$) and RPE1 ($+0.03$) and loses on HepG2 ($-0.05$), with a 3-dataset mean of $+0.02$ which is not meaningfully larger than within-dataset fold variability (SEM $\leq 0.05$).
-  \item \textbf{P3 --- phenocopy cluster classification: tied} ($|\Delta|\le 0.04$ balanced accuracy on every dataset).
-  \item \textbf{P4 --- DE-direction classification: small consistent advantage for \texttt{hidden\_emb}} of $+0.01$ to $+0.05$ AUROC on all three datasets. This is the only task with a uniformly signed difference.
-\end{itemize}
-
-Counting wins: across the 12 (task, dataset) cells we observe 3 clear losses (P1 everywhere), 4 approximate ties (P3 on every dataset, P4 on Jurkat), and 5 small wins (P2 on Jurkat and RPE1, P4 on HepG2, Jurkat, and RPE1). The only pattern with a consistent direction is the small positive edge on P4 (DE-direction sign).
-
-\paragraph{Result under the rejected early prototype (for methodological transparency).} An earlier implementation of this experiment --- in which \texttt{hidden\_emb} was extracted from a single TabPFN fit on $y\text{-PC}_0$ and train embeddings were pulled from \texttt{get\_embeddings} without the CV loop --- reported \texttt{hidden\_emb} beating \texttt{x\_pca} on P2 by $+0.10$ to $+0.15\,R^2$ across all three datasets. We initially reported this as a supportive result; it is not robust. The apparent effect disappears completely once the two methodological fixes above are applied. We document the failure mode here because it is subtle enough to be worth flagging for anyone extracting transformer embeddings from a model that uses the same rows as both context and query: \emph{if the representation quality on train cannot be re-derived from a held-out fit, a train-to-test probe will measure self-attention leakage rather than representational structure.}
-
-\paragraph{Interpretation.} The data do not support H\textsubscript{probe}. The only task with a uniformly positive $\Delta$ is DE-direction classification, and the effect size there is smaller than the capacity-induced loss on P1 when measured in comparable units (roughly $+0.03$~AUROC vs.\ $-0.17\,R^2$). Combined with the support-set sensitivity in \S\ref{app:supportset} --- which shows that TFM accuracy can shift by $+0.19$~cosine simply by changing \emph{which} training perturbations are in the support set --- the natural reading is that the TFMs' perturbation-prediction advantage lives in the in-context inference step (attention over training examples at test time) rather than in a reusable feature encoding of individual perturbations. This is consistent with the observation that \texttt{mean\_pca} --- the TFM's prediction vector itself, which by construction encodes the target --- is the single representation that does show large gains over \texttt{x\_pca} on every task (Table~\ref{tab:probe_tfm_representations_tabicl} in the supplementary; omitted from the headline comparison because it is a tautological representation).
-
-\paragraph{Limitations.} (i)~The test is restricted to TabPFN; TabICL does not expose an analogous \texttt{get\_embeddings} API at the time of writing, so we cannot cross-validate the result on a second TFM. (ii)~Our probe choice (ridge / logistic regression with default regularisation) is the simplest canonical probe; stronger probes (e.g., kernel methods or MLPs) could in principle recover structure that a linear map misses. (iii)~The representation is conditioned on the top-20 $y$-PCs only; other conditioning schedules (e.g., weighting by explained variance, or using gene-space rather than PC-space targets) might produce qualitatively different embeddings. (iv)~The datasets are of moderate size (${\sim}1250$ train / ${\sim}470$ test perturbations); results on substantially larger benchmarks (e.g., the CD4 GW dataset, ${\sim}15$k perturbations) may differ.
-
-\input{tables/probe_tfm_representations}
-\input{tables/probe_tfm_representations_tabicl}
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\section{Alternative Target Parameterisations}
-\label{app:alt_targets}
-
-\subsection{DE-statistics targets on CD4 GW D1}
-\label{app:cd4gw_destats}
-
-An alternative framing of the CD4 GW task asks models to predict \emph{published DESeq2 log fold-change statistics} directly, instead of the log1p-normalised guide-level pseudobulk expression used in the main table. This variant swaps three things relative to the headline CD4 GW protocol (Section~\ref{sec:results_cd4}):
-\begin{itemize}
-  \item \textbf{Targets.} Per-perturbation DE log fold-changes from the \texttt{DE\_stats} table~\citep{Zhu2025.12.23.696273}, which pool over guides and regress out batch covariates, rather than guide-level log1p pseudobulk.
-  \item \textbf{Co-expression features.} CatBoost, TabICL, and TabPFN build their co-expression PCA from the D1 NTC pseudobulk rather than from the HVG expression matrix, so every perturbation has full modality coverage.
-  \item \textbf{Scope.} Donor D1 only (5 folds).
-\end{itemize}
-This protocol is closer to how DE-statistics benchmarks are typically reported and is a sanity check on whether the weak signal observed in Table~\ref{tab:cd4_gw} is driven by the guide-level noise floor rather than by model capacity.
-
-Table~\ref{tab:cd4_gw_destats} shows the aggregated results. All learned models collapse to near the Mean baseline on relative MSE (all within $0.989$--$1.000$, vs.\ $0.994$ for Mean). The ordering flips on individual metrics: CatBoost leads on AUROC ($0.549$), TabICL matches it on relative MSE and wins Recall@10 ($0.017$), and---interestingly---scGPT is the only model with a clearly positive top-20 DE cosine ($0.150$), despite being the worst on every other metric. TabPFN and TabICL both sit slightly negative on cosine, reversing the pattern from the log1p-expression benchmark where they were the only two learned models with clearly positive cosine. The Bootstrap oracle attains $1.000$ on every metric because DESeq2 log fold-changes are deterministic given the data, so guide-level resampling reproduces the target exactly.
-
-The overall picture confirms the main-text conclusion: swapping the target from guide-level log1p pseudobulk to published DE statistics does not unlock the missing signal. Learned models remain within a few relative MSE points of the Mean baseline, and none approach the oracle. What does change is the relative ordering of the baselines on cosine, suggesting that scGPT's pretraining aligns better with the direction of DESeq2 effect vectors even when it fails on magnitude, while TabICL/TabPFN's advantage on log1p expression was specific to that target parameterisation.
-
-\input{tables/cd4_gw_destats_results}
-
-\begin{figure}[h]
-  \centering
-  \includegraphics[width=\linewidth]{figures/cd4gw_destats_boxplots.pdf}
-  \caption{CD4 GW D1 with DESeq2 log fold-change targets. Each panel shows per-fold test metrics for the seven learned models (Bootstrap oracle omitted since it attains 1.0 by construction on deterministic targets). All learned models collapse near the Mean baseline on relative MSE; scGPT is the only model with clearly positive top-20 DE cosine, while TabICL/TabPFN lead AUROC and Recall@10. PRESAGE shows only 2/5 folds (the remaining 3 did not finish within the 36 h wall time).}
-  \label{fig:cd4gw_destats_boxplots}
-\end{figure}
