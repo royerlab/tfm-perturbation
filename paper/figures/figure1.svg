@@ -1,0 +1,383 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1680 500" width="1680" height="500"
+     font-family="'Helvetica Neue', Helvetica, Arial, sans-serif">
+
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4F5D87"/>
+    </marker>
+    <marker id="arrSm" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6B6268"/>
+    </marker>
+    <filter id="soft" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2"/>
+      <feOffset dx="0" dy="1.5" result="o"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.22"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <style>
+    .lbl     { font-size: 12px; fill: #2A1828; }
+    .sub     { font-size: 10px; fill: #6B6268; }
+    .title   { font-size: 14px; font-weight: 700; fill: #2A1828; }
+    .layerTitle { font-size: 13px; font-weight: 700; fill: #2A1828; }
+    .cellNum { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+               font-size: 10px; fill: #2A1828; }
+    .hdr     { font-size: 11px; font-weight: 700; fill: #fff;
+               font-family: 'Times New Roman', Times, serif; font-style: italic; }
+    .math    { font-family: 'Times New Roman', Times, serif; font-style: italic; }
+  </style>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!--  Step 1: Four biological scales                                  -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g transform="translate(20,40)">
+    <text x="0" y="0" class="title">Tasks · four biological scales</text>
+    <text x="0" y="20" class="math" font-size="13">
+      μ(c, p) = <tspan font-weight="700" font-style="normal">E</tspan>[ y | c, p ]
+    </text>
+
+    <g transform="translate(0,36)">
+      <g>
+        <rect x="0" y="0" width="240" height="60" rx="6" fill="#F3F1EC" stroke="#C9C7C0"/>
+        <circle cx="22" cy="30" r="9" fill="#A8C3D1" stroke="#4F5D87"/>
+        <path d="M36,30 L64,30" stroke="#4F5D87" stroke-width="1.4" marker-end="url(#arr)"/>
+        <rect x="66" y="22" width="16" height="16" rx="3" fill="#6A80A0" stroke="#2A1828"/>
+        <text x="100" y="28" class="lbl" font-weight="600">Cell level</text>
+        <text x="100" y="44" class="sub">row = OT-matched cell pair</text>
+      </g>
+      <g transform="translate(0,70)">
+        <rect x="0" y="0" width="240" height="60" rx="6" fill="#F3F1EC" stroke="#C9C7C0"/>
+        <rect x="14" y="20" width="14" height="24" fill="#A8C3D1" stroke="#2A1828"/>
+        <rect x="32" y="20" width="14" height="24" fill="#83A5BA" stroke="#2A1828"/>
+        <rect x="50" y="20" width="14" height="24" fill="#6A80A0" stroke="#2A1828"/>
+        <rect x="68" y="20" width="14" height="24" fill="#A8C3D1" stroke="#2A1828"/>
+        <rect x="86" y="20" width="14" height="24" fill="#83A5BA" stroke="#2A1828"/>
+        <text x="112" y="28" class="lbl" font-weight="600">Pseudobulk · cell lines</text>
+        <text x="112" y="44" class="sub">row = perturbation (5 datasets)</text>
+      </g>
+      <g transform="translate(0,140)">
+        <rect x="0" y="0" width="240" height="60" rx="6" fill="#F3F1EC" stroke="#C9C7C0"/>
+        <circle cx="22" cy="24" r="6" fill="#6A80A0" stroke="#2A1828"/>
+        <rect x="16" y="30" width="12" height="14" rx="3" fill="#6A80A0" stroke="#2A1828"/>
+        <circle cx="50" cy="24" r="6" fill="#A8C3D1" stroke="#2A1828"/>
+        <rect x="44" y="30" width="12" height="14" rx="3" fill="#A8C3D1" stroke="#2A1828"/>
+        <text x="80" y="28" class="lbl" font-weight="600">Pseudobulk · primary CD4<tspan dy="-3" font-size="70%">+</tspan><tspan dy="3"> T</tspan></text>
+        <text x="80" y="44" class="sub">row = perturbation · ~11K KOs</text>
+      </g>
+      <g transform="translate(0,210)">
+        <rect x="0" y="0" width="240" height="60" rx="6" fill="#F3F1EC" stroke="#C9C7C0"/>
+        <path d="M 14,30 C 14,18 30,16 46,20
+                 C 58,22 72,26 86,22
+                 L 94,28
+                 L 86,34
+                 C 72,32 58,40 46,40
+                 C 30,42 14,40 14,32 Z"
+              fill="#A8C3D1" stroke="#2A1828" stroke-width="1"/>
+        <circle cx="24" cy="26" r="2" fill="#2A1828"/>
+        <text x="110" y="28" class="lbl" font-weight="600">Zebrafish embryo</text>
+        <text x="110" y="44" class="sub">row = perturbation × timepoint</text>
+      </g>
+    </g>
+  </g>
+
+  <path d="M266,220 L306,220" stroke="#4F5D87" stroke-width="1.8" marker-end="url(#arr)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!--  Step 2: Input dataset + integrated attention                    -->
+  <!--    feature attention ABOVE the table columns                     -->
+  <!--    sample attention RIGHT of the table rows                      -->
+  <!--    MLP below                                                     -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g transform="translate(316,40)" filter="url(#soft)">
+    <!-- TFM layer outer card (contains table + attention) -->
+    <rect x="-16" y="46" width="460" height="360" rx="14" fill="#FAF8F3" stroke="#2A1828" stroke-width="1.3"/>
+
+    <!-- Title bar -->
+    <rect x="-16" y="46" width="460" height="34" rx="14" fill="#2A1828"/>
+    <rect x="-16" y="66" width="460" height="14" fill="#2A1828"/>
+    <text x="-4" y="68" fill="#FFFFFF" font-size="13" font-weight="700">
+      2D TFM layer (12×)  ·  TabPFN / TabICL, frozen
+    </text>
+
+    <!-- Input dataset labels (above the layer card) -->
+    <text x="0" y="0" class="title">Input dataset</text>
+    <text x="0" y="18" class="sub">features of training perturbations + their scalar target</text>
+
+    <!-- ── 1D feature attention (directly ABOVE the table) ── -->
+    <g transform="translate(0,120)">
+      <text x="0" y="-6" class="layerTitle">1D feature attention</text>
+      <text x="130" y="-6" class="sub">across columns</text>
+
+      <!-- Column-aligned nodes at x = 22, 66, 110, 154, 202 (matches table columns) -->
+      <!-- Arcs curve upward -->
+      <g fill="none" stroke="#4F5D87" stroke-width="0.8">
+        <!-- adjacent (depth 16) -->
+        <path d="M22,26  Q44,10  66,26"/>
+        <path d="M66,26  Q88,10  110,26"/>
+        <path d="M110,26 Q132,10 154,26"/>
+        <path d="M154,26 Q178,10 202,26"/>
+        <!-- skip-1 (depth 24) -->
+        <path d="M22,26  Q66,2   110,26"/>
+        <path d="M66,26  Q110,2  154,26"/>
+        <path d="M110,26 Q156,2  202,26"/>
+        <!-- skip-2 (depth 30) -->
+        <path d="M22,26  Q88,-4  154,26"/>
+        <path d="M66,26  Q134,-4 202,26"/>
+        <!-- full span (depth 36) -->
+        <path d="M22,26  Q112,-10 202,26"/>
+      </g>
+
+      <!-- Nodes -->
+      <circle cx="22"  cy="26" r="6" fill="#6A80A0" stroke="#2A1828" stroke-width="1"/>
+      <circle cx="66"  cy="26" r="6" fill="#83A5BA" stroke="#2A1828" stroke-width="1"/>
+      <circle cx="110" cy="26" r="6" fill="#6A80A0" stroke="#2A1828" stroke-width="1"/>
+      <circle cx="154" cy="26" r="6" fill="#83A5BA" stroke="#2A1828" stroke-width="1"/>
+      <circle cx="202" cy="26" r="6" fill="#B07A28" stroke="#2A1828" stroke-width="1.2"/>
+    </g>
+
+    <!-- ── Input table (directly under the feature-attention row) ── -->
+    <g transform="translate(0,160)">
+      <!-- Header -->
+      <rect x="0"   y="0" width="178" height="22" fill="#2A1828"/>
+      <rect x="178" y="0" width="48"  height="22" fill="#4F5D87"/>
+      <text x="22"  y="15" text-anchor="middle" class="hdr">x<tspan dy="3" font-size="70%">1</tspan></text>
+      <text x="66"  y="15" text-anchor="middle" class="hdr">x<tspan dy="3" font-size="70%">2</tspan></text>
+      <text x="110" y="15" text-anchor="middle" class="hdr">x<tspan dy="3" font-size="70%">3</tspan></text>
+      <text x="154" y="15" text-anchor="middle" class="hdr">…</text>
+      <text x="202" y="15" text-anchor="middle" class="hdr">z</text>
+
+      <g class="cellNum">
+        <g transform="translate(0,22)">
+          <rect x="0"   y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="44"  y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="88"  y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="132" y="0" width="46" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="178" y="0" width="48" height="22" fill="#E8E7E3" stroke="#C9C7C0"/>
+          <text x="22"  y="15" text-anchor="middle">1.2</text>
+          <text x="66"  y="15" text-anchor="middle">6.1</text>
+          <text x="110" y="15" text-anchor="middle">0.4</text>
+          <text x="154" y="15" text-anchor="middle">…</text>
+          <text x="202" y="15" text-anchor="middle">3.0</text>
+        </g>
+        <g transform="translate(0,44)">
+          <rect x="0"   y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="44"  y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="88"  y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="132" y="0" width="46" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="178" y="0" width="48" height="22" fill="#E8E7E3" stroke="#C9C7C0"/>
+          <text x="22"  y="15" text-anchor="middle">8.9</text>
+          <text x="66"  y="15" text-anchor="middle">9.1</text>
+          <text x="110" y="15" text-anchor="middle">1.8</text>
+          <text x="154" y="15" text-anchor="middle">…</text>
+          <text x="202" y="15" text-anchor="middle">3.1</text>
+        </g>
+        <g transform="translate(0,66)">
+          <rect x="0"   y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="44"  y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="88"  y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="132" y="0" width="46" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="178" y="0" width="48" height="22" fill="#E8E7E3" stroke="#C9C7C0"/>
+          <text x="22"  y="15" text-anchor="middle">1.0</text>
+          <text x="66"  y="15" text-anchor="middle">2.9</text>
+          <text x="110" y="15" text-anchor="middle">0.5</text>
+          <text x="154" y="15" text-anchor="middle">…</text>
+          <text x="202" y="15" text-anchor="middle">6.7</text>
+        </g>
+        <g transform="translate(0,88)">
+          <rect x="0"   y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="44"  y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="88"  y="0" width="44" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="132" y="0" width="46" height="22" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <rect x="178" y="0" width="48" height="22" fill="#E8E7E3" stroke="#C9C7C0"/>
+          <text x="22"  y="15" text-anchor="middle">2.4</text>
+          <text x="66"  y="15" text-anchor="middle">5.3</text>
+          <text x="110" y="15" text-anchor="middle">1.2</text>
+          <text x="154" y="15" text-anchor="middle">…</text>
+          <text x="202" y="15" text-anchor="middle">2.1</text>
+        </g>
+        <g transform="translate(0,110)">
+          <rect x="0" y="0" width="226" height="16" fill="#F3F1EC" stroke="#C9C7C0"/>
+          <text x="113" y="12" text-anchor="middle" fill="#6B6268">⋮  N rows  ⋮</text>
+        </g>
+        <g transform="translate(0,128)">
+          <rect x="0"   y="0" width="44" height="24" fill="#F6EBD3" stroke="#B07A28" stroke-width="1.3"/>
+          <rect x="44"  y="0" width="44" height="24" fill="#F6EBD3" stroke="#B07A28" stroke-width="1.3"/>
+          <rect x="88"  y="0" width="44" height="24" fill="#F6EBD3" stroke="#B07A28" stroke-width="1.3"/>
+          <rect x="132" y="0" width="46" height="24" fill="#F6EBD3" stroke="#B07A28" stroke-width="1.3"/>
+          <rect x="178" y="0" width="48" height="24" fill="#FFFFFF" stroke="#B07A28" stroke-width="1.3"/>
+          <text x="22"  y="16" text-anchor="middle">3.3</text>
+          <text x="66"  y="16" text-anchor="middle">2.2</text>
+          <text x="110" y="16" text-anchor="middle">0.8</text>
+          <text x="154" y="16" text-anchor="middle">…</text>
+          <text x="202" y="16" text-anchor="middle" fill="#B07A28" font-weight="700">?</text>
+        </g>
+      </g>
+    </g>
+
+    <!-- ── 1D sample attention (directly to the RIGHT of the table) ── -->
+    <g transform="translate(246,160)">
+      <!-- Nodes aligned with row centers (row y-centers relative to this group: 33, 55, 77, 99, 140) -->
+      <!-- Arcs curve rightward (exact 90° rotation mirror of feature attention) -->
+
+      <g fill="none" stroke="#4F5D87" stroke-width="0.8">
+        <!-- adjacent (depth 16) -->
+        <path d="M18,33  Q34,44  18,55"/>
+        <path d="M18,55  Q34,66  18,77"/>
+        <path d="M18,77  Q34,88  18,99"/>
+        <path d="M18,99  Q50,119 18,140"/>
+        <!-- skip-1 (depth 24) -->
+        <path d="M18,33  Q42,55  18,77"/>
+        <path d="M18,55  Q42,77  18,99"/>
+        <path d="M18,77  Q58,108 18,140"/>
+        <!-- skip-2 (depth 30) -->
+        <path d="M18,33  Q48,66  18,99"/>
+        <path d="M18,55  Q66,97  18,140"/>
+        <!-- full span (depth 36) -->
+        <path d="M18,33  Q72,86  18,140"/>
+      </g>
+
+      <!-- Nodes -->
+      <circle cx="18" cy="33"  r="6" fill="#6A80A0" stroke="#2A1828" stroke-width="1"/>
+      <circle cx="18" cy="55"  r="6" fill="#83A5BA" stroke="#2A1828" stroke-width="1"/>
+      <circle cx="18" cy="77"  r="6" fill="#6A80A0" stroke="#2A1828" stroke-width="1"/>
+      <circle cx="18" cy="99"  r="6" fill="#83A5BA" stroke="#2A1828" stroke-width="1"/>
+      <circle cx="18" cy="140" r="6" fill="#B07A28" stroke="#2A1828" stroke-width="1.2"/>
+
+      <text x="90" y="40" class="layerTitle">1D sample attention</text>
+      <text x="90" y="56" class="sub">across rows</text>
+    </g>
+
+    <!-- ── MLP (below the table) ── -->
+    <g transform="translate(0,348)">
+      <text x="0" y="0" class="layerTitle">MLP</text>
+      <text x="40" y="0" class="sub">— per-cell nonlinearity, independent per entry</text>
+      <g transform="translate(0,10)">
+        <path d="M0,34  Q8,-4 16,34 Z" fill="#83A5BA" stroke="#4F5D87" stroke-width="0.8"/>
+        <path d="M30,34 Q38,6 46,34 Z" fill="#83A5BA" stroke="#4F5D87" stroke-width="0.8"/>
+        <path d="M60,34 Q68,-10 76,34 Z" fill="#83A5BA" stroke="#4F5D87" stroke-width="0.8"/>
+        <path d="M90,34 Q98,10 106,34 Z" fill="#83A5BA" stroke="#4F5D87" stroke-width="0.8"/>
+        <path d="M120,34 Q128,-14 136,34 Z" fill="#B07A28" stroke="#8A5D1E" stroke-width="1"/>
+      </g>
+      <text x="180" y="32" class="math" font-size="13" fill="#2A1828">
+        <tspan>ẑ</tspan><tspan dy="3" font-size="70%">q,k</tspan><tspan dy="-3"> = TFM( </tspan><tspan>x</tspan><tspan dy="3" font-size="70%">q</tspan><tspan dy="-3"> | </tspan><tspan font-weight="700">D</tspan><tspan dy="3" font-size="70%" font-weight="700">k</tspan><tspan dy="-3"> )</tspan>
+      </text>
+    </g>
+
+    <text x="113" y="326" text-anchor="middle" class="sub" fill="#B07A28" font-weight="600">test row — we predict this entry</text>
+  </g>
+
+  <path d="M790,220 L830,220" stroke="#4F5D87" stroke-width="1.8" marker-end="url(#arr)"/>
+
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <!--  Step 3: Prediction + four readouts                              -->
+  <!-- ═══════════════════════════════════════════════════════════════ -->
+  <g transform="translate(840,40)">
+    <text x="0" y="0" class="title">Prediction</text>
+    <text x="0" y="18" class="sub">posterior-predictive · one scalar per PCA component</text>
+
+    <g transform="translate(0,34)">
+      <rect x="0" y="0" width="380" height="90" rx="6" fill="#F3F1EC" stroke="#C9C7C0"/>
+      <path d="M 10,80
+               C 40,80 55,70 70,50
+               C 85,30 100,20 115,25
+               C 130,30 140,55 155,60
+               C 170,65 185,35 200,18
+               C 215,6 235,10 255,32
+               C 275,55 295,72 315,78
+               L 370,82 L 370,85 L 10,85 Z"
+            fill="#F6EBD3" fill-opacity="0.7" stroke="none"/>
+      <path d="M 10,80
+               C 40,80 55,70 70,50
+               C 85,30 100,20 115,25
+               C 130,30 140,55 155,60
+               C 170,65 185,35 200,18
+               C 215,6 235,10 255,32
+               C 275,55 295,72 315,78
+               L 370,82"
+            fill="none" stroke="#B07A28" stroke-width="2"/>
+      <text x="190" y="15" text-anchor="middle" class="sub">p( z | x, D )</text>
+    </g>
+
+    <text x="0" y="148" class="title">Four readouts</text>
+    <text x="0" y="164" class="sub">same recipe, one model</text>
+
+    <g transform="translate(0,176)">
+      <g>
+        <rect x="0" y="0" width="380" height="46" rx="6" fill="#F3F1EC" stroke="#C9C7C0"/>
+        <g transform="translate(14,14)">
+          <rect x="0"   y="0" width="5" height="18" fill="#6A80A0"/>
+          <rect x="6"   y="0" width="5" height="18" fill="#A8C3D1"/>
+          <rect x="12"  y="0" width="5" height="18" fill="#4F5D87"/>
+          <rect x="18"  y="0" width="5" height="18" fill="#83A5BA"/>
+          <rect x="24"  y="0" width="5" height="18" fill="#A8C3D1"/>
+          <rect x="30"  y="0" width="5" height="18" fill="#6A80A0"/>
+          <rect x="36"  y="0" width="5" height="18" fill="#A8C3D1"/>
+          <rect x="42"  y="0" width="5" height="18" fill="#4F5D87"/>
+          <rect x="48"  y="0" width="5" height="18" fill="#6A80A0"/>
+          <rect x="54"  y="0" width="5" height="18" fill="#A8C3D1"/>
+          <rect x="60"  y="0" width="5" height="18" fill="#83A5BA"/>
+          <rect x="66"  y="0" width="5" height="18" fill="#6A80A0"/>
+        </g>
+        <text x="100" y="22" class="lbl" font-weight="600">target-cell expression</text>
+        <text x="100" y="36" class="sub"><tspan font-weight="700" font-style="italic" font-family="'Times New Roman',Times,serif">R</tspan><tspan dy="-3" font-size="70%" font-style="italic" font-family="'Times New Roman',Times,serif">G</tspan></text>
+      </g>
+      <g transform="translate(0,54)">
+        <rect x="0" y="0" width="380" height="46" rx="6" fill="#F3F1EC" stroke="#C9C7C0"/>
+        <g transform="translate(14,24)">
+          <rect x="0"   y="-12" width="5" height="12" fill="#6A80A0"/>
+          <rect x="6"   y="-6"  width="5" height="6"  fill="#6A80A0"/>
+          <rect x="12"  y="0"   width="5" height="10" fill="#6A80A0"/>
+          <rect x="18"  y="-8"  width="5" height="8"  fill="#6A80A0"/>
+          <rect x="24"  y="0"   width="5" height="8"  fill="#6A80A0"/>
+          <rect x="30"  y="-10" width="5" height="10" fill="#6A80A0"/>
+          <rect x="36"  y="-4"  width="5" height="4"  fill="#6A80A0"/>
+          <rect x="42"  y="0"   width="5" height="6"  fill="#6A80A0"/>
+          <rect x="48"  y="-8"  width="5" height="8"  fill="#6A80A0"/>
+          <rect x="54"  y="-2"  width="5" height="2"  fill="#6A80A0"/>
+          <rect x="60"  y="0"   width="5" height="12" fill="#6A80A0"/>
+          <line x1="-2" y1="0" x2="68" y2="0" stroke="#6B6268" stroke-width="0.6"/>
+        </g>
+        <text x="100" y="22" class="lbl" font-weight="600">perturbation logFC</text>
+        <text x="100" y="36" class="sub"><tspan font-weight="700" font-style="italic" font-family="'Times New Roman',Times,serif">R</tspan><tspan dy="-3" font-size="70%" font-style="italic" font-family="'Times New Roman',Times,serif">G</tspan><tspan dy="3">  (cell lines)</tspan></text>
+      </g>
+      <g transform="translate(0,108)">
+        <rect x="0" y="0" width="380" height="46" rx="6" fill="#F3F1EC" stroke="#C9C7C0"/>
+        <g transform="translate(14,24)">
+          <rect x="0"   y="-8"  width="5" height="8"  fill="#2A1828"/>
+          <rect x="6"   y="-2"  width="5" height="2"  fill="#2A1828"/>
+          <rect x="12"  y="0"   width="5" height="4"  fill="#2A1828"/>
+          <rect x="18"  y="-4"  width="5" height="4"  fill="#2A1828"/>
+          <rect x="24"  y="0"   width="5" height="6"  fill="#2A1828"/>
+          <rect x="30"  y="-6"  width="5" height="6"  fill="#2A1828"/>
+          <rect x="36"  y="-2"  width="5" height="2"  fill="#2A1828"/>
+          <rect x="42"  y="0"   width="5" height="4"  fill="#2A1828"/>
+          <rect x="48"  y="-4"  width="5" height="4"  fill="#2A1828"/>
+          <rect x="54"  y="0"   width="5" height="4"  fill="#2A1828"/>
+          <rect x="60"  y="-6"  width="5" height="6"  fill="#2A1828"/>
+          <line x1="-2" y1="0" x2="68" y2="0" stroke="#6B6268" stroke-width="0.6"/>
+        </g>
+        <text x="100" y="22" class="lbl" font-weight="600">perturbation logFC</text>
+        <text x="100" y="36" class="sub"><tspan font-weight="700" font-style="italic" font-family="'Times New Roman',Times,serif">R</tspan><tspan dy="-3" font-size="70%" font-style="italic" font-family="'Times New Roman',Times,serif">G</tspan><tspan dy="3">  (primary CD4</tspan><tspan dy="-3" font-size="70%">+</tspan><tspan dy="3">)</tspan></text>
+      </g>
+      <g transform="translate(0,162)">
+        <rect x="0" y="0" width="380" height="46" rx="6" fill="#F3F1EC" stroke="#C9C7C0"/>
+        <g transform="translate(14,18)">
+          <rect x="0"  y="0" width="18" height="12" fill="#2A1828"/>
+          <rect x="18" y="0" width="12" height="12" fill="#4F5D87"/>
+          <rect x="30" y="0" width="8"  height="12" fill="#6A80A0"/>
+          <rect x="38" y="0" width="7"  height="12" fill="#83A5BA"/>
+          <rect x="45" y="0" width="18" height="12" fill="#A8C3D1"/>
+          <rect x="63" y="0" width="12" height="12" fill="#CBD9E2"/>
+        </g>
+        <text x="100" y="22" class="lbl" font-weight="600">cell-type proportions</text>
+        <text x="100" y="36" class="sub">Δ<tspan dy="-3" font-size="70%">99</tspan></text>
+      </g>
+    </g>
+  </g>
+
+</svg>
