@@ -40,6 +40,7 @@ launch_geom() {
     --config-name "$CFG" \
     --multirun \
     launcher=slurm \
+    hydra.launcher.timeout_min=2880 \
     logger.project=tfm_decomp_ablation \
     data.split_id=0,1,2,3,4 \
     model.y_decomposition=pca_tail,gaussian_projection,pca_random_rot,ica,nmf \

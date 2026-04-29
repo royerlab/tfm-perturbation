@@ -1,9 +1,11 @@
-"""Aggregate CD4 GW within-donor results (W&B project ``cd4_gw_final_filter``)
+"""Aggregate CD4 GW within-donor results (W&B project ``cd4_gw_final_filter_pooled``)
 and write the paper table ``tables/cd4_gw_results.tex``.
 
 Reads test metrics from
-``gexp_pred_results/cd4_gw_final_filter/{config},{hash}/logs/*_test_metrics.json``
-and pools across (donor, fold) per model (2 donors x 5 folds = 10 runs).
+``gexp_pred_results/cd4_gw_final_filter_pooled/{config},{hash}/logs/*_test_metrics.json``
+for learned models, and from ``cd4_gw_final_filter/`` for the Bootstrap baseline
+(unchanged across model-config iterations).
+Pools across (donor, fold) per model (2 donors x 5 folds = 10 runs).
 Co-expression embedding is enabled for the tabular models by default.
 
 Writes a superscript annotation ``$^{(k/10)}$`` on the model label when only ``k<10``
@@ -18,6 +20,10 @@ from pathlib import Path
 import numpy as np
 
 BASE = Path(
+    "/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/cd4_gw_final_filter_pooled"
+)
+# Bootstrap baseline lives in the older campaign dir (data-only, model-independent)
+BOOTSTRAP_BASE = Path(
     "/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/cd4_gw_final_filter"
 )
 OUT = Path(__file__).resolve().parent.parent / "tables" / "cd4_gw_results.tex"
@@ -26,9 +32,9 @@ MODELS = [
     ("Mean Baseline",
      ["mean_baseline_cd4_gw_d1", "mean_baseline_cd4_gw_d2"],
      "meanbaselinemodel", False),
-    ("Bootstrap",
-     ["bootstrap_error_cd4_gw_d1", "bootstrap_error_cd4_gw_d2"],
-     "bootstraperrormodel", True),
+    # Bootstrap is intentionally dropped from the pooled variant: with one row
+    # per perturbation after pooling, the hierarchical resampler degenerates
+    # to a deterministic oracle (cf. research_log_cd4_gw.md §4).
     ("CatBoost",
      ["catboost_topmod_cd4_gw_d1_perturbseq",
       "catboost_topmod_cd4_gw_d2_perturbseq"],
@@ -74,10 +80,11 @@ def _find_metrics_file(run_dir: Path, file_prefix: str | None) -> Path | None:
     return None
 
 
-def load_metrics(configs: list[str], file_prefix: str | None) -> list[dict]:
+def load_metrics(configs: list[str], file_prefix: str | None,
+                 base: Path = BASE) -> list[dict]:
     out: list[dict] = []
     for cfg in configs:
-        for run_dir in sorted(BASE.glob(f"{cfg},*")):
+        for run_dir in sorted(base.glob(f"{cfg},*")):
             metrics_file = _find_metrics_file(run_dir, file_prefix)
             if metrics_file is None:
                 continue
@@ -90,8 +97,9 @@ def load_metrics(configs: list[str], file_prefix: str | None) -> list[dict]:
 
 def collect() -> dict[str, dict[str, tuple[float, float, int]]]:
     res: dict[str, dict[str, tuple[float, float, int]]] = {}
-    for label, configs, prefix, _ in MODELS:
-        runs = load_metrics(configs, prefix)
+    for label, configs, prefix, is_bootstrap in MODELS:
+        base = BOOTSTRAP_BASE if is_bootstrap else BASE
+        runs = load_metrics(configs, prefix, base=base)
         stats: dict[str, tuple[float, float, int]] = {}
         for key, _, _ in METRICS:
             vals = [r[key] for r in runs if key in r and r[key] is not None]
@@ -141,13 +149,15 @@ def build_table(res: dict[str, dict[str, tuple[float, float, int]]]) -> str:
     header = (
         "\\begin{table}[t]\n"
         "\\caption{Within-donor prediction on the genome-wide CD4$^{+}$ T~cell "
-        "Perturb-seq screen~\\citep{Zhu2025.12.23.696273}. Models are evaluated "
-        "on two donors (D1, D2) with 5-fold perturbation-holdout cross-validation "
-        "per donor. Values are mean $\\pm$ std across 2 donors $\\times$ 5 folds "
+        "Perturb-seq screen~\\citep{Zhu2025.12.23.696273}. Counts are pooled "
+        "by perturbation before normalization; the gene panel is the union of "
+        "the top-3{,}000 HVGs and the perturbations' on-target genes "
+        "($\\approx 9$k genes per donor). Models are evaluated on two donors "
+        "(D1, D2) with 5-fold perturbation-holdout cross-validation per donor. "
+        "Values are mean $\\pm$ std across 2 donors $\\times$ 5 folds "
         "(10 runs per model). Tabular models (CatBoost, TabICL, TabPFN) use "
-        "co-expression embedding enabled by default. Bootstrap resamples "
-        "guide-level pseudobulks and is an oracle upper bound. Best learned "
-        "model per column in \\textbf{bold}, second-best \\underline{underlined}. "
+        "co-expression embedding enabled by default. Best learned model per "
+        "column in \\textbf{bold}, second-best \\underline{underlined}. "
         "Superscript $^{(k/10)}$ denotes partial fold coverage.}\n"
         "\\label{tab:cd4_gw}\n"
         "\\centering\n"
@@ -166,14 +176,14 @@ def build_table(res: dict[str, dict[str, tuple[float, float, int]]]) -> str:
 
     baseline_rows = []
     for name, _, _, _ in MODELS:
-        if name not in ("Mean Baseline", "Bootstrap"):
+        if name != "Mean Baseline":
             continue
         cells = [fmt(*res[name][k][:2], rank=0) for k, _, _ in METRICS]
         baseline_rows.append(f"{label_for(name)} & " + " & ".join(cells) + " \\\\")
 
     learned_rows = []
     for name, _, _, _ in MODELS:
-        if name in ("Mean Baseline", "Bootstrap"):
+        if name == "Mean Baseline":
             continue
         cells = []
         for key, _, _ in METRICS:

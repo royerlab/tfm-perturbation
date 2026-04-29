@@ -10,7 +10,7 @@ transformer:
   num_layers: 2
   dim_cl: 300
   dim_iv: 300
-  dim_phe: 99
+  dim_phe: 98
   lr: 0.0001
   weight_decay: 0.01
   warmup: 5000

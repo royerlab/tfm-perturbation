@@ -143,6 +143,22 @@ The CSV contains per-drug aggregated statistics (count, mean, std, min, 25%, 50%
 
 **Key result:** OT outperforms NN by ~20% on Pearson Δ for both TabICL and CatBoost.
 
+## Raw Results CSVs
+
+Raw per-fold / per-seed values for every paper table and figure are dumped
+to `tables/raw/` so the repo is self-contained when W&B access is gone.
+
+**To refresh after running jobs finish:**
+
+```bash
+python paper/scripts/dump_raw_results.py
+```
+
+The script is idempotent — it overwrites the CSVs from scratch each time.
+See `tables/raw/README.md` for the file-by-file mapping (each CSV → which
+paper table/figure it underlies, and which cluster directory the values
+came from).
+
 ## Manuscript Text Additions (vs. original)
 
 The following text sections were added to the manuscript to support ablation claims with evidence:

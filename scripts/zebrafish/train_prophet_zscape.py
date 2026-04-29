@@ -82,6 +82,12 @@ def main():
     parser.add_argument("--fold", type=int, required=True, choices=range(5))
     parser.add_argument("--config", type=str, default=str(DEFAULT_CONFIG))
     parser.add_argument("--output-dir", type=str, default=str(DEFAULT_OUTPUT))
+    parser.add_argument(
+        "--splits-dir",
+        type=str,
+        default=str(DATA_DIR / "cv_splits"),
+        help="Directory containing fold_{N}_train.csv / fold_{N}_val.csv",
+    )
     args = parser.parse_args()
 
     fold = args.fold
@@ -103,7 +109,7 @@ def main():
     print(f"Fold: {fold}, Output: {output_dir}")
 
     # Load data
-    splits_dir = DATA_DIR / "cv_splits"
+    splits_dir = Path(args.splits_dir)
     train_df = pd.read_csv(splits_dir / f"fold_{fold}_train.csv")
     val_df = pd.read_csv(splits_dir / f"fold_{fold}_val.csv")
     print(f"Train: {len(train_df)} rows, Val: {len(val_df)} rows")

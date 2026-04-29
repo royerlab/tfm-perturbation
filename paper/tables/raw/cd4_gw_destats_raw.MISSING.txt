@@ -1,0 +1,6 @@
+The result directory
+  /hpc/projects/icd.fast.ops/multpert/gexp_pred_results/cd4gw_d1_destats
+was removed before this dump was run. The aggregated values
+shown in paper/tables/cd4_gw_destats_results.tex are the only
+remaining record. To regenerate raw values, re-launch the
+experiments via experiments/scripts/submit_cd4gw_destats_*.sh.

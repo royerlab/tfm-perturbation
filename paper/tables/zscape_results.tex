@@ -1,5 +1,5 @@
 \begin{table}[t]
-\caption{Zebrafish cell type proportion prediction (zscape). Models predict the proportion of each of 99 cell types given a perturbation and timepoint. Evaluation uses 5-fold CV with perturbation-family holdout. Values are mean $\pm$ std across folds. Best learned model per column in \textbf{bold}.}
+\caption{Zebrafish cell type proportion prediction (zscape) under \emph{strict timepoint holdout}: 5-fold CV in which all rows (perturbed and control) at one developmental timepoint are removed per fold (folds 0--4 hold out 18, 24, 36, 48, 72\,hpf respectively), so the model has never seen any data at the held-out stage. Each model predicts the full 98-dimensional cell-type proportion vector for one (perturbation, timepoint) condition; tabular regressors use a 398-d feature vector (intervention 300-d $+$ phenotype 98-d) and PCA-decomposed targets at $d_x=d_y=32$. Values are mean $\pm$ std across the 5 folds. Best per column in \textbf{bold}.}
 \label{tab:zscape}
 \centering
 \footnotesize
@@ -7,13 +7,13 @@
 \toprule
 Model & Spearman$\uparrow$ & $R^2$$\uparrow$ \\
 \midrule
-Mean Baseline & 0.960\tiny{$\pm$0.018} & 0.785\tiny{$\pm$0.129} \\
-Bootstrap & 0.961\tiny{$\pm$0.018} & 0.787\tiny{$\pm$0.129} \\
+Mean Baseline & 0.596\tiny{$\pm$0.109} & 0.352\tiny{$\pm$0.452} \\
+Bootstrap & 0.595\tiny{$\pm$0.109} & 0.347\tiny{$\pm$0.465} \\
 \midrule
-TabPFN & \textbf{0.958\tiny{$\pm$0.020}} & \textbf{0.798\tiny{$\pm$0.129}} \\
-CatBoost & 0.914\tiny{$\pm$0.013} & 0.790\tiny{$\pm$0.126} \\
-TabICL & 0.935\tiny{$\pm$0.024} & 0.662\tiny{$\pm$0.243} \\
-Prophet & 0.828\tiny{$\pm$0.026} & 0.755\tiny{$\pm$0.115} \\
+CatBoost & 0.763\tiny{$\pm$0.067} & 0.662\tiny{$\pm$0.225} \\
+TabICL & 0.741\tiny{$\pm$0.091} & 0.604\tiny{$\pm$0.262} \\
+TabPFN & \textbf{0.808\tiny{$\pm$0.072}} & \textbf{0.704\tiny{$\pm$0.155}} \\
+Prophet & 0.533\tiny{$\pm$0.138} & 0.651\tiny{$\pm$0.124} \\
 \bottomrule
 \end{tabular}
 \end{table}
