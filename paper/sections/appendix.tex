@@ -348,8 +348,8 @@ All pseudobulk and CD4 experiments were run on a single NVIDIA A100 GPU (80\,GB)
 
 \begin{figure}[h]
   \centering
-  \includegraphics[width=0.85\linewidth]{figures/modality_loo.pdf}
-  \caption{Leave-one-out modality ablation on Jurkat. Each bar shows the change in relMSE when one of six embedding modalities is dropped from the TabICL multiview model, relative to the 6-modality ridge-stacking baseline. Structure-based imaging features (high-res, mid-res) and CRISPR screen features are the most impactful, while protein language model embeddings (ESM, BioGPT) contribute minimally (+1.1\% each).}
+  \includegraphics[width=\linewidth]{figures/modality_loo.pdf}
+  \caption{Leave-one-out modality ablation. Each panel shows the percentage change in relative MSE (top-20 DE) when one of the six top embedding modalities (ESM, BioGPT, CellProfiler, STRINGdb-high, STRINGdb-medium, DepMap CRISPR) is dropped from the TabICL / TabPFN multiview model, relative to the full-modality baseline. Bars are mean $\pm$ SEM across 5 perturbation-disjoint folds; positive values indicate the modality is helpful (dropping it increases error). Models are run in the perturbseq variant (top modalities concatenated with cross-cell-line Perturb-seq pseudobulk features), so each modality is one of many features and individual drops produce small effects ($|\Delta\text{relMSE}|<1\%$ in most cells). The most impactful drops differ across (model, dataset) pairs and are not uniformly dominated by any single modality family.}
   \label{fig:modality_loo}
 \end{figure}
 

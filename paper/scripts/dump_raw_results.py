@@ -800,24 +800,84 @@ def dump_pca_sweep() -> None:
 
 def dump_modality_loo() -> None:
     """Fig `fig:modality_loo` — modality leave-one-out ablation.
-    Source: autoresearch/nadig_jurkat_v5/jurkat_v5_results.tsv.
-    Rows kept: 7-mod ridge baseline (`ridge_7mod`) + LOO rows with
-    `n_modalities=6` in key_params.
+    Source: ``modality_loo_perturbseq/`` (this campaign).
+    Scope: 2 models (TabICL, TabPFN) x 2 datasets (Jurkat, RPE1 Essential)
+    x 7 conditions (1 baseline + 6 LOO drops) x 5 folds = 140 runs.
+
+    The condition for each run is recovered by inspecting which of the 6 top
+    modalities is MISSING from `modality_pickle_paths`:
+      - all 6 present → "baseline"
+      - one missing → "loo_no_<short>"
     """
-    tsv = REPO_ROOT / "autoresearch/nadig_jurkat_v5/jurkat_v5_results.tsv"
-    loo_types = {
-        "loo_no_esm", "loo_no_biogpt", "loo_no_funk",
-        "loo_no_strhigh", "loo_no_crispr", "loo_no_strmed",
+    base = RESULTS_BASE / "modality_loo_perturbseq"
+    if not base.exists():
+        return
+    top_keys = {
+        "esm_gene2esm": "esm",
+        "biogpt_gene2biogpt": "biogpt",
+        "funk_cellprofiler": "funk",
+        "stringdb_human_medium": "strmed",
+        "stringdb_human_highest": "strhigh",
+        "crispr_gene_effect_depmap": "crispr",
     }
-
-    def mask(r: dict) -> bool:
-        et = r.get("exp_type") or ""
-        kp = r.get("key_params") or ""
-        if et == "ridge_7mod":
-            return True
-        return et in loo_types and "n_modalities=6" in kp
-
-    _filter_tsv_to_csv(tsv, mask, "modality_loo_raw.csv")
+    rows = []
+    for run_dir in sorted(base.iterdir()):
+        if not run_dir.is_dir() or run_dir.name.startswith("2026"):
+            continue
+        stem = run_dir.name.split(",")[0]
+        if stem.startswith("tabicl_multiview"):
+            backend = "TabICL"
+        elif stem.startswith("tabpfn_multiview"):
+            backend = "TabPFN"
+        else:
+            continue
+        if "nadig_jurkat" in stem:
+            dataset = "nadig_jurkat"
+        elif "rpe1_essential" in stem:
+            dataset = "replogle_rpe1_essential_unfiltered"
+        else:
+            continue
+        cfg_p = run_dir / "wandb_hydra_config_resolved.yaml"
+        if not cfg_p.exists():
+            continue
+        # Determine condition by checking which top keys are present
+        present = set()
+        with open(cfg_p) as f:
+            in_paths = False
+            for line in f:
+                if line.startswith("  modality_pickle_paths:"):
+                    in_paths = True
+                    continue
+                if in_paths:
+                    if line and not line.startswith("    "):
+                        in_paths = False
+                        continue
+                    for k in top_keys:
+                        if line.lstrip().startswith(f"{k}:"):
+                            present.add(k)
+        missing = set(top_keys) - present
+        if not missing:
+            condition = "baseline"
+        elif len(missing) == 1:
+            condition = f"loo_no_{top_keys[next(iter(missing))]}"
+        else:
+            continue  # unexpected (shouldn't happen with the new yamls)
+        # split_id
+        split = parse_yaml_keys(cfg_p, ["split_id"])["split_id"]
+        m = load_metrics(run_dir, "tabicl_multiview_test_metrics.json")
+        if m is None:
+            continue
+        rows.append({
+            "backend": backend,
+            "dataset": dataset,
+            "fold": split,
+            "condition": condition,
+            "run_dir": run_dir.name,
+            **{k: m.get(k) for k in PAPER_METRICS},
+        })
+    write_csv(OUT_DIR / "modality_loo_raw.csv", rows,
+              ["backend", "dataset", "fold", "condition", "run_dir"]
+              + PAPER_METRICS)
 
 
 # ── main ─────────────────────────────────────────────────────────────────────
