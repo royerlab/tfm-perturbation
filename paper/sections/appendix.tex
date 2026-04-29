@@ -77,7 +77,14 @@ Held-out perturbation counts per fold reflect the unequal coverage across timepo
 
 \paragraph{Mean and Bootstrap baselines.} The Mean baseline predicts, for each validation row, the mean training proportion at the same (cell type, timepoint) pair; under strict timepoint holdout no training rows exist at the validation timepoint, so the prediction falls back to the per-cell-type marginal mean over the four training timepoints (a final fallback to the global mean handles unseen cell types). The Bootstrap baseline applies the same predictor to 100 bootstrap resamples of the training perturbations and averages the predictions.
 
-\paragraph{Evaluation metrics.} We evaluate using Pearson correlation and $R^2$ score. For each (perturbation $\times$ timepoint) condition, both metrics are computed over the cell type proportion values present at that timepoint after rare-pair filtering (between 87 and 94 cell types, depending on timepoint; predicted vs.\ ground truth). Metrics are first averaged across conditions within each fold, then plotted per fold in Figure~\ref{fig:zscape_per_timepoint}; the in-text averages are unweighted means over the 5 folds.
+\paragraph{Evaluation metrics.} We evaluate using rank correlation, Pearson correlation, and $R^2$ score. For each (perturbation $\times$ timepoint) condition, metrics are computed over the cell type proportion values present at that timepoint after rare-pair filtering (between 87 and 94 cell types, depending on timepoint; predicted vs.\ ground truth). The aggregate zscape table reports Spearman correlation and $R^2$ averaged over the five strict timepoint-holdout folds. Per-fold $R^2$ is plotted in Figure~\ref{fig:zscape_per_timepoint} (main text), and the Pearson counterpart is plotted in Figure~\ref{fig:zscape_per_timepoint_pearson}; the in-text averages are unweighted means over the 5 folds.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.62\linewidth]{figures/zscape_per_timepoint_pearson.pdf}
+  \caption{Per-timepoint Pearson under strict timepoint holdout (Pearson counterpart of Figure~\ref{fig:zscape_per_timepoint}). \textbf{Left}: side boxplot of the five fold values per model. \textbf{Right}: per-fold mean Pearson across (perturbation, timepoint) conditions. The Pearson curves give the same ordering as $R^2$ in the main text---TabPFN strongest overall, learned models converging at 36--72\,hpf---but with a less dramatic baseline collapse at 18\,hpf (Pearson 0.38 vs.\ $R^2 \approx -0.49$).}
+  \label{fig:zscape_per_timepoint_pearson}
+\end{figure}
 
 \subsection{OpenProblems Cell-Level Dataset}
 \label{app:openproblems}

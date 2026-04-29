@@ -10,10 +10,7 @@ import swiftascmaps  # noqa: F401 — registers swift.midnights cmap
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
-TSV = (
-    Path(__file__).resolve().parent.parent.parent
-    / "autoresearch/nadig_jurkat_v5/jurkat_v5_results.tsv"
-)
+CSV = Path(__file__).resolve().parent.parent / "tables" / "raw" / "pca_sweep_raw.csv"
 OUT_DIR = Path(__file__).resolve().parent.parent / "figures"
 
 _cm = plt.get_cmap("swift.midnights")
@@ -31,7 +28,7 @@ def _parse_pca_dim(key_params: str, prefix: str) -> int | None:
 
 
 def main() -> None:
-    df = pd.read_csv(TSV, sep="\t")
+    df = pd.read_csv(CSV)
 
     # ── y_pca sweep (output PCA dimensions) ───────────────────────────────
     ypca = df[df["exp_type"] == "best3b_ypca"].copy()

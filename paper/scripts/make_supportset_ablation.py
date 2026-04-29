@@ -1,50 +1,33 @@
-"""Aggregate the support-set ablation (interp Q1) and write a paper figure + table.
+"""Support-set ablation figure + table (Figure 10, Table 6).
 
-Reads test metrics from
-  - ``gexp_pred_results/tfm_supportset_random/{config},{hash}/logs/*_test_metrics.json``
-  - ``gexp_pred_results/tfm_supportset_fps/{config},{hash}/logs/*_test_metrics.json``
-  - ``gexp_pred_results/presage_final_perturbseq/{config},{hash}/logs/*_test_metrics.json``
-    (100% baseline, reused)
-
-Extracts per-run ``pct_train`` + ``train_selection`` from the resolved Hydra
-config, then aggregates mean $\pm$ SEM across folds per (model, dataset, pct,
-strategy) and writes:
-
-  - ``paper/figures/supportset_ablation.{pdf,png}`` — 2 $\times$ 3 grid
-    (2 models $\times$ 3 datasets), Pearson/relMSE-of-top-20 DE vs. pct_train
-  - ``paper/tables/supportset_ablation.tex`` — aggregate table per model and dataset
+Reads only ``paper/tables/raw/supportset_ablation_raw.csv`` so the
+artefacts regenerate purely from in-repo CSVs. To refresh the underlying
+CSV, rerun ``paper/scripts/dump_raw_results.py``.
 """
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import yaml
 
 from _palette import MODEL_COLORS  # noqa: E402,F401
 import swiftascmaps  # noqa: F401 — registers swift.* cmaps
 
-BASE_ROOT = Path("/hpc/projects/icd.fast.ops/multpert/gexp_pred_results")
-RANDOM_DIR = BASE_ROOT / "tfm_supportset_random"
-FPS_DIR = BASE_ROOT / "tfm_supportset_fps"
-BASELINE_DIR = BASE_ROOT / "presage_final_perturbseq"
+RAW_CSV = (Path(__file__).resolve().parent.parent
+           / "tables" / "raw" / "supportset_ablation_raw.csv")
 
-CONFIGS = {
-    "TabICL": {
-        "HepG2": "tabicl_multiview_nadig_hepg2_perturbseq",
-        "Jurkat": "tabicl_multiview_nadig_jurkat_perturbseq",
-        "RPE1 Essential": "tabicl_multiview_replogle_rpe1_essential_unfiltered_perturbseq",
-    },
-    "TabPFN": {
-        "HepG2": "tabpfn_multiview_nadig_hepg2_perturbseq",
-        "Jurkat": "tabpfn_multiview_nadig_jurkat_perturbseq",
-        "RPE1 Essential": "tabpfn_multiview_replogle_rpe1_essential_unfiltered_perturbseq",
-    },
+# Map raw "dataset" → display label
+DATASET_LABELS = {
+    "nadig_hepg2": "HepG2",
+    "nadig_jurkat": "Jurkat",
+    "replogle_rpe1_essential_unfiltered": "RPE1 Essential",
 }
+# Map raw "backend" (uppercased token from old dump) → display
+BACKEND_LABELS = {"TABICL": "TabICL", "TABPFN": "TabPFN",
+                  "TabICL": "TabICL", "TabPFN": "TabPFN"}
 
 METRICS = [
     ("paper_relative_mse_top20_de", "Rel.~MSE (top-20 DE)", "min"),
@@ -54,68 +37,16 @@ METRICS = [
 ]
 
 
-def _metrics_file(run_dir: Path) -> Path | None:
-    logs = run_dir / "logs"
-    if not logs.is_dir():
-        return None
-    for p in logs.glob("*test_metrics.json"):
-        return p
-    return None
-
-
-def _config_values(run_dir: Path) -> dict:
-    cfg_path = run_dir / "wandb_hydra_config_resolved.yaml"
-    if not cfg_path.exists():
-        return {}
-    with cfg_path.open() as f:
-        cfg = yaml.safe_load(f)
-    model = cfg.get("model", {}) or {}
-    data = cfg.get("data", {}) or {}
-    return {
-        "pct_train": float(model.get("pct_train", 1.0)),
-        "train_selection": str(model.get("train_selection", "random")),
-        "split_id": int(data.get("split_id", -1)),
-    }
-
-
-def collect(config_dir: Path, strategy_override: str | None = None) -> list[dict]:
-    rows: list[dict] = []
-    for model, datasets in CONFIGS.items():
-        for dataset, cfg_name in datasets.items():
-            for run_dir in sorted(config_dir.glob(f"{cfg_name},*")):
-                mf = _metrics_file(run_dir)
-                if mf is None:
-                    continue
-                with mf.open() as f:
-                    summary = json.load(f).get("summary", {})
-                meta = _config_values(run_dir)
-                strategy = strategy_override or meta.get(
-                    "train_selection", "random"
-                )
-                row = {
-                    "model": model,
-                    "dataset": dataset,
-                    "pct_train": meta.get("pct_train", 1.0),
-                    "strategy": strategy,
-                    "split_id": meta.get("split_id", -1),
-                }
-                for metric, _, _ in METRICS:
-                    row[metric] = summary.get(metric, float("nan"))
-                rows.append(row)
-    return rows
-
-
 def load_all() -> pd.DataFrame:
-    rows: list[dict] = []
-    rows.extend(collect(RANDOM_DIR, strategy_override="random"))
-    rows.extend(collect(FPS_DIR, strategy_override="fps_effect"))
-
-    baseline_rows = collect(BASELINE_DIR, strategy_override="baseline")
-    for r in baseline_rows:
-        r["pct_train"] = 1.0
-    rows.extend(baseline_rows)
-
-    return pd.DataFrame(rows)
+    df = pd.read_csv(RAW_CSV)
+    df = df.rename(columns={"backend": "model", "train_selection": "strategy"})
+    df["model"] = df["model"].map(lambda v: BACKEND_LABELS.get(v, v))
+    df["dataset"] = df["dataset"].map(lambda v: DATASET_LABELS.get(v, v))
+    df["pct_train"] = df["pct_train"].astype(float)
+    df["split_id"] = df["fold"].astype(int)
+    keep_models = {"TabICL", "TabPFN"}
+    keep_ds = set(DATASET_LABELS.values())
+    return df[df["model"].isin(keep_models) & df["dataset"].isin(keep_ds)].copy()
 
 
 def aggregate(df: pd.DataFrame) -> pd.DataFrame:

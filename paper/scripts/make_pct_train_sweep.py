@@ -1,6 +1,12 @@
-"""Regenerate pct_train sweep figure with swift.midnights palette."""
+"""Regenerate pct_train sweep figure (Figure 6).
 
-import json
+Reads ``paper/tables/raw/pct_train_sweep_raw.csv`` only — no cluster paths,
+so the figure regenerates purely from in-repo artefacts. To refresh the CSV
+itself, rerun ``paper/scripts/dump_raw_results.py``.
+"""
+
+import csv
+from collections import defaultdict
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -11,49 +17,7 @@ MODEL_ORDER = ["TabICL", "TabPFN", "PRESAGE", "CatBoost"]
 COLORS = {m: MODEL_COLORS[m] for m in MODEL_ORDER}
 MARKERS = {m: MODEL_MARKERS[m] for m in MODEL_ORDER}
 
-RESULTS_BASE = Path("/hpc/projects/icd.fast.ops/multpert/gexp_pred_results")
-
-# ── Sources ──────────────────────────────────────────────────────────────────
-
-# pct_train < 1.0 come from the sweep directory (pct_train_sweep/).
-# pct_train = 1.0 anchors come from presage_final/ for all four models —
-# the non-perturbseq (multi-modal) variants — so each model's curve is
-# internally consistent with its own pct<1.0 sweep.
-# TabPFN's logger writes "tabicl_multiview_test_metrics.json" (inherited name).
-FULL_SOURCES = {
-    "TabICL": {
-        "dir": RESULTS_BASE / "presage_final",
-        "prefix": "tabicl_multiview_",
-        "json": "tabicl_multiview_test_metrics.json",
-    },
-    "TabPFN": {
-        "dir": RESULTS_BASE / "presage_final",
-        "prefix": "tabpfn_multiview_",
-        "json": "tabicl_multiview_test_metrics.json",
-    },
-    "PRESAGE": {
-        "dir": RESULTS_BASE / "presage_final",
-        "prefix": "presage_",
-        "json": "presage_test_metrics.json",
-    },
-    "CatBoost": {
-        "dir": RESULTS_BASE / "presage_final",
-        "prefix": "catboost_topmod_",
-        "json": "catboost_multiview_test_metrics.json",
-    },
-}
-
-SWEEP_DIR = RESULTS_BASE / "pct_train_sweep"
-
-SWEEP_JSON_MAP = {
-    "tabicl_multiview": ("TabICL", "tabicl_multiview_test_metrics.json"),
-    "tabpfn_multiview": ("TabPFN", "tabicl_multiview_test_metrics.json"),
-    "presage": ("PRESAGE", "presage_test_metrics.json"),
-    # New (current) catboost configs use "catboost_topmod_" prefix.
-    # Old runs used "catboost_multiview_" — kept for legacy compatibility.
-    "catboost_topmod": ("CatBoost", "catboost_multiview_test_metrics.json"),
-    "catboost_multiview": ("CatBoost", "catboost_multiview_test_metrics.json"),
-}
+RAW_CSV = Path(__file__).resolve().parent.parent / "tables" / "raw" / "pct_train_sweep_raw.csv"
 
 DATASETS = [
     "nadig_hepg2",
@@ -71,12 +35,6 @@ DATASET_DISPLAY = {
     "replogle_rpe1_essential_unfiltered": "Replogle RPE1\nEssential",
 }
 
-DATASET_ALIASES = {
-    "k562_essential": "replogle_k562_essential_unfiltered",
-    "k562_gw": "replogle_k562_gw",
-    "rpe1_essential": "replogle_rpe1_essential_unfiltered",
-}
-
 METRICS = [
     ("paper_relative_mse_top20_de", "Rel. MSE (top-20 DE)", True),
     ("paper_cosine_top20_de", "Cosine Sim. (top-20 DE)", False),
@@ -89,91 +47,29 @@ FRACTIONS = [0.25, 0.5, 0.75, 1.0]
 
 # ── Data loading ─────────────────────────────────────────────────────────────
 
-def _norm_dataset(name: str) -> str:
-    """Normalize dataset name, stripping suffixes and applying aliases."""
-    if name.endswith("_perturbseq"):
-        name = name[:-len("_perturbseq")]
-    return DATASET_ALIASES.get(name, name)
-
-
-def load_sweep_data() -> dict:
-    """Load pct_train < 1.0 from sweep directory.
-
-    Returns {model: {dataset: {fraction: {metric: [values]}}}}
-    """
-    data: dict = {m: {d: {} for d in DATASETS} for m in MODEL_ORDER}
-
-    for run_dir in sorted(SWEEP_DIR.iterdir()):
-        if not run_dir.is_dir() or run_dir.name.startswith("2026"):
-            continue
-
-        # Read hydra config for pct_train and dataset
-        cfg_path = run_dir / "wandb_hydra_config_resolved.yaml"
-        if not cfg_path.exists():
-            continue
-        pct_train = None
-        dataset_raw = None
-        with open(cfg_path) as f:
-            for line in f:
-                if "pct_train:" in line and "seed" not in line:
-                    pct_train = float(line.split(":")[1].strip())
-                if "dataset:" in line:
-                    dataset_raw = line.split(":")[1].strip()
-        if pct_train is None or pct_train >= 1.0 or dataset_raw is None:
-            continue
-        dataset = _norm_dataset(dataset_raw)
-        if dataset not in DATASETS:
-            continue
-
-        # Identify model from run name
-        run_name = run_dir.name.split(",")[0]
-        model = None
-        json_name = None
-        for prefix, (m, jn) in SWEEP_JSON_MAP.items():
-            if run_name.startswith(prefix):
-                model = m
-                json_name = jn
-                break
-        if model is None:
-            continue
-
-        # Read metrics
-        json_path = run_dir / "logs" / json_name
-        if not json_path.exists():
-            continue
-        with open(json_path) as f:
-            summary = json.load(f).get("summary", {})
-
-        frac = round(pct_train, 2)
-        if frac not in data[model][dataset]:
-            data[model][dataset][frac] = {m: [] for m, _, _ in METRICS}
-        for mk, _, _ in METRICS:
-            if mk in summary:
-                data[model][dataset][frac][mk].append(summary[mk])
-
-    return data
-
-
-def load_full_data(data: dict) -> dict:
-    """Add pct_train=1.0 from best-recipe directories."""
-    for model, src in FULL_SOURCES.items():
-        for run_dir in sorted(src["dir"].iterdir()):
-            if not run_dir.is_dir() or not run_dir.name.startswith(src["prefix"]):
+def load_data() -> dict:
+    """Returns {model: {dataset: {fraction: {metric: [values]}}}} from raw CSV."""
+    data: dict = {m: {d: {f: defaultdict(list) for f in FRACTIONS}
+                      for d in DATASETS} for m in MODEL_ORDER}
+    with open(RAW_CSV) as f:
+        for r in csv.DictReader(f):
+            model = r["model"]
+            dataset = r["dataset"]
+            try:
+                pct = round(float(r["pct_train"]), 2)
+            except (KeyError, TypeError, ValueError):
                 continue
-            ds_part = run_dir.name.split(",")[0].replace(src["prefix"], "")
-            dataset = _norm_dataset(ds_part)
-            if dataset not in DATASETS:
+            if model not in MODEL_ORDER or dataset not in DATASETS:
                 continue
-            json_path = run_dir / "logs" / src["json"]
-            if not json_path.exists():
+            if pct not in FRACTIONS:
                 continue
-            with open(json_path) as f:
-                summary = json.load(f).get("summary", {})
-            if 1.0 not in data[model][dataset]:
-                data[model][dataset][1.0] = {m: [] for m, _, _ in METRICS}
             for mk, _, _ in METRICS:
-                if mk in summary:
-                    data[model][dataset][1.0][mk].append(summary[mk])
+                v = r.get(mk)
+                try:
+                    fv = float(v)
+                except (TypeError, ValueError):
+                    continue
+                data[model][dataset][pct][mk].append(fv)
     return data
 
 
@@ -246,17 +142,14 @@ def make_figure(data: dict) -> plt.Figure:
 
 
 if __name__ == "__main__":
-    print("Loading sweep data (pct_train < 1.0)...")
-    data = load_sweep_data()
-    print("Loading full data (pct_train = 1.0)...")
-    data = load_full_data(data)
+    print(f"Loading from {RAW_CSV}...")
+    data = load_data()
 
     # Summary
     for model in MODEL_ORDER:
         for ds in DATASETS:
-            fracs_found = sorted(data[model][ds].keys())
             n = {f: len(data[model][ds][f].get("paper_relative_mse_top20_de", []))
-                 for f in fracs_found}
+                 for f in FRACTIONS}
             if any(v == 0 for v in n.values()):
                 print(f"  WARNING: {model}/{ds}: {n}")
 

@@ -1,62 +1,37 @@
-"""Aggregate CD4 GW within-donor results (W&B project ``cd4_gw_final_filter_pooled``)
-and write the paper table ``tables/cd4_gw_results.tex``.
+"""Build CD4 GW within-donor results table (Table 2).
 
-Reads test metrics from
-``gexp_pred_results/cd4_gw_final_filter_pooled/{config},{hash}/logs/*_test_metrics.json``
-for learned models, and from ``cd4_gw_final_filter/`` for the Bootstrap baseline
-(unchanged across model-config iterations).
+Reads only ``paper/tables/raw/cd4_gw_raw.csv`` so the table regenerates
+purely from in-repo artefacts. To refresh the underlying CSV, rerun
+``paper/scripts/dump_raw_results.py``.
+
 Pools across (donor, fold) per model (2 donors x 5 folds = 10 runs).
-Co-expression embedding is enabled for the tabular models by default.
-
-Writes a superscript annotation ``$^{(k/10)}$`` on the model label when only ``k<10``
-folds are available, so partial sweeps render cleanly.
+Bootstrap is intentionally dropped from the pooled variant: with one row
+per perturbation after pooling, the hierarchical resampler degenerates
+to a deterministic oracle (cf. research_log_cd4_gw.md §4).
+Writes a superscript annotation ``$^{(k/10)}$`` on the model label when
+only ``k<10`` folds are available, so partial sweeps render cleanly.
 """
 
 from __future__ import annotations
 
-import json
+import csv
+from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 
-BASE = Path(
-    "/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/cd4_gw_final_filter_pooled"
-)
-# Bootstrap baseline lives in the older campaign dir (data-only, model-independent)
-BOOTSTRAP_BASE = Path(
-    "/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/cd4_gw_final_filter"
-)
+RAW_CSV = Path(__file__).resolve().parent.parent / "tables" / "raw" / "cd4_gw_raw.csv"
 OUT = Path(__file__).resolve().parent.parent / "tables" / "cd4_gw_results.tex"
 
+# Display label → (CSV "model" value, is_bootstrap)
 MODELS = [
-    ("Mean Baseline",
-     ["mean_baseline_cd4_gw_d1", "mean_baseline_cd4_gw_d2"],
-     "meanbaselinemodel", False),
-    # Bootstrap is intentionally dropped from the pooled variant: with one row
-    # per perturbation after pooling, the hierarchical resampler degenerates
-    # to a deterministic oracle (cf. research_log_cd4_gw.md §4).
-    ("CatBoost",
-     ["catboost_topmod_cd4_gw_d1_perturbseq",
-      "catboost_topmod_cd4_gw_d2_perturbseq"],
-     "catboost_multiview", False),
-    ("PRESAGE",
-     ["presage_cd4_gw_d1_perturbseq",
-      "presage_cd4_gw_d2_perturbseq"],
-     "presage", False),
-    ("scGPT",
-     ["scgpt_cd4_gw_d1", "scgpt_cd4_gw_d2"],
-     "scgpt", False),
-    ("scLAMBDA",
-     ["sclambda_cd4_gw_d1", "sclambda_cd4_gw_d2"],
-     "sclambda", False),
-    ("TabICL",
-     ["tabicl_multiview_cd4_gw_d1_perturbseq",
-      "tabicl_multiview_cd4_gw_d2_perturbseq"],
-     "tabicl_multiview", False),
-    ("TabPFN",
-     ["tabpfn_multiview_cd4_gw_d1_perturbseq",
-      "tabpfn_multiview_cd4_gw_d2_perturbseq"],
-     "tabicl_multiview", False),
+    ("Mean Baseline", "Mean Baseline", False),
+    ("CatBoost",      "CatBoost",      False),
+    ("PRESAGE",       "PRESAGE",       False),
+    ("scGPT",         "scGPT",         False),
+    ("scLAMBDA",      "scLAMBDA",      False),
+    ("TabICL",        "TabICL",        False),
+    ("TabPFN",        "TabPFN",        False),
 ]
 
 METRICS = [
@@ -67,42 +42,26 @@ METRICS = [
 ]
 
 
-def _find_metrics_file(run_dir: Path, file_prefix: str | None) -> Path | None:
-    logs = run_dir / "logs"
-    if not logs.is_dir():
-        return None
-    if file_prefix is not None:
-        candidate = logs / f"{file_prefix}_test_metrics.json"
-        if candidate.exists():
-            return candidate
-    for p in logs.glob("*_test_metrics.json"):
-        return p
-    return None
-
-
-def load_metrics(configs: list[str], file_prefix: str | None,
-                 base: Path = BASE) -> list[dict]:
-    out: list[dict] = []
-    for cfg in configs:
-        for run_dir in sorted(base.glob(f"{cfg},*")):
-            metrics_file = _find_metrics_file(run_dir, file_prefix)
-            if metrics_file is None:
-                continue
-            with metrics_file.open() as f:
-                data = json.load(f)
-            summary = data.get("summary", data)
-            out.append(summary)
-    return out
-
-
 def collect() -> dict[str, dict[str, tuple[float, float, int]]]:
+    """Group raw rows by `model` and aggregate (mean, std, n) per metric."""
+    by_model: dict[str, list[dict]] = defaultdict(list)
+    with open(RAW_CSV) as f:
+        for r in csv.DictReader(f):
+            by_model[r["model"]].append(r)
     res: dict[str, dict[str, tuple[float, float, int]]] = {}
-    for label, configs, prefix, is_bootstrap in MODELS:
-        base = BOOTSTRAP_BASE if is_bootstrap else BASE
-        runs = load_metrics(configs, prefix, base=base)
+    for label, csv_model, _ in MODELS:
+        runs = by_model.get(csv_model, [])
         stats: dict[str, tuple[float, float, int]] = {}
         for key, _, _ in METRICS:
-            vals = [r[key] for r in runs if key in r and r[key] is not None]
+            vals: list[float] = []
+            for r in runs:
+                v = r.get(key)
+                if v in (None, "", "nan"):
+                    continue
+                try:
+                    vals.append(float(v))
+                except (TypeError, ValueError):
+                    continue
             if not vals:
                 stats[key] = (float("nan"), float("nan"), 0)
             else:
@@ -133,13 +92,13 @@ def _ranks(values: list[float], direction: str) -> dict[float, int]:
 
 def build_table(res: dict[str, dict[str, tuple[float, float, int]]]) -> str:
     n_target = 10  # 2 donors x 5 folds
-    ns = {name: res[name][METRICS[0][0]][2] for name, _, _, _ in MODELS}
+    ns = {name: res[name][METRICS[0][0]][2] for name, _, _ in MODELS}
 
     # rankings computed only over learned models with complete coverage
-    non_baseline = [m for m in MODELS if not m[3] and m[0] != "Mean Baseline"]
+    non_baseline = [m for m in MODELS if not m[2] and m[0] != "Mean Baseline"]
     rank_by_metric = {
         key: _ranks(
-            [res[name][key][0] for name, _, _, _ in non_baseline
+            [res[name][key][0] for name, _, _ in non_baseline
              if ns[name] == n_target],
             direction,
         )
@@ -175,14 +134,14 @@ def build_table(res: dict[str, dict[str, tuple[float, float, int]]]) -> str:
         return name
 
     baseline_rows = []
-    for name, _, _, _ in MODELS:
+    for name, _, _ in MODELS:
         if name != "Mean Baseline":
             continue
         cells = [fmt(*res[name][k][:2], rank=0) for k, _, _ in METRICS]
         baseline_rows.append(f"{label_for(name)} & " + " & ".join(cells) + " \\\\")
 
     learned_rows = []
-    for name, _, _, _ in MODELS:
+    for name, _, _ in MODELS:
         if name == "Mean Baseline":
             continue
         cells = []
@@ -200,7 +159,7 @@ def build_table(res: dict[str, dict[str, tuple[float, float, int]]]) -> str:
 def main() -> None:
     res = collect()
     print("=== CD4 GW within-donor (cd4_gw_final_filter) aggregate ===")
-    for name, _, _, _ in MODELS:
+    for name, _, _ in MODELS:
         line = [f"{name:>16}:"]
         for key, lbl, _ in METRICS:
             m, s, n = res[name][key]

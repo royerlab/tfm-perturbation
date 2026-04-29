@@ -29,11 +29,14 @@ dependencies = [
     "anndata>=0.8.0",
     "hydra-core>=1.3.0",
     "hydra-submitit-launcher>=1.2.0",
+    "matplotlib>=3.6",
     "numpy>=1.21.0",
     "omegaconf>=2.3.0",
     "pandas>=1.3.0",
+    "pyyaml>=6.0",
     "scanpy>=1.9.0",
     "scikit-learn>=1.0.0",
+    "scipy>=1.10",
     "catboost>=1.2",
     "tabicl==2.0.1",
     "tabpfn",
@@ -45,6 +48,16 @@ dependencies = [
 [project.optional-dependencies]
 test = ["pytest>=6.0", "pytest-cov"]
 embedding = ["transformers", "requests"]
+# Minimal set required to regenerate every figure / table in `paper/` from the
+# raw CSVs in `paper/tables/raw/`. Doesn't pull in heavy ML deps (torch,
+# scanpy, tabicl, etc.) so the paper artefacts can be rebuilt in a slim env.
+paper = [
+    "matplotlib>=3.6",
+    "numpy>=1.21",
+    "pandas>=1.3",
+    "scipy>=1.10",
+    "swiftascmaps>=1.6",
+]
 dev = [
     "ipykernel",
     "black",

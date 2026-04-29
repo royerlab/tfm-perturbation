@@ -29,7 +29,65 @@ paper/
     make_modality_loo.py              # Generates Fig 7
 ```
 
-## Building the PDF
+## Reproducing the paper from a clean clone
+
+The `paper/` folder is fully self-contained: every figure and table is
+regenerated from the raw CSVs in `paper/tables/raw/` by the scripts in
+`paper/scripts/`, and the manuscript builds with a standard LaTeX
+distribution. No cluster access or W&B account required.
+
+### 1. Python dependencies (figures + tables)
+
+The figure / table maker scripts only need a minimal scientific-Python
+stack. Install via the `paper` extra in the top-level `pyproject.toml`:
+
+```bash
+# from repo root, after cloning
+pip install -e ".[paper]"
+# or, with uv:
+uv pip install -e ".[paper]"
+```
+
+This pulls in: `matplotlib`, `numpy`, `pandas`, `scipy`, `swiftascmaps`
+(custom colour palette package). It deliberately skips the heavy ML deps
+(`torch`, `scanpy`, `tabicl`, `tabpfn`, `catboost`) which are only needed
+for *running* experiments, not for *plotting* their results.
+
+If you want the full experiment stack (rerun training jobs, refresh the
+raw CSVs from the cluster), install the base dependencies:
+
+```bash
+pip install -e .
+```
+
+### 2. LaTeX dependencies
+
+The manuscript compiles with `pdflatex` and `bibtex` from a standard
+TeX Live install. On Debian / Ubuntu:
+
+```bash
+sudo apt-get install -y \
+  texlive-latex-base \
+  texlive-latex-recommended \
+  texlive-latex-extra \
+  texlive-fonts-recommended \
+  texlive-bibtex-extra
+```
+
+On macOS (Homebrew): `brew install --cask mactex-no-gui` (or the smaller
+`basictex`, then `tlmgr install booktabs microtype multirow subcaption
+xcolor wrapfig`).
+
+The vendored style files in `paper/` (`neurips_2026.sty`,
+`nicefrac.sty`, `trimspaces.sty`, `environ.sty`, `wrapfig.sty`) ship with
+the repo so a minimal TeX install is sufficient.
+
+LaTeX packages explicitly used (mostly part of `texlive-latex-recommended`):
+`amsfonts`, `amsmath`, `booktabs`, `graphicx`, `hyperref`, `microtype`,
+`multirow`, `nicefrac` (vendored), `subcaption`, `url`, `wrapfig`
+(vendored), `xcolor`, plus `inputenc` / `fontenc` (base).
+
+### 3. Build the PDF
 
 ```bash
 cd paper
@@ -38,6 +96,18 @@ bibtex manuscript
 pdflatex -interaction=nonstopmode manuscript.tex
 pdflatex -interaction=nonstopmode manuscript.tex
 ```
+
+### 4. Regenerate every figure and table from the raw CSVs
+
+```bash
+# from repo root
+for f in paper/scripts/make_*.py; do python "$f"; done
+python paper/scripts/make_pseudobulk_boxplots.py --multimodal  # appendix variant
+```
+
+Each `make_*.py` reads only from `paper/tables/raw/*.csv` and writes
+to `paper/figures/` or `paper/tables/`. The scripts are pure Python and
+deterministic — no GPU, no network, no cluster.
 
 ## Regenerating Figures
 
@@ -148,16 +218,29 @@ The CSV contains per-drug aggregated statistics (count, mean, std, min, 25%, 50%
 Raw per-fold / per-seed values for every paper table and figure are dumped
 to `tables/raw/` so the repo is self-contained when W&B access is gone.
 
-**To refresh after running jobs finish:**
+**Self-contained regeneration**: every `make_*.py` script in `scripts/`
+reads only from `tables/raw/*.csv` — no cluster paths. So given the CSVs
+already in the repo, `paper/` regenerates every figure and table purely
+from in-folder artefacts.
+
+To refresh the underlying CSVs from the cluster (one-off, requires cluster
+access):
 
 ```bash
 python paper/scripts/dump_raw_results.py
 ```
 
-The script is idempotent — it overwrites the CSVs from scratch each time.
-See `tables/raw/README.md` for the file-by-file mapping (each CSV → which
-paper table/figure it underlies, and which cluster directory the values
-came from).
+Then to regenerate every figure / table:
+
+```bash
+for f in paper/scripts/make_*.py; do python "$f"; done
+python paper/scripts/make_pseudobulk_boxplots.py --multimodal  # appendix variant
+```
+
+The dump script is idempotent — it overwrites the CSVs from scratch each
+time. See `tables/raw/README.md` for the file-by-file mapping (each CSV →
+which paper table/figure it underlies, and which cluster directory the
+values originally came from).
 
 ## Manuscript Text Additions (vs. original)
 

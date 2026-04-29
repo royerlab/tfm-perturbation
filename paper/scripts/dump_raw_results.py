@@ -413,9 +413,16 @@ def dump_cd4_gw_destats() -> None:
 # ── zscape (per-timepoint holdout) ───────────────────────────────────────────
 
 def dump_zscape() -> None:
-    """Two CSVs:
-      zscape_raw.csv               — fold-level summary (one row per (model, fold, metric))
-      zscape_per_condition_raw.csv — per-(perturbation, timepoint) values per fold
+    """Three CSVs:
+      zscape_raw.csv                — fold-level summary (one row per (model, fold, metric))
+      zscape_per_condition_raw.csv  — per-(perturbation, timepoint) values per fold
+      zscape_per_fold_pearson_raw.csv — per-(model, fold) mean Pearson computed
+                                         from predictions.csv (the metric used by Fig 3).
+
+    Pearson is not stored in metrics_summary.csv, so we compute it here from the
+    raw predictions and dump alongside the summaries. Mean / std are taken
+    across the (perturbation, phenotype) conditions in each fold, with at least
+    2 cell types and non-zero variance in both true and predicted vectors.
     """
     base = Path("/hpc/projects/icd.fast.ops/multpert/zscape/results_timepoint_strict")
     if not base.exists():
@@ -489,6 +496,63 @@ def dump_zscape() -> None:
     write_csv(OUT_DIR / "zscape_per_condition_raw.csv", cond_rows,
               ["model", "fold", "timepoint_held_out", "perturbation",
                "phenotype", "spearman", "spearman_pval", "r2", "n_cell_types"])
+
+    # Compute per-(model, fold) mean Pearson from predictions.csv —
+    # not present in metrics_summary.csv but required by Fig 3.
+    try:
+        import numpy as _np
+        from scipy.stats import pearsonr as _pearsonr  # type: ignore
+    except ImportError:
+        return
+    pearson_rows: list[dict] = []
+    for label, sub in model_dirs.items():
+        d = base / sub
+        if not d.is_dir():
+            continue
+        for fold_dir in sorted(d.iterdir()):
+            if not fold_dir.is_dir() or not fold_dir.name.startswith("fold_"):
+                continue
+            try:
+                fold = int(fold_dir.name.split("_")[1])
+            except ValueError:
+                continue
+            tp = timepoints[fold] if fold < len(timepoints) else None
+            preds_csv = fold_dir / "predictions.csv"
+            if not preds_csv.exists():
+                continue
+            # tiny streaming parse — avoid pandas dependency at dump time
+            groups: dict[tuple[str, str], tuple[list[float], list[float]]] = {}
+            with open(preds_csv) as f:
+                reader = csv.DictReader(f)
+                for r in reader:
+                    key = (r.get("iv1") or "", r.get("phenotype") or "")
+                    try:
+                        v = float(r["value"]); p = float(r["pred"])
+                    except (TypeError, ValueError, KeyError):
+                        continue
+                    bucket = groups.setdefault(key, ([], []))
+                    bucket[0].append(v)
+                    bucket[1].append(p)
+            pearsons = []
+            for true_v, pred_v in groups.values():
+                if len(true_v) < 2:
+                    continue
+                a = _np.asarray(true_v); b = _np.asarray(pred_v)
+                if _np.var(a) == 0 or _np.var(b) == 0:
+                    continue
+                pearsons.append(float(_pearsonr(a, b)[0]))
+            if pearsons:
+                arr = _np.asarray(pearsons)
+                pearson_rows.append({
+                    "model": label, "fold": fold,
+                    "timepoint_held_out": tp,
+                    "pearson_mean": float(arr.mean()),
+                    "pearson_std": float(arr.std(ddof=1)) if len(arr) > 1 else 0.0,
+                    "n_conditions": len(arr),
+                })
+    write_csv(OUT_DIR / "zscape_per_fold_pearson_raw.csv", pearson_rows,
+              ["model", "fold", "timepoint_held_out",
+               "pearson_mean", "pearson_std", "n_conditions"])
 
 
 # ── support-set ablation (random vs fps) ─────────────────────────────────────

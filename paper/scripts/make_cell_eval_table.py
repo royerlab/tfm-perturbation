@@ -14,9 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-BASE = Path(
-    "/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/openproblems_hvg2k/cell_eval"
-)
+BASE = Path(__file__).resolve().parent.parent / "tables" / "raw"
 PAPER_TABLES = Path(__file__).resolve().parent.parent / "tables"
 
 MODEL_MAP = {
@@ -56,7 +54,7 @@ METRICS = [
 
 
 def load() -> pd.DataFrame:
-    df = pd.read_csv(BASE / "all_agg_results.csv")
+    df = pd.read_csv(BASE / "cell_eval_openproblems_agg_raw.csv")
     df = df[df["statistic"] == "mean"].copy()
     df["model_label"] = df["model"].map(MODEL_MAP)
     missing = df[df["model_label"].isna()]["model"].unique()

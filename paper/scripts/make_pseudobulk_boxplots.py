@@ -1,6 +1,11 @@
-"""Generate 4x5 boxplot figure for pseudobulk benchmark results."""
+"""Generate 4x5 boxplot figure for pseudobulk benchmark results.
 
-import json
+Reads only ``paper/tables/raw/pseudobulk_perturbseq_raw.csv`` and
+``paper/tables/raw/pseudobulk_multimodal_raw.csv`` — no cluster paths.
+"""
+
+import csv
+from collections import defaultdict
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -9,36 +14,10 @@ import swiftascmaps  # noqa: F401 — registers swift.midnights cmap
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
-RESULTS_BASE = Path("/hpc/projects/icd.fast.ops/multpert/gexp_pred_results")
-
-# Where to load per-fold JSON metrics from
-MODEL_SOURCES = {
-    "Mean Baseline": {
-        "dir": RESULTS_BASE / "mean-bootstrap-presage-perturbseq",
-        "prefix": "mean_baseline_",
-        "json_glob": "meanbaselinemodel_test_metrics.json",
-    },
-    "Bootstrap": {
-        "dir": RESULTS_BASE / "mean-bootstrap-presage-perturbseq",
-        "prefix": "bootstrap_error_",
-        "json_glob": "bootstraperrormodel_test_metrics.json",
-    },
-    "CatBoost": {
-        "dir": RESULTS_BASE / "catboost_topmodalities",
-        "prefix": "catboost_topmod_",
-        "json_glob": "catboost_multiview_test_metrics.json",
-    },
-    "PRESAGE": {
-        "dir": RESULTS_BASE / "presage_reproducible_perturbseq",
-        "prefix": "presage_",
-        "json_glob": "presage_test_metrics.json",
-    },
-    "TabICL": {
-        "dir": RESULTS_BASE / "tabicl-presage-perturb-seq",
-        "prefix": "tabicl_multiview_",
-        "json_glob": "tabicl_multiview_test_metrics.json",
-    },
-}
+RAW_PERTURBSEQ = (Path(__file__).resolve().parent.parent
+                  / "tables" / "raw" / "pseudobulk_perturbseq_raw.csv")
+RAW_MULTIMODAL = (Path(__file__).resolve().parent.parent
+                  / "tables" / "raw" / "pseudobulk_multimodal_raw.csv")
 
 DATASETS = [
     "nadig_hepg2",
@@ -76,11 +55,11 @@ MODEL_ORDER = [
 # ── Shared paper palette ──────────────────────────────────────────────────────
 from _palette import MODEL_COLORS  # noqa: E402
 
-# ── scGPT / scLAMBDA hardcoded per-fold data ─────────────────────────────────
-# (these models were run via cross_modal_perturbation project; results recorded
-#  in the comparison notebook)
+# ── (legacy hardcoded per-fold scGPT/scLAMBDA records, retained as a fallback
+#  but no longer the source of truth — the active path reads everything from
+#  paper/tables/raw/pseudobulk_perturbseq_raw.csv) ────────────────────────────
 
-SCGPT_SCLAMBDA_RECORDS = [
+_LEGACY_SCGPT_SCLAMBDA_RECORDS = [
     {'dataset': 'nadig_hepg2', 'model_label': 'scGPT', 'fold': 0, 'paper_cosine_top20_de': -0.06000040051351348, 'paper_relative_mse_top20_de': 0.9672134550869573, 'paper_phenocopy_recall_at_10': 0.027817745803357313, 'paper_phenocopy_auroc': 0.5007695280272019},
     {'dataset': 'nadig_hepg2', 'model_label': 'scGPT', 'fold': 1, 'paper_cosine_top20_de': -0.10214792609801282, 'paper_relative_mse_top20_de': 0.9718834354164347, 'paper_phenocopy_recall_at_10': 0.02568, 'paper_phenocopy_auroc': 0.49680285545331426},
     {'dataset': 'nadig_hepg2', 'model_label': 'scGPT', 'fold': 2, 'paper_cosine_top20_de': -0.06419655476038703, 'paper_relative_mse_top20_de': 0.9592783666660395, 'paper_phenocopy_recall_at_10': 0.02108843537414966, 'paper_phenocopy_auroc': 0.4975556050600753},
@@ -136,73 +115,26 @@ SCGPT_SCLAMBDA_RECORDS = [
 
 # ── Data loading ──────────────────────────────────────────────────────────────
 
-DATASET_ALIASES = {
-    "k562_essential": "replogle_k562_essential_unfiltered",
-    "k562_gw": "replogle_k562_gw",
-    "rpe1_essential": "replogle_rpe1_essential_unfiltered",
-}
-
-
-def load_metrics_from_json(results_dir: Path, prefix: str, json_name: str,
-                           dataset: str) -> list[dict[str, float]]:
-    """Load per-fold metrics from local JSON result files."""
-    folds = []
-    # Iterate run directories matching this dataset
-    for run_dir in sorted(results_dir.iterdir()):
-        name = run_dir.name
-        if not name.startswith(prefix):
-            continue
-        # Match dataset: prefix + dataset_key
-        run_dataset = name.split(",")[0].replace(prefix, "")
-        # Handle suffix variations (e.g. "_perturbseq" appended)
-        if run_dataset.endswith("_perturbseq"):
-            run_dataset = run_dataset[:-len("_perturbseq")]
-        # Normalize via aliases (e.g. CatBoost short names)
-        run_dataset = DATASET_ALIASES.get(run_dataset, run_dataset)
-        if run_dataset != dataset:
-            continue
-        # Read JSON
-        json_path = run_dir / "logs" / json_name
-        if not json_path.exists():
-            continue
-        with open(json_path) as f:
-            data = json.load(f)
-        summary = data.get("summary", {})
-        folds.append(summary)
-    return folds
+def _load_csv(csv_path: Path) -> dict:
+    """Load raw CSV into {model: {dataset: {metric: [values]}}}."""
+    out: dict = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    with open(csv_path) as f:
+        for r in csv.DictReader(f):
+            model = r["model"]
+            dataset = r["dataset"]
+            for mk, _, _ in METRICS:
+                v = r.get(mk)
+                try:
+                    fv = float(v)
+                except (TypeError, ValueError):
+                    continue
+                out[model][dataset][mk].append(fv)
+    return out
 
 
 def load_all_data() -> dict[str, dict[str, dict[str, list[float]]]]:
-    """Load all per-fold data. Returns {model: {dataset: {metric: [values]}}}."""
-    all_data: dict[str, dict[str, dict[str, list[float]]]] = {}
-
-    # Load from JSON files
-    for model, src in MODEL_SOURCES.items():
-        all_data[model] = {}
-        for ds in DATASETS:
-            folds = load_metrics_from_json(src["dir"], src["prefix"],
-                                           src["json_glob"], ds)
-            if not folds:
-                print(f"  WARNING: no folds for {model} / {ds}")
-                all_data[model][ds] = {m: [] for m, _, _ in METRICS}
-                continue
-            all_data[model][ds] = {}
-            for metric_key, _, _ in METRICS:
-                vals = [f[metric_key] for f in folds if metric_key in f]
-                all_data[model][ds][metric_key] = vals
-
-    # scGPT / scLAMBDA from hardcoded records
-    for model_label in ["scGPT", "scLAMBDA"]:
-        all_data[model_label] = {}
-        for ds in DATASETS:
-            recs = [r for r in SCGPT_SCLAMBDA_RECORDS
-                    if r["model_label"] == model_label and r["dataset"] == ds]
-            all_data[model_label][ds] = {}
-            for metric_key, _, _ in METRICS:
-                vals = [r[metric_key] for r in recs if metric_key in r]
-                all_data[model_label][ds][metric_key] = vals
-
-    return all_data
+    """Load Perturb-seq feature variant from the raw CSV."""
+    return _load_csv(RAW_PERTURBSEQ)
 
 
 # ── Plotting ──────────────────────────────────────────────────────────────────
@@ -304,23 +236,7 @@ def make_figure(all_data: dict, model_order: list[str] | None = None) -> plt.Fig
     return fig
 
 
-# ── Multi-modal sources (for appendix figure) ────────────────────────────────
-
-MULTIMODAL_SOURCES = {
-    "Mean Baseline": MODEL_SOURCES["Mean Baseline"],  # same controls
-    "Bootstrap": MODEL_SOURCES["Bootstrap"],
-    "CatBoost": MODEL_SOURCES["CatBoost"],  # already multi-modal
-    "PRESAGE": {
-        "dir": RESULTS_BASE / "presage_reproducible5",
-        "prefix": "presage_",
-        "json_glob": "presage_test_metrics.json",
-    },
-    "TabICL": {
-        "dir": RESULTS_BASE / "tabicl_best_recipes",
-        "prefix": "tabicl_multiview_",
-        "json_glob": "tabicl_multiview_test_metrics.json",
-    },
-}
+# ── Multi-modal source (for appendix figure) ────────────────────────────────
 
 MULTIMODAL_ORDER = [
     "Mean Baseline",
@@ -328,26 +244,13 @@ MULTIMODAL_ORDER = [
     "CatBoost",
     "PRESAGE",
     "TabICL",
+    "TabPFN",
 ]
 
 
 def load_multimodal_data() -> dict[str, dict[str, dict[str, list[float]]]]:
-    """Load multi-modal per-fold data (no scGPT/scLAMBDA)."""
-    all_data: dict[str, dict[str, dict[str, list[float]]]] = {}
-    for model, src in MULTIMODAL_SOURCES.items():
-        all_data[model] = {}
-        for ds in DATASETS:
-            folds = load_metrics_from_json(src["dir"], src["prefix"],
-                                           src["json_glob"], ds)
-            if not folds:
-                print(f"  WARNING: no folds for {model} / {ds}")
-                all_data[model][ds] = {m: [] for m, _, _ in METRICS}
-                continue
-            all_data[model][ds] = {}
-            for metric_key, _, _ in METRICS:
-                vals = [f[metric_key] for f in folds if metric_key in f]
-                all_data[model][ds][metric_key] = vals
-    return all_data
+    """Load multi-modal per-fold data from the raw CSV."""
+    return _load_csv(RAW_MULTIMODAL)
 
 
 # ── Main ──────────────────────────────────────────────────────────────────────

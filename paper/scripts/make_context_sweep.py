@@ -27,7 +27,7 @@ METRICS = [
     ("pearson_edistance", "E-distance"),
 ]
 
-BASE = Path("/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/openproblems_hvg2k")
+BASE = Path(__file__).resolve().parent.parent / "tables" / "raw"
 
 
 def _norm(m: str) -> str:
@@ -43,10 +43,10 @@ def _norm(m: str) -> str:
 
 
 def load_data() -> pd.DataFrame:
-    df_sub = pd.read_csv(BASE / "cell_eval_subsample" / "all_agg_results.csv")
+    df_sub = pd.read_csv(BASE / "context_sweep_agg_raw.csv")
     df_sub = df_sub[df_sub["statistic"] == "mean"].copy()
 
-    df_full = pd.read_csv(BASE / "cell_eval" / "all_agg_results.csv")
+    df_full = pd.read_csv(BASE / "cell_eval_openproblems_agg_raw.csv")
     df_full = df_full[df_full["statistic"] == "mean"].copy()
     df_full["fraction"] = 1.0
     df_full = df_full[~df_full["model"].str.contains("NN", na=False)]
