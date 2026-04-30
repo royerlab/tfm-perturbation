@@ -225,3 +225,72 @@ for nm, p in [('CD4 D1','cd4_gw_d1'), ('CD4 D2','cd4_gw_d2')]:
     report(nm, X[(a.obs['perturbation']!='control').values] - ctrl)
 PY
 ```
+
+## 16. Library design + QC statistics (Zhu et al. 2025, GWCD4i) — 2026-04-30
+
+Added to complement §15: the upstream library and QC numbers, sourced from the Zhu/Dann data-sharing README ([data_sharing_readme.md](https://github.com/emdann/GWT_perturbseq_analysis_2025/blob/master/metadata/data_sharing_readme.md)) and computed directly off `/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.pseudobulk_merged.h5ad`.
+
+### Library design (across all donors/conditions, targeting guides only)
+
+- 24 970 unique targeting sgRNAs against **12 732 unique target genes**.
+- **Guides per gene: mean 1.96, median 2, max 3.** Distribution: 12 204 genes with 2 guides, 511 with 1, 17 with 3, 1 with 0.
+- 11 018 NTC pseudobulk rows across the dataset (≈ 4 guides × donors × conditions, plus replicates).
+
+### QC filter cascade (Zhu et al. definitions)
+
+| Flag | Meaning |
+|---|---|
+| `keep_min_cells` | passes minimum cell count per pseudobulk |
+| `keep_total_counts` | passes minimum total UMI count per pseudobulk |
+| `keep_effective_guides` | guide is t-test significant vs. NTC (knockdown actually worked) |
+| **`keep_for_DE`** | combined: passes all above (this is the upstream filter we apply in §4) |
+| `keep_test_genes` | perturbed gene itself passes criteria for DE testing |
+| **`ontarget_significant`** | DE-significant on-target knockdown at 10 % FDR (gene-level, after pseudobulk DE; this is our §4 step 1 filter) |
+
+`keep_for_DE` passes 235 064 / 278 684 = **84.4 %** of pseudobulk rows. Stacking `ontarget_significant` on top reduces the 11 281 candidate perturbations down to **7 193** that we use in the benchmark — i.e. only the perturbations whose own knockout was DE-significant.
+
+### Per-donor pseudobulk (Stim48hr, after `keep_for_DE`)
+
+| | D1 (CE0008162) | D2 (CE0006864) |
+|---|---|---|
+| Targeting guide rows | 19 795 | 20 779 |
+| NTC guide rows | 944 | 970 |
+| Unique target genes (post-QC) | 11 154 | 11 293 |
+| **Guides per gene** | mean 1.55, median 2 | mean 1.63, median 2 |
+| Guides/gene distribution (0 / 1 / 2 / 3) | 1 579 / 2 514 / 8 639 / 1 | 1 440 / 1 808 / 9 484 / 1 |
+| **Cells per guide** | median **55**, IQR [27, 101] | median **68**, IQR [39, 108] |
+| **Cells per gene (post-pool)** | median **94**, IQR [38, 168] | median **122**, IQR [58, 187] |
+
+(Values higher than the §15 figure of "median 49 cells/guide" because §15 reported the *unfiltered* full pseudobulk; once `keep_for_DE` is applied the per-guide cell count is roughly 1.5× higher.)
+
+### Comparison vs K562 GW (Replogle 2022)
+
+| | CD4 GW (D1 / D2, post-QC) | Replogle K562 GW (literature) |
+|---|---|---|
+| sgRNAs / gene (designed) | **2** (max 3) | **5** |
+| Cells per perturbation (post-pool) | **94 / 122** (median) | **~100–200** (typical) |
+| Perturbations after our filters | **6 933 / 7 001** | 9 866 (cached pseudobulk) |
+| **logFC std (per-pert × per-gene)** (§15) | **0.069 / 0.060** | **0.194** |
+
+Read-off. CD4 GW carries fewer guides per gene by design (2 vs. 5), but cells per perturbation are **comparable** to K562 GW after pooling, and the post-pool target estimate is therefore similarly precise. The dominant gap remains the **3.2× weaker logFC distribution** (§15) — primary CD4⁺ T-cell biology under Stim48hr produces much smaller transcriptomic shifts per perturbation than K562 cells, regardless of guide diversity or sequencing depth.
+
+### Reproducer
+
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python - <<'PY'
+import anndata as ad
+a = ad.read_h5ad('/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.pseudobulk_merged.h5ad', backed='r')
+obs = a.obs
+print('Library: %d guides / %d genes; keep_for_DE pass: %.1f%%' % (
+    obs[obs.guide_type=='targeting'].guide_id.nunique(),
+    obs[obs.guide_type=='targeting'].perturbed_gene_name.nunique(),
+    obs.keep_for_DE.astype(bool).mean()*100))
+for did, lab in [('CE0008162','D1'),('CE0006864','D2')]:
+    sub = obs[(obs.donor_id==did)&(obs.culture_condition=='Stim48hr')&obs.keep_for_DE.astype(bool)]
+    targ = sub[sub.guide_type=='targeting']
+    g = targ.groupby('perturbed_gene_name', observed=True).guide_id.nunique()
+    print(f'{lab}: genes={targ.perturbed_gene_name.nunique()}, guides/gene mean={g.mean():.2f} median={g.median():.0f}, '
+          f'cells/guide median={sub.n_cells.median():.0f}, '
+          f'cells/gene median={sub.groupby("perturbed_gene_name", observed=True).n_cells.sum().median():.0f}')
+PY
+```
