@@ -182,3 +182,46 @@ Figures: re-run the within-donor cells of `notebooks/cd4_gw_benchmark.ipynb` wit
 - [ ] Step 6 — full 70-job submission: **60/70 complete**. Remaining: 10 PRESAGE folds (5 D1 at ~22 h elapsed on a 36 h wall, 5 D2 at 4–16 h). Expect PRESAGE to land within the next ~10–15 h. All other models (Mean, CatBoost, TabICL, TabPFN, scGPT, scLAMBDA) are 5/5 on both donors.
 - [ ] Step 7 — aggregate + paper table (ready to run once PRESAGE lands)
 - [ ] Step 8 — rebuild notebook figures + final log entry
+
+## 15. Effect-size comparison: CD4 GW vs K562 GW (2026-04-30)
+
+Why this matters. CD4 GW headline metrics sit close to the Mean baseline (TabPFN cosine +0.108, all others ≈ −0.03). Earlier hypotheses for the gap vs cell-line Perturb-seq invoked pooling noise and donor variability, but neither survives scrutiny: the processing chain `sum-counts-across-guides → normalize_total → log1p` operates on raw guide-level pseudobulk and is mathematically identical to summing all cells across guides directly (no within-guide normalization is applied first; verified on `GWCD4i.pseudobulk_merged.h5ad`, which has integer-valued counts with row sums spanning 23k–2.3M); median cells/guide is 49 (mean 79, IQR 17–100), so total cells per perturbation is comparable to or higher than cell-line screens; and the campaign uses **within-donor splits** (§5), so cross-donor variability does not enter any single evaluation. The remaining explanation is that the underlying logFC effect sizes are simply much smaller in CD4 GW than in K562 GW.
+
+Inputs used (per-perturbation logFC matrix, control as reference):
+- **K562 GW**: cached pseudobulk DataFrame at `/hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/replogle_k562_gw_pseudobulk.pkl` (already in logFC form).
+- **CD4 GW D1 / D2**: `perturb_processed.h5ad` log-normalized expression with the `control` row subtracted from each perturbation row.
+
+| Metric | K562 GW | CD4 GW D1 | CD4 GW D2 |
+|--------|---------|-----------|-----------|
+| Perturbations × genes | 9 866 × 8 248 | 6 933 × 8 918 | 7 001 × 8 913 |
+| logFC mean | −0.0123 | −0.0018 | −0.0013 |
+| logFC median | −0.0014 | −0.0004 | −0.0003 |
+| **logFC std** | **0.194** | **0.069** | **0.060** |
+| \|logFC\| mean | 0.119 | 0.041 | 0.036 |
+| \|logFC\| median | 0.077 | 0.025 | 0.023 |
+| % \|logFC\| < 0.1 | 59.4 % | 91.0 % | **93.3 %** |
+| % \|logFC\| < 0.5 | 97.9 % | 99.9 % | 99.9 % |
+| Per-pert std across genes (mean) | 0.168 | 0.063 | 0.055 |
+| Per-gene std across perts (mean) | 0.176 | 0.057 | 0.050 |
+
+Read-off. K562 GW logFC std is **≈ 3.2 × higher** than CD4 GW D2; the fraction of perturbation-gene entries inside ±0.1 jumps from 59 % (K562 GW) to 93 % (CD4 GW D2). Per-perturbation std across genes (i.e., how spread-out a single perturbation's response is) is also ≈ 3 × tighter on CD4. The two donors are within ~10 % of each other on every statistic; D2 is marginally weaker than D1.
+
+Implication. The dominant factor behind the modest CD4 GW headline metrics is biological signal weakness — most genome-wide knockouts in primary CD4⁺ T cells produce essentially null transcriptomic responses at the pseudobulk level, leaving very little for any model to predict. K562 GW (already noted in `LEARNINGS.md` §"K562 Dataset Characteristics" as low-SNR with logFC std ≈ 0.06 on the *essential* subset and 0.194 here on the genome-wide set) is roughly the upper bound on what to expect from a genome-wide design; CD4 GW sits a further 3 × below that. The pooling-noise / donor-variability framing in `paper/sections/results.tex:43` should be tightened accordingly.
+
+Reproducer (one-shot, ~30 s):
+```bash
+/hpc/mydata/giovanni.palla/venv/py312/bin/python - <<'PY'
+import pickle, anndata as ad, numpy as np
+df = pickle.load(open('/hpc/projects/icd.fast.ops/multpert/presage/cache/perturbseq_pseudobulk/replogle_k562_gw_pseudobulk.pkl','rb'))
+def report(name, lfc):
+    f = lfc.ravel()
+    print(name, 'std=%.4f' % f.std(), '|mean|=%.4f' % np.abs(f).mean(),
+          'pct<0.1=%.1f%%' % ((np.abs(f)<0.1).mean()*100))
+report('K562 GW', df.values.astype(np.float64))
+for nm, p in [('CD4 D1','cd4_gw_d1'), ('CD4 D2','cd4_gw_d2')]:
+    a = ad.read_h5ad(f'/hpc/projects/icd.fast.ops/multpert/presage/data/{p}/perturb_processed.h5ad')
+    X = (a.X.toarray() if hasattr(a.X,'toarray') else np.asarray(a.X)).astype(np.float64)
+    ctrl = X[(a.obs['perturbation']=='control').values].mean(0)
+    report(nm, X[(a.obs['perturbation']!='control').values] - ctrl)
+PY
+```

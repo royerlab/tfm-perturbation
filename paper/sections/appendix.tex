@@ -29,6 +29,31 @@ The CD4 genome-wide (GW) dataset is derived from \citet{Zhu2025.12.23.696273} an
 
 \paragraph{Modality features.} Tabular cell-match models (CatBoost, TabICL, TabPFN) concatenate per-perturbation feature vectors from ten modalities: five Perturb-seq pseudobulk references (Replogle K562 GW, K562 Essential, RPE1 Essential; Nadig HepG2, Jurkat), three protein-text or structure-based priors (ESM2, BioGPT, CellProfiler), two STRING-DB pathway embeddings, and DepMap CRISPR gene-effect scores. A gene co-expression embedding (PCA on the training-fold logFC matrix) is concatenated as an additional perturbation feature by default.
 
+\paragraph{Effect-size comparison vs.\ K562 GW.} The modest absolute metrics in Table~\ref{tab:cd4_gw} are dominated by biological signal weakness rather than technical noise. The pooled-pseudobulk pipeline operates on raw guide-level counts (no within-guide normalisation precedes the pooling step), so summing across guides per perturbation is mathematically equivalent to summing all cells of all guides directly, and the median guide carries 49 cells (mean 79, IQR 17--100, max 10{,}717), giving total cells per perturbation comparable to or higher than typical cell-line Perturb-seq references. Splits are within-donor (see the \emph{Splits} paragraph above), so cross-donor variability does not enter any single evaluation. What does differ is the underlying logFC distribution: Table~\ref{tab:cd4_gw_effect_size} compares per-perturbation logFC statistics on K562 GW (Replogle) and on CD4 GW D1/D2. K562 GW logFC standard deviation is $\approx\!3.2\times$ larger than CD4 GW D2; the fraction of perturbation--gene entries inside $\pm 0.1$ jumps from $59.4\%$ on K562 GW to $93.3\%$ on CD4 GW D2. The two donors are within $\sim\!10\%$ of each other on every statistic. Because most genome-wide knockouts in primary CD4$^{+}$ T~cells produce essentially null transcriptomic responses at the pseudobulk level, very little signal remains for any model to predict.
+
+\begin{table}[h]
+\caption{Per-perturbation logFC statistics on K562 GW (Replogle, cached pseudobulk in logFC form) and CD4 GW D1 / D2 (per-perturbation log1p-normalised expression with the \texttt{control} row subtracted as reference). All numbers computed over every perturbation $\times$ gene entry of the respective matrix.}
+\label{tab:cd4_gw_effect_size}
+\centering
+\footnotesize
+\begin{tabular}{lrrr}
+\toprule
+Metric & K562 GW & CD4 GW D1 & CD4 GW D2 \\
+\midrule
+Perturbations $\times$ genes        & $9{,}866 \times 8{,}248$ & $6{,}933 \times 8{,}918$ & $7{,}001 \times 8{,}913$ \\
+logFC mean                          & $-0.012$ & $-0.0018$ & $-0.0013$ \\
+logFC median                        & $-0.0014$ & $-0.0004$ & $-0.0003$ \\
+\textbf{logFC std}                  & $\mathbf{0.194}$ & $\mathbf{0.069}$ & $\mathbf{0.060}$ \\
+$|\text{logFC}|$ mean               & $0.119$ & $0.041$ & $0.036$ \\
+$|\text{logFC}|$ median             & $0.077$ & $0.025$ & $0.023$ \\
+\% $|\text{logFC}|<0.1$             & $59.4$ & $91.0$ & $93.3$ \\
+\% $|\text{logFC}|<0.5$             & $97.9$ & $99.9$ & $99.9$ \\
+Per-pert std across genes (mean)    & $0.168$ & $0.063$ & $0.055$ \\
+Per-gene std across perts (mean)    & $0.176$ & $0.057$ & $0.050$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \subsection{Zebrafish Developmental Perturbation Atlas (zscape)}
 \label{app:zscape}
 

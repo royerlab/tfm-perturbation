@@ -128,6 +128,15 @@ logger:
 **Problem:** The expression prediction head in scGPT's TransformerModel is stored as `self.decoder` (an `ExprDecoder` instance), not `self.expr_decoder`.
 **Fix:** Use `model.decoder(hidden_states)["pred"]` to get predicted expression values.
 
+### CD4 GW low metrics are biological signal weakness, not pooling/donor noise (2026-04-30)
+**Problem:** Earlier notes attributed the modest CD4 GW headline metrics (TabPFN cosine +0.108, all others ≈ −0.03) to a mix of (a) noisy pooled guide-level pseudobulk, (b) primary-cell donor variability, and (c) genome-wide design. Two of those are wrong:
+- (a) `process_cd4_gw_singlecell.py` sums **raw** guide counts before `normalize_total + log1p`. Verified the input `GWCD4i.pseudobulk_merged.h5ad` has integer-valued counts with row sums spanning 23k–2.3M (no normalization applied). Sum-of-sums = sum, so this is mathematically identical to summing all cells across guides directly. Cells per guide: median 49, mean 79, IQR 17–100. Total cells/pert is comparable to or higher than cell-line Perturb-seq.
+- (b) Splits are **within-donor** (`research_log_cd4_gw.md` §5), 5 random folds × 2 donors run independently. Cross-donor variability does not enter any individual evaluation.
+
+**Diagnostic that nailed it — logFC effect-size comparison:** compute per-perturbation logFC std (and `|logFC|<0.1` fraction) and compare to K562 GW. CD4 GW D2 std=0.060, K562 GW std=0.194 — **K562 GW signal is ≈3.2× stronger**. Pct of perturbation×gene entries with |logFC|<0.1: 93% on CD4 GW D2 vs 59% on K562 GW. Most genome-wide CD4 knockouts produce ~null transcriptomic responses; there is very little signal for any model to predict. K562 GW essential subset was already flagged as low-SNR in this file (logFC std ≈0.06 there); CD4 GW sits a further 3× below the K562 *genome-wide* level.
+
+**Signpost:** When a benchmark's headline metrics are flat across all learned models, *first* compute per-perturbation logFC std and the |logFC|<0.1 fraction on the processed adata (`pert_X − ctrl_mean`). If std ≲ 0.07 / fraction ≳ 0.9, the ceiling is biological signal, not model capacity. Don't waste time iterating on hyperparameters or featurization — this is a data-quality / experimental-design ceiling. See `experiments/research_log_cd4_gw.md` §15 for the full table and the one-shot reproducer.
+
 ## Paper Figures & Tables (2026-04-10)
 
 ### Bootstrap MSE measures experimental noise, not an oracle upper bound
