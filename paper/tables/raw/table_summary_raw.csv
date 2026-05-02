@@ -1,8 +1,8 @@
 experiment,column,model,mean_rank,n_cells,final_rank
-Single-cell,TabICL,TabICL,1.5555555555555556,54,1
+Single-cell,TabICL,TabICL,1.8888888888888888,18,1
 Single-cell,TabPFN,TabPFN,2.0,18,2
-Single-cell,CatBoost,CatBoost,2.3518518518518516,54,3
-Single-cell,Domain-specific,STACK,2.759259259259259,54,4
+Single-cell,CatBoost,CatBoost,2.9444444444444446,18,3
+Single-cell,Domain-specific,STACK,3.1666666666666665,18,4
 Pseudobulk,TabICL,TabICL,1.6714285714285715,140,1
 Pseudobulk,TabPFN,TabPFN,1.8357142857142856,140,2
 Pseudobulk,CatBoost,CatBoost,3.557142857142857,140,4

@@ -4,11 +4,11 @@
 \subsection{Cell-level cross-cell-type prediction}
 \label{sec:results_celllevel}
 
-We first evaluate cell-level prediction using the cross-cell-type protocol, where models are trained on one cell type and must predict perturbation responses in a held-out cell type. Table~\ref{tab:cell_eval_openproblems} compares three tabular cell-match regressors---TabICL, CatBoost, and TabPFN, each with optimal-transport (OT) matching---against the STACK foundation model on the OpenProblems 2k-HVG benchmark. TabPFN (OT) is the strongest overall, leading on Pearson~$\Delta$ (0.569), DE Spearman (0.682), and perturbation discrimination (0.790); TabICL (OT) and CatBoost (OT) are within SEM on Pearson~$\Delta$ and DE Spearman. STACK retains an edge on direction match (0.484) and energy distance (0.567).
+We first evaluate cell-level prediction using the cross-cell-type protocol, where models are trained on one cell type and must predict perturbation responses in a held-out cell type. Table~\ref{tab:cell_eval_openproblems} compares three tabular cell-match regressors---TabICL, CatBoost, and TabPFN, each with optimal-transport (OT) matching---against the STACK foundation model on the OpenProblems 2k-HVG benchmark, restricted to Donor 1 so that all four models share the same set of evaluation conditions. TabICL (OT) leads on Pearson~$\Delta$ (0.570) and perturbation discrimination (0.795), TabPFN (OT) leads on DE Spearman (0.682), and CatBoost (OT) leads on DE recall (0.751); the three tabular regressors are within SEM on Pearson~$\Delta$ and DE Spearman. STACK retains an edge on direction match (0.491) and energy distance (0.679).
 
 \input{tables/cell_eval_openproblems}
 
-OT matching consistently outperforms nearest-neighbour matching across all three regressors (Appendix, Table~\ref{tab:ot_vs_nn}): Pearson~$\Delta$ gains of $+0.07$ (TabICL), $+0.11$ (CatBoost), and $+0.06$ (TabPFN). To assess robustness to context size, we sweep the fraction of source cells from 10\% to 100\% (Appendix, Figure~\ref{fig:context_sweep}). The OT regressors degrade gracefully, while STACK is more sensitive to context size.
+OT matching consistently outperforms nearest-neighbour matching across both regressors (Appendix, Table~\ref{tab:ot_vs_nn}): Pearson~$\Delta$ gains of $+0.07$ (TabICL) and $+0.11$ (CatBoost). To assess robustness to context size, we sweep the fraction of source cells from 10\% to 100\% (Appendix, Figure~\ref{fig:context_sweep}). The OT regressors degrade gracefully, while STACK is more sensitive to context size.
 
 \subsection{Pseudobulk perturbation prediction}
 \label{sec:results_pseudobulk}

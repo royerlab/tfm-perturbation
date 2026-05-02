@@ -76,9 +76,15 @@ ZSCAPE_KEEP = {"TabICL", "TabPFN", "CatBoost", "Prophet"}
 
 
 def load_single_cell() -> tuple[pd.DataFrame, list[tuple[str, bool]]]:
-    """Long-format (model, condition_key, metric, value) for the single-cell row."""
+    """Long-format (model, condition_key, metric, value) for the single-cell row.
+
+    Restricted to Donor_1 OT runs across all four models. TabPFN-OT only
+    completed for Donor_1, so we restrict everyone to the same 3 cell types
+    (NK, B, Myeloid) of Donor_1 to keep the per-cell rank set balanced.
+    """
     df = pd.read_csv(RAW / "cell_eval_openproblems_agg_raw.csv")
     df = df[df["statistic"] == "mean"].copy()
+    df = df[df["donor"] == "Donor_1"].copy()
     df["model"] = df["model"].map(SINGLE_CELL_MODEL_MAP)
     df = df.dropna(subset=["model"])
     df["condition_key"] = df["donor"].astype(str) + "::" + df["cell_type"].astype(str)

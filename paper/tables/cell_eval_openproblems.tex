@@ -1,5 +1,5 @@
 \begin{table}[t]
-\caption{Cell-level cross-cell-type prediction on the OpenProblems 2k HVG benchmark. Mean $\pm$ SEM across 3 donors $\times$ 3 target cell types (NK, B, Myeloid). OT = optimal-transport cell matching; NN = nearest-neighbour. Best per column in \textbf{bold}, second-best \underline{underlined}.}
+\caption{Cell-level cross-cell-type prediction on the OpenProblems 2k HVG benchmark. Mean $\pm$ SEM across 3 target cell types (NK, B, Myeloid) for Donor_1, with optimal-transport (OT) cell matching. Best per column in \textbf{bold}, second-best \underline{underlined}.}
 \label{tab:cell_eval_openproblems}
 \centering
 \small
@@ -7,13 +7,10 @@
 \toprule
 Model & Pearson $\Delta$$\uparrow$ & DE Spearman$\uparrow$ & Direction$\uparrow$ & DE Recall$\uparrow$ & Discrim.$\uparrow$ & E-distance$\uparrow$ \\
 \midrule
-TabICL (OT) & \underline{0.563\tiny{$\pm$0.022}} & \underline{0.663\tiny{$\pm$0.050}} & 0.463\tiny{$\pm$0.050} & \underline{0.744\tiny{$\pm$0.012}} & \underline{0.767\tiny{$\pm$0.013}} & 0.530\tiny{$\pm$0.046} \\
-CatBoost (OT) & 0.552\tiny{$\pm$0.022} & 0.641\tiny{$\pm$0.051} & 0.456\tiny{$\pm$0.049} & \textbf{0.763\tiny{$\pm$0.013}} & 0.731\tiny{$\pm$0.013} & 0.480\tiny{$\pm$0.046} \\
-TabPFN (OT) & \textbf{0.569\tiny{$\pm$0.049}} & \textbf{0.682\tiny{$\pm$0.087}} & \underline{0.478\tiny{$\pm$0.100}} & 0.735\tiny{$\pm$0.023} & \textbf{0.790\tiny{$\pm$0.010}} & \underline{0.539\tiny{$\pm$0.044}} \\
-TabICL (NN) & 0.490\tiny{$\pm$0.037} & 0.602\tiny{$\pm$0.060} & 0.426\tiny{$\pm$0.045} & 0.696\tiny{$\pm$0.032} & 0.713\tiny{$\pm$0.016} & 0.435\tiny{$\pm$0.054} \\
-CatBoost (NN) & 0.441\tiny{$\pm$0.060} & 0.520\tiny{$\pm$0.066} & 0.401\tiny{$\pm$0.043} & 0.641\tiny{$\pm$0.050} & 0.664\tiny{$\pm$0.022} & 0.454\tiny{$\pm$0.048} \\
-TabPFN (NN) & 0.506\tiny{$\pm$0.046} & 0.620\tiny{$\pm$0.076} & 0.426\tiny{$\pm$0.054} & 0.702\tiny{$\pm$0.019} & 0.723\tiny{$\pm$0.025} & 0.444\tiny{$\pm$0.063} \\
-STACK & 0.476\tiny{$\pm$0.022} & 0.524\tiny{$\pm$0.048} & \textbf{0.484\tiny{$\pm$0.037}} & 0.300\tiny{$\pm$0.027} & 0.706\tiny{$\pm$0.015} & \textbf{0.567\tiny{$\pm$0.065}} \\
+TabICL (OT) & \textbf{0.570\tiny{$\pm$0.048}} & \underline{0.671\tiny{$\pm$0.091}} & \underline{0.481\tiny{$\pm$0.102}} & \underline{0.737\tiny{$\pm$0.022}} & \textbf{0.795\tiny{$\pm$0.011}} & \underline{0.554\tiny{$\pm$0.042}} \\
+CatBoost (OT) & 0.555\tiny{$\pm$0.048} & 0.635\tiny{$\pm$0.094} & 0.471\tiny{$\pm$0.099} & \textbf{0.751\tiny{$\pm$0.024}} & 0.753\tiny{$\pm$0.009} & 0.498\tiny{$\pm$0.048} \\
+TabPFN (OT) & \underline{0.569\tiny{$\pm$0.049}} & \textbf{0.682\tiny{$\pm$0.087}} & 0.478\tiny{$\pm$0.100} & 0.735\tiny{$\pm$0.023} & \underline{0.790\tiny{$\pm$0.010}} & 0.539\tiny{$\pm$0.044} \\
+STACK & 0.474\tiny{$\pm$0.041} & 0.555\tiny{$\pm$0.084} & \textbf{0.491\tiny{$\pm$0.079}} & 0.294\tiny{$\pm$0.050} & 0.735\tiny{$\pm$0.008} & \textbf{0.679\tiny{$\pm$0.037}} \\
 \bottomrule
 \end{tabular}
 \end{table}

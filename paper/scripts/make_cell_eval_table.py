@@ -31,16 +31,15 @@ MAIN_ORDER = [
     "TabICL (OT)",
     "CatBoost (OT)",
     "TabPFN (OT)",
-    "TabICL (NN)",
-    "CatBoost (NN)",
-    "TabPFN (NN)",
     "STACK",
 ]
 
+# OT-vs-NN appendix only includes TabICL and CatBoost: TabPFN-OT runs only
+# completed for Donor_1, so a per-donor OT vs NN comparison is not available
+# for it.
 OT_NN_PAIRS = [
     ("TabICL (OT)", "TabICL (NN)"),
     ("CatBoost (OT)", "CatBoost (NN)"),
-    ("TabPFN (OT)", "TabPFN (NN)"),
 ]
 
 METRICS = [
@@ -90,6 +89,11 @@ def _ranks(values: list[float]) -> dict[float, int]:
 
 
 def build_main_table(df: pd.DataFrame) -> str:
+    # Restrict to Donor_1 so the per-cell sample size is balanced across the
+    # four models (TabPFN-OT only completed for Donor_1; the other models'
+    # full 3-donor results are reported per (donor, cell_type) in the OT-vs-NN
+    # appendix and the source CSV).
+    df = df[df["donor"] == "Donor_1"].copy()
     models = [m for m in MAIN_ORDER if m in df["model_label"].unique()]
     rows: list[tuple[str, dict[str, tuple[float, float, int]]]] = []
     for m in models:
@@ -104,8 +108,8 @@ def build_main_table(df: pd.DataFrame) -> str:
     header = (
         "\\begin{table}[t]\n"
         "\\caption{Cell-level cross-cell-type prediction on the OpenProblems 2k HVG "
-        "benchmark. Mean $\\pm$ SEM across 3 donors $\\times$ 3 target cell types "
-        "(NK, B, Myeloid). OT = optimal-transport cell matching; NN = nearest-neighbour. "
+        "benchmark. Mean $\\pm$ SEM across 3 target cell types (NK, B, Myeloid) "
+        "for Donor_1, with optimal-transport (OT) cell matching. "
         "Best per column in \\textbf{bold}, second-best \\underline{underlined}.}\n"
         "\\label{tab:cell_eval_openproblems}\n"
         "\\centering\n"
@@ -156,7 +160,8 @@ def build_ot_nn_table(df: pd.DataFrame) -> str:
         "\\begin{table}[h]\n"
         "\\caption{Optimal-transport (OT) vs nearest-neighbour (NN) cell matching on the "
         "OpenProblems 2k HVG benchmark. Mean across 3 donors $\\times$ 3 target cell types. "
-        "OT matching outperforms NN across all cell-match models (TabICL, CatBoost, TabPFN).}\n"
+        "OT matching outperforms NN for both regressors (TabICL, CatBoost). "
+        "TabPFN is omitted because the OT runs only completed for Donor_1.}\n"
         "\\label{tab:ot_vs_nn}\n"
         "\\centering\n"
         "\\small\n"

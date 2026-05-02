@@ -1,5 +1,5 @@
 \begin{table}[h]
-\caption{Optimal-transport (OT) vs nearest-neighbour (NN) cell matching on the OpenProblems 2k HVG benchmark. Mean across 3 donors $\times$ 3 target cell types. OT matching outperforms NN across all cell-match models (TabICL, CatBoost, TabPFN).}
+\caption{Optimal-transport (OT) vs nearest-neighbour (NN) cell matching on the OpenProblems 2k HVG benchmark. Mean across 3 donors $\times$ 3 target cell types. OT matching outperforms NN for both regressors (TabICL, CatBoost). TabPFN is omitted because the OT runs only completed for Donor_1.}
 \label{tab:ot_vs_nn}
 \centering
 \small
@@ -12,9 +12,6 @@ TabICL (NN) & 0.490 & 0.602 & 0.426 & 0.696 & 0.713 & 0.435 \\
 \midrule
 CatBoost (OT) & \textbf{0.552} & \textbf{0.641} & \textbf{0.456} & \textbf{0.763} & \textbf{0.731} & \textbf{0.480} \\
 CatBoost (NN) & 0.441 & 0.520 & 0.401 & 0.641 & 0.664 & 0.454 \\
-\midrule
-TabPFN (OT) & \textbf{0.569} & \textbf{0.682} & \textbf{0.478} & \textbf{0.735} & \textbf{0.790} & \textbf{0.539} \\
-TabPFN (NN) & 0.506 & 0.620 & 0.426 & 0.702 & 0.723 & 0.444 \\
 \bottomrule
 \end{tabular}
 \end{table}
