@@ -1,0 +1,15 @@
+\begin{table}[t]
+\caption{Cross-experiment summary of model rankings. Each cell is the integer mean-rank-Borda aggregate (1=best) computed by ranking the four column models within every (metric $\times$ dataset $\times$ fold) cell of the experiment and averaging. Domain-specific column shows the rank of the experiment's specialist (subscripted): STACK for single-cell cross-cell-type prediction, PRESAGE for the pooled pseudobulk row (cell-line Perturb-seq plus genome-wide CD4$^{+}$ T-cell screen), and Prophet for the zebrafish zscape developmental atlas. Best per row in \textbf{bold}.}
+\label{tab:summary_rankings}
+\centering
+\small
+\begin{tabular}{lcccc}
+\toprule
+Experiment & TabICL & TabPFN & CatBoost & Domain-specific \\
+\midrule
+Single-cell & \textbf{1} & 2 & 3 & 4\textsubscript{STACK} \\
+Pseudobulk & \textbf{1} & 2 & 4 & 3\textsubscript{PRESAGE} \\
+Zebrafish & 3 & \textbf{1} & 2 & 4\textsubscript{Prophet} \\
+\bottomrule
+\end{tabular}
+\end{table}

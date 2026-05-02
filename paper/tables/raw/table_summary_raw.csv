@@ -1,0 +1,13 @@
+experiment,column,model,mean_rank,n_cells,final_rank
+Single-cell,TabICL,TabICL,1.5555555555555556,54,1
+Single-cell,TabPFN,TabPFN,2.0,18,2
+Single-cell,CatBoost,CatBoost,2.3518518518518516,54,3
+Single-cell,Domain-specific,STACK,2.759259259259259,54,4
+Pseudobulk,TabICL,TabICL,1.6714285714285715,140,1
+Pseudobulk,TabPFN,TabPFN,1.8357142857142856,140,2
+Pseudobulk,CatBoost,CatBoost,3.557142857142857,140,4
+Pseudobulk,Domain-specific,PRESAGE,2.9044117647058822,136,3
+Zebrafish,TabICL,TabICL,2.7,10,3
+Zebrafish,TabPFN,TabPFN,1.5,10,1
+Zebrafish,CatBoost,CatBoost,2.2,10,2
+Zebrafish,Domain-specific,Prophet,3.6,10,4
