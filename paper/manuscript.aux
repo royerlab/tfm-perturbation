@@ -22,14 +22,14 @@
 \citation{Swelam2025-eo}
 \citation{Buhler2026-da}
 \citation{Qu2026-oa}
-\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Unified Tabular Foundation Model (TFM) framework for perturbation prediction across three biological scales. \textbf  {Left:} three task settings, each defining a different notion of ``row'' --- OT-matched cell pair (cell-level gene expression), perturbation (Perturb-seq pseudo-bulk logFC), and perturbation $\times $ timepoint (zebrafish embryo cell-type proportions). \textbf  {Centre:} all settings are funnelled into the same tabular regression substrate. The frozen TabPFN/TabICL backbone interleaves 1D feature attention (across columns) and 1D sample attention (across rows) followed by a per-cell MLP, and predicts the query row's scalar target $z$ from a context of $N$ training rows --- one PCA component at a time. \textbf  {Right:} \textcolor {red}{[TODO: describe right panel.]}}}{3}{figure.caption.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Unified Tabular Foundation Model (TFM) framework for perturbation prediction across three biological scales. \textbf  {Left:} three task settings, each defining a different notion of ``row'' --- OT-matched cell pair (cell-level gene expression), perturbation (Perturb-seq pseudo-bulk logFC), and perturbation $\times $ timepoint (zebrafish embryo cell-type proportions). \textbf  {Centre:} all settings are funnelled into the same tabular regression substrate. The frozen TabPFN/TabICL backbone interleaves 1D feature attention (across columns) and 1D sample attention (across rows) followed by a per-cell MLP, and predicts the query row's scalar target $z$ from a context of $N$ training rows --- one PCA component at a time. \textbf  {Right:} per-task ranking obtained by mean-rank Borda aggregation across all metrics, datasets, and folds, comparing two PFN backbones (TabICL, TabPFN), a strong tabular baseline (CatBoost), and the domain-specific model for each task (STACK for cell-level, PRESAGE for pseudo-bulk, Prophet for zebrafish). Cells are colour-coded green (best, rank~1) to red (worst, rank~4); a PFN backbone ranks first on every task --- TabICL on the cell-level and pseudo-bulk settings, TabPFN on zebrafish.}}{3}{figure.caption.5}\protected@file@percent }
 \providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
-\newlabel{fig:overview}{{1}{3}{Unified Tabular Foundation Model (TFM) framework for perturbation prediction across three biological scales. \textbf {Left:} three task settings, each defining a different notion of ``row'' --- OT-matched cell pair (cell-level gene expression), perturbation (Perturb-seq pseudo-bulk logFC), and perturbation $\times $ timepoint (zebrafish embryo cell-type proportions). \textbf {Centre:} all settings are funnelled into the same tabular regression substrate. The frozen TabPFN/TabICL backbone interleaves 1D feature attention (across columns) and 1D sample attention (across rows) followed by a per-cell MLP, and predicts the query row's scalar target $z$ from a context of $N$ training rows --- one PCA component at a time. \textbf {Right:} \textcolor {red}{[TODO: describe right panel.]}}{figure.caption.5}{}}
+\newlabel{fig:overview}{{1}{3}{Unified Tabular Foundation Model (TFM) framework for perturbation prediction across three biological scales. \textbf {Left:} three task settings, each defining a different notion of ``row'' --- OT-matched cell pair (cell-level gene expression), perturbation (Perturb-seq pseudo-bulk logFC), and perturbation $\times $ timepoint (zebrafish embryo cell-type proportions). \textbf {Centre:} all settings are funnelled into the same tabular regression substrate. The frozen TabPFN/TabICL backbone interleaves 1D feature attention (across columns) and 1D sample attention (across rows) followed by a per-cell MLP, and predicts the query row's scalar target $z$ from a context of $N$ training rows --- one PCA component at a time. \textbf {Right:} per-task ranking obtained by mean-rank Borda aggregation across all metrics, datasets, and folds, comparing two PFN backbones (TabICL, TabPFN), a strong tabular baseline (CatBoost), and the domain-specific model for each task (STACK for cell-level, PRESAGE for pseudo-bulk, Prophet for zebrafish). Cells are colour-coded green (best, rank~1) to red (worst, rank~4); a PFN backbone ranks first on every task --- TabICL on the cell-level and pseudo-bulk settings, TabPFN on zebrafish}{figure.caption.5}{}}
 \@writefile{toc}{\contentsline {paragraph}{Tabular foundation models and prior-fitted networks.}{3}{section*.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3}Background}{3}{section.3}\protected@file@percent }
-\newlabel{sec:background}{{3}{3}{Background}{section.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Perturbation prediction as regression}{3}{subsection.3.1}\protected@file@percent }
-\newlabel{sec:problem}{{3.1}{3}{Perturbation prediction as regression}{subsection.3.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Background}{4}{section.3}\protected@file@percent }
+\newlabel{sec:background}{{3}{4}{Background}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Perturbation prediction as regression}{4}{subsection.3.1}\protected@file@percent }
+\newlabel{sec:problem}{{3.1}{4}{Perturbation prediction as regression}{subsection.3.1}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Cell-level prediction via optimal-transport matching}{4}{subsection.3.2}\protected@file@percent }
 \newlabel{sec:ot}{{3.2}{4}{Cell-level prediction via optimal-transport matching}{subsection.3.2}{}}
 \@writefile{toc}{\contentsline {paragraph}{Cell matching.}{4}{section*.6}\protected@file@percent }
@@ -37,50 +37,46 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Pseudobulk prediction via componentwise regression}{4}{subsection.3.3}\protected@file@percent }
 \newlabel{sec:pseudobulk_pipeline}{{3.3}{4}{Pseudobulk prediction via componentwise regression}{subsection.3.3}{}}
 \@writefile{toc}{\contentsline {paragraph}{Output decomposition.}{4}{section*.8}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Perturbation features.}{4}{section*.9}\protected@file@percent }
 \citation{Hollmann2025}
 \citation{Dong2026.01.09.698608}
 \citation{Zhu2025.12.23.696273}
 \citation{Ji2024_prophet}
 \citation{Qu2026-oa}
 \citation{Hollmann2025}
+\@writefile{toc}{\contentsline {paragraph}{Perturbation features.}{5}{section*.9}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Componentwise in-context learning.}{5}{section*.10}\protected@file@percent }
 \newlabel{eq:tfm_predict}{{7}{5}{Componentwise in-context learning}{equation.7}{}}
 \@writefile{toc}{\contentsline {paragraph}{Unifying observation.}{5}{section*.11}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Single-cell.}{5}{section*.12}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Pseudobulk.}{5}{section*.13}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Zebrafish.}{5}{section*.14}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Implementation.}{5}{section*.15}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4}Results}{5}{section.4}\protected@file@percent }
-\newlabel{sec:results}{{4}{5}{Results}{section.4}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Cell-level cross-cell-type prediction}{5}{subsection.4.1}\protected@file@percent }
-\newlabel{sec:results_celllevel}{{4.1}{5}{Cell-level cross-cell-type prediction}{subsection.4.1}{}}
 \@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Cell-level cross-cell-type prediction on the OpenProblems 2k HVG benchmark. Mean $\pm $ SEM across 3 target cell types (NK, B, Myeloid) for Donor~1, with optimal-transport (OT) cell matching. Best per column in \textbf  {bold}, second-best \underline  {underlined}.}}{6}{table.caption.16}\protected@file@percent }
 \newlabel{tab:cell_eval_openproblems}{{1}{6}{Cell-level cross-cell-type prediction on the OpenProblems 2k HVG benchmark. Mean $\pm $ SEM across 3 target cell types (NK, B, Myeloid) for Donor~1, with optimal-transport (OT) cell matching. Best per column in \textbf {bold}, second-best \underline {underlined}}{table.caption.16}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Pseudobulk perturbation prediction summary across five Perturb-seq datasets. Each point represents one dataset's mean across 5-fold CV; boxplots show the distribution across datasets. The Bootstrap serves as an oracle upper bound (Appendix~\ref {app:bootstrap}). Among learned models, TabICL and TabPFN consistently outperform PRESAGE, scLAMBDA, scGPT, and CatBoost. Per-dataset per-fold results in Appendix Figures~\ref {fig:pseudobulk_boxplots} and~\ref {fig:pseudobulk_multimodal}.}}{6}{figure.caption.17}\protected@file@percent }
-\newlabel{fig:pseudobulk_summary}{{2}{6}{Pseudobulk perturbation prediction summary across five Perturb-seq datasets. Each point represents one dataset's mean across 5-fold CV; boxplots show the distribution across datasets. The Bootstrap serves as an oracle upper bound (Appendix~\ref {app:bootstrap}). Among learned models, TabICL and TabPFN consistently outperform PRESAGE, scLAMBDA, scGPT, and CatBoost. Per-dataset per-fold results in Appendix Figures~\ref {fig:pseudobulk_boxplots} and~\ref {fig:pseudobulk_multimodal}}{figure.caption.17}{}}
+\@writefile{toc}{\contentsline {paragraph}{Implementation.}{6}{section*.15}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Results}{6}{section.4}\protected@file@percent }
+\newlabel{sec:results}{{4}{6}{Results}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Cell-level cross-context perturbation prediction}{6}{subsection.4.1}\protected@file@percent }
+\newlabel{sec:results_celllevel}{{4.1}{6}{Cell-level cross-context perturbation prediction}{subsection.4.1}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Pseudobulk perturbation prediction}{6}{subsection.4.2}\protected@file@percent }
 \newlabel{sec:results_pseudobulk}{{4.2}{6}{Pseudobulk perturbation prediction}{subsection.4.2}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {4.2.1}Unseen perturbation prediction in cell-lines}{6}{subsubsection.4.2.1}\protected@file@percent }
 \citation{Zhu2025.12.23.696273}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Data efficiency}{7}{subsection.4.3}\protected@file@percent }
-\newlabel{sec:results_efficiency}{{4.3}{7}{Data efficiency}{subsection.4.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Genome-wide CD4$^{+}$ T~cell screen}{7}{subsection.4.4}\protected@file@percent }
-\newlabel{sec:results_cd4}{{4.4}{7}{Genome-wide CD4$^{+}$ T~cell screen}{subsection.4.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Pseudobulk perturbation prediction summary across five Perturb-seq datasets. Each point represents one dataset's mean across 5-fold CV; boxplots show the distribution across datasets. The Bootstrap serves as an oracle upper bound (Appendix~\ref {app:bootstrap}). Among learned models, TabICL and TabPFN consistently outperform PRESAGE, scLAMBDA, scGPT, and CatBoost. Per-dataset per-fold results in Appendix Figures~\ref {fig:pseudobulk_boxplots} and~\ref {fig:pseudobulk_multimodal}.}}{7}{figure.caption.17}\protected@file@percent }
+\newlabel{fig:pseudobulk_summary}{{2}{7}{Pseudobulk perturbation prediction summary across five Perturb-seq datasets. Each point represents one dataset's mean across 5-fold CV; boxplots show the distribution across datasets. The Bootstrap serves as an oracle upper bound (Appendix~\ref {app:bootstrap}). Among learned models, TabICL and TabPFN consistently outperform PRESAGE, scLAMBDA, scGPT, and CatBoost. Per-dataset per-fold results in Appendix Figures~\ref {fig:pseudobulk_boxplots} and~\ref {fig:pseudobulk_multimodal}}{figure.caption.17}{}}
+\@writefile{toc}{\contentsline {subsubsection}{\numberline {4.2.2}Unseen perturbation prediction in Genome-wide CD4$^{+}$ T~cell screen}{7}{subsubsection.4.2.2}\protected@file@percent }
+\newlabel{sec:results_cd4}{{4.2.2}{7}{Unseen perturbation prediction in Genome-wide CD4$^{+}$ T~cell screen}{subsubsection.4.2.2}{}}
 \citation{Zhu2025.12.23.696273}
 \citation{Zhu2025.12.23.696273}
 \@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Within-donor prediction on the genome-wide CD4$^{+}$ T~cell Perturb-seq screen~\citep  {Zhu2025.12.23.696273}. Counts are pooled by perturbation before normalization; the gene panel is the union of the top-3{,}000 HVGs and the perturbations' on-target genes ($\approx 9$k genes per donor). Models are evaluated on two donors (D1, D2) with 5-fold perturbation-holdout cross-validation per donor. Values are mean $\pm $ std across 2 donors $\times $ 5 folds (10 runs per model). Tabular models (CatBoost, TabICL, TabPFN) use co-expression embedding enabled by default. Best learned model per column in \textbf  {bold}, second-best \underline  {underlined}. Superscript $^{(k/10)}$ denotes partial fold coverage.}}{8}{table.caption.18}\protected@file@percent }
 \newlabel{tab:cd4_gw}{{2}{8}{Within-donor prediction on the genome-wide CD4$^{+}$ T~cell Perturb-seq screen~\citep {Zhu2025.12.23.696273}. Counts are pooled by perturbation before normalization; the gene panel is the union of the top-3{,}000 HVGs and the perturbations' on-target genes ($\approx 9$k genes per donor). Models are evaluated on two donors (D1, D2) with 5-fold perturbation-holdout cross-validation per donor. Values are mean $\pm $ std across 2 donors $\times $ 5 folds (10 runs per model). Tabular models (CatBoost, TabICL, TabPFN) use co-expression embedding enabled by default. Best learned model per column in \textbf {bold}, second-best \underline {underlined}. Superscript $^{(k/10)}$ denotes partial fold coverage}{table.caption.18}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Zebrafish developmental perturbation atlas}{8}{subsection.4.5}\protected@file@percent }
-\newlabel{sec:results_zscape}{{4.5}{8}{Zebrafish developmental perturbation atlas}{subsection.4.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Zebrafish developmental perturbation atlas}{8}{subsection.4.3}\protected@file@percent }
+\newlabel{sec:results_zscape}{{4.3}{8}{Zebrafish developmental perturbation atlas}{subsection.4.3}{}}
 \@writefile{toc}{\contentsline {paragraph}{Cross-validation design.}{8}{section*.19}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Embedding construction.}{8}{section*.20}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Embedding construction.}{9}{section*.20}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Model configurations.}{9}{section*.21}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Per-timepoint generalisation under strict timepoint holdout, $R^2$. \textbf  {Left}: side boxplot of the five fold values per model (colours act as the legend). \textbf  {Right}: per-fold means; y-axis cut at 0.2 (Mean baseline at 18\,hpf, $R^2\approx -0.5$, drops below). Pearson counterpart in Appendix Figure~\ref {fig:zscape_per_timepoint_pearson}.}}{9}{figure.caption.22}\protected@file@percent }
 \newlabel{fig:zscape_per_timepoint}{{3}{9}{Per-timepoint generalisation under strict timepoint holdout, $R^2$. \textbf {Left}: side boxplot of the five fold values per model (colours act as the legend). \textbf {Right}: per-fold means; y-axis cut at 0.2 (Mean baseline at 18\,hpf, $R^2\approx -0.5$, drops below). Pearson counterpart in Appendix Figure~\ref {fig:zscape_per_timepoint_pearson}}{figure.caption.22}{}}
 \@writefile{toc}{\contentsline {paragraph}{Results.}{9}{section*.23}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {5}Discussion and Conclusion}{9}{section.5}\protected@file@percent }
-\newlabel{sec:discussion}{{5}{9}{Discussion and Conclusion}{section.5}{}}
-\newlabel{sec:conclusion}{{5}{9}{Discussion and Conclusion}{section.5}{}}
 \bibstyle{abbrvnat}
 \bibdata{references}
 \bibcite{Buhler2026-da}{{1}{2026}{{B{\"u}hler et~al.}}{{B{\"u}hler, Purucker, and Hutter}}}
@@ -92,6 +88,9 @@
 \bibcite{muller2024transformersbayesianinference}{{7}{2024}{{M{\"u}ller et~al.}}{{M{\"u}ller, Hollmann, Arango, Grabocka, and Hutter}}}
 \bibcite{muller2025positionfuturebayesianprediction}{{8}{2025}{{M{\"u}ller et~al.}}{{M{\"u}ller, Reuter, Hollmann, R{\"u}gamer, and Hutter}}}
 \bibcite{Qu2026-oa}{{9}{2026}{{Qu et~al.}}{{Qu, Holzm{\"u}ller, Varoquaux, and Morvan}}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Discussion and Conclusion}{10}{section.5}\protected@file@percent }
+\newlabel{sec:discussion}{{5}{10}{Discussion and Conclusion}{section.5}{}}
+\newlabel{sec:conclusion}{{5}{10}{Discussion and Conclusion}{section.5}{}}
 \bibcite{Swelam2025-eo}{{10}{2025}{{Swelam et~al.}}{{Swelam, Purucker, Robertson, Raum, Boedecker, and Hutter}}}
 \bibcite{Zhu2025.12.23.696273}{{11}{2025}{{Zhu et~al.}}{{Zhu, Dann, Yan, Retana, Goto, Guitche, Petersen, Ota, Pritchard, and Marson}}}
 \citation{Zhu2025.12.23.696273}
@@ -105,8 +104,8 @@
 \@writefile{toc}{\contentsline {paragraph}{Pooled pseudobulk.}{11}{section*.28}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Gene panel.}{11}{section*.29}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Bootstrap oracle.}{11}{section*.30}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Splits.}{11}{section*.31}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Modality features.}{11}{section*.32}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Splits.}{12}{section*.31}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Modality features.}{12}{section*.32}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Effect-size comparison vs.\ K562 GW.}{12}{section*.33}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Per-perturbation logFC statistics on K562 GW (Replogle, cached pseudobulk in logFC form) and CD4 GW D1 / D2 (per-perturbation log1p-normalised expression with the \texttt  {control} row subtracted as reference). All numbers computed over every perturbation $\times $ gene entry of the respective matrix.}}{12}{table.caption.34}\protected@file@percent }
 \newlabel{tab:cd4_gw_effect_size}{{3}{12}{Per-perturbation logFC statistics on K562 GW (Replogle, cached pseudobulk in logFC form) and CD4 GW D1 / D2 (per-perturbation log1p-normalised expression with the \texttt {control} row subtracted as reference). All numbers computed over every perturbation $\times $ gene entry of the respective matrix}{table.caption.34}{}}
@@ -124,7 +123,7 @@
 \newlabel{fig:zscape_per_timepoint_pearson}{{4}{14}{Per-timepoint Pearson under strict timepoint holdout (Pearson counterpart of Figure~\ref {fig:zscape_per_timepoint}). \textbf {Left}: side boxplot of the five fold values per model. \textbf {Right}: per-fold mean Pearson across (perturbation, timepoint) conditions. The Pearson curves give the same ordering as $R^2$ in the main text---TabPFN strongest overall, learned models converging at 36--72\,hpf---but with a less dramatic baseline collapse at 18\,hpf (Pearson 0.38 vs.\ $R^2 \approx -0.49$)}{figure.caption.42}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {A.4}OpenProblems Cell-Level Dataset}{14}{subsection.A.4}\protected@file@percent }
 \newlabel{app:openproblems}{{A.4}{14}{OpenProblems Cell-Level Dataset}{subsection.A.4}{}}
-\@writefile{toc}{\contentsline {paragraph}{Gene panel.}{14}{section*.43}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Gene panel.}{15}{section*.43}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Evaluation protocol.}{15}{section*.44}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {A.5}Cell-Level Cross-Cell-Type Pipeline}{15}{subsection.A.5}\protected@file@percent }
 \newlabel{app:cellmatch}{{A.5}{15}{Cell-Level Cross-Cell-Type Pipeline}{subsection.A.5}{}}
@@ -136,7 +135,7 @@
 \@writefile{toc}{\contentsline {section}{\numberline {B}Baseline Model Details}{16}{appendix.B}\protected@file@percent }
 \newlabel{app:baselines}{{B}{16}{Baseline Model Details}{appendix.B}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {B.1}TabICLv2}{16}{subsection.B.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {B.2}CatBoost}{16}{subsection.B.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.2}CatBoost}{17}{subsection.B.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {B.3}PRESAGE}{17}{subsection.B.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {B.4}scGPT}{17}{subsection.B.4}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {B.5}scLAMBDA}{17}{subsection.B.5}\protected@file@percent }
@@ -144,9 +143,8 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {B.7}Prophet}{17}{subsection.B.7}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Architecture.}{17}{section*.49}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Training.}{17}{section*.50}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {B.8}Mean Baseline}{17}{subsection.B.8}\protected@file@percent }
 \citation{Cole2026_genbioFM}
-\citation{Cole2026_genbioFM}
+\@writefile{toc}{\contentsline {subsection}{\numberline {B.8}Mean Baseline}{18}{subsection.B.8}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {B.9}Bootstrap Baseline and Experimental Noise Floor}{18}{subsection.B.9}\protected@file@percent }
 \newlabel{app:bootstrap}{{B.9}{18}{Bootstrap Baseline and Experimental Noise Floor}{subsection.B.9}{}}
 \@writefile{toc}{\contentsline {paragraph}{Implementation.}{18}{section*.51}\protected@file@percent }
@@ -154,6 +152,7 @@
 \@writefile{toc}{\contentsline {paragraph}{Why the bootstrap serves as an oracle upper bound.}{18}{section*.53}\protected@file@percent }
 \@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Bootstrap vs.\ best learned model on relative MSE (top-20 DE). The Bootstrap uses the held-out perturbation's own cells (oracle access), while learned models must generalize from perturbation embeddings alone.}}{18}{table.caption.54}\protected@file@percent }
 \newlabel{tab:bootstrap_gap}{{5}{18}{Bootstrap vs.\ best learned model on relative MSE (top-20 DE). The Bootstrap uses the held-out perturbation's own cells (oracle access), while learned models must generalize from perturbation embeddings alone}{table.caption.54}{}}
+\citation{Cole2026_genbioFM}
 \@writefile{toc}{\contentsline {paragraph}{Implications.}{19}{section*.55}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {C}Evaluation Metrics}{19}{appendix.C}\protected@file@percent }
 \newlabel{app:metrics}{{C}{19}{Evaluation Metrics}{appendix.C}{}}
@@ -165,8 +164,8 @@
 \@writefile{toc}{\contentsline {subsection}{\numberline {C.2}Cell-Level Metrics}{19}{subsection.C.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Pearson delta.}{19}{section*.60}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{DE Spearman.}{19}{section*.61}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{DE direction match.}{19}{section*.62}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{DE significant gene recall.}{19}{section*.63}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{DE direction match.}{20}{section*.62}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{DE significant gene recall.}{20}{section*.63}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Discrimination score.}{20}{section*.64}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Pearson energy distance.}{20}{section*.65}\protected@file@percent }
 \@writefile{toc}{\contentsline {section}{\numberline {D}Experimental Setup}{20}{appendix.D}\protected@file@percent }
@@ -180,19 +179,19 @@
 \newlabel{app:figures}{{E}{20}{Additional Figures}{appendix.E}{}}
 \@writefile{toc}{\contentsline {section}{\numberline {F}Ablation Studies}{20}{appendix.F}\protected@file@percent }
 \newlabel{app:ablations}{{F}{20}{Ablation Studies}{appendix.F}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Optimal-transport (OT) vs nearest-neighbour (NN) cell matching on the OpenProblems 2k HVG benchmark. Mean across 3 donors $\times $ 3 target cell types. OT matching outperforms NN for both regressors (TabICL, CatBoost). TabPFN is omitted because the OT runs only completed for Donor~1.}}{20}{table.caption.73}\protected@file@percent }
-\newlabel{tab:ot_vs_nn}{{6}{20}{Optimal-transport (OT) vs nearest-neighbour (NN) cell matching on the OpenProblems 2k HVG benchmark. Mean across 3 donors $\times $ 3 target cell types. OT matching outperforms NN for both regressors (TabICL, CatBoost). TabPFN is omitted because the OT runs only completed for Donor~1}{table.caption.73}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {G}Mechanism Analyses: Why Do TFMs Work?}{20}{appendix.G}\protected@file@percent }
+\newlabel{app:mechanism}{{G}{20}{Mechanism Analyses: Why Do TFMs Work?}{appendix.G}{}}
 \@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Context cell count sweep for cell-level prediction. TabICL (OT) and CatBoost (OT) degrade gracefully, while STACK shows greater sensitivity to context size.}}{21}{figure.caption.66}\protected@file@percent }
 \newlabel{fig:context_sweep}{{5}{21}{Context cell count sweep for cell-level prediction. TabICL (OT) and CatBoost (OT) degrade gracefully, while STACK shows greater sensitivity to context size}{figure.caption.66}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {G}Mechanism Analyses: Why Do TFMs Work?}{21}{appendix.G}\protected@file@percent }
-\newlabel{app:mechanism}{{G}{21}{Mechanism Analyses: Why Do TFMs Work?}{appendix.G}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Optimal-transport (OT) vs nearest-neighbour (NN) cell matching on the OpenProblems 2k HVG benchmark. Mean across 3 donors $\times $ 3 target cell types. OT matching outperforms NN for both regressors (TabICL, CatBoost). TabPFN is omitted because the OT runs only completed for Donor~1.}}{21}{table.caption.73}\protected@file@percent }
+\newlabel{tab:ot_vs_nn}{{6}{21}{Optimal-transport (OT) vs nearest-neighbour (NN) cell matching on the OpenProblems 2k HVG benchmark. Mean across 3 donors $\times $ 3 target cell types. OT matching outperforms NN for both regressors (TabICL, CatBoost). TabPFN is omitted because the OT runs only completed for Donor~1}{table.caption.73}{}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {G.1}Diversity-aware support-set selection}{21}{subsection.G.1}\protected@file@percent }
 \newlabel{app:supportset}{{G.1}{21}{Diversity-aware support-set selection}{subsection.G.1}{}}
 \@writefile{toc}{\contentsline {paragraph}{Motivation and hypothesis.}{21}{section*.74}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Data and splits.}{21}{section*.75}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Support-set selection strategies.}{21}{section*.76}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Pseudobulk perturbation prediction using Perturb-seq features across five Perturb-seq datasets and four evaluation metrics. Each boxplot summarizes 5-fold CV results for one model on one dataset. Mean (negative control) and Bootstrap (experimental noise estimate) are separated from learned models by a gap. The Bootstrap serves as an oracle upper bound with access to the held-out perturbation's cells (see Appendix~\ref {app:bootstrap}). Among learned models, TabICL and TabPFN consistently achieve the best performance. All models use Perturb-seq--derived features only; see Figure~\ref {fig:pseudobulk_multimodal} for multi-modal results.}}{22}{figure.caption.67}\protected@file@percent }
 \newlabel{fig:pseudobulk_boxplots}{{6}{22}{Pseudobulk perturbation prediction using Perturb-seq features across five Perturb-seq datasets and four evaluation metrics. Each boxplot summarizes 5-fold CV results for one model on one dataset. Mean (negative control) and Bootstrap (experimental noise estimate) are separated from learned models by a gap. The Bootstrap serves as an oracle upper bound with access to the held-out perturbation's cells (see Appendix~\ref {app:bootstrap}). Among learned models, TabICL and TabPFN consistently achieve the best performance. All models use Perturb-seq--derived features only; see Figure~\ref {fig:pseudobulk_multimodal} for multi-modal results}{figure.caption.67}{}}
+\@writefile{toc}{\contentsline {paragraph}{Support-set selection strategies.}{22}{section*.76}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Results.}{22}{section*.77}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Pseudobulk perturbation prediction using multi-modal features across five Perturb-seq datasets and four evaluation metrics. Same layout as Figure~\ref {fig:pseudobulk_boxplots} but models use multi-modal features (Perturb-seq expression combined with perturbation embeddings from ESM, BioGPT, CellProfiler, StringDB, etc.). TabPFN and TabICL are included alongside CatBoost and PRESAGE; scGPT and scLAMBDA are excluded as they operate on Perturb-seq features only. Multi-modal features do not improve performance over Perturb-seq--only models (cf.\ Figure~\ref {fig:pseudobulk_boxplots}).}}{23}{figure.caption.68}\protected@file@percent }
 \newlabel{fig:pseudobulk_multimodal}{{7}{23}{Pseudobulk perturbation prediction using multi-modal features across five Perturb-seq datasets and four evaluation metrics. Same layout as Figure~\ref {fig:pseudobulk_boxplots} but models use multi-modal features (Perturb-seq expression combined with perturbation embeddings from ESM, BioGPT, CellProfiler, StringDB, etc.). TabPFN and TabICL are included alongside CatBoost and PRESAGE; scGPT and scLAMBDA are excluded as they operate on Perturb-seq features only. Multi-modal features do not improve performance over Perturb-seq--only models (cf.\ Figure~\ref {fig:pseudobulk_boxplots})}{figure.caption.68}{}}
@@ -205,10 +204,10 @@
 \@writefile{toc}{\contentsline {paragraph}{Decomposition interventions.}{24}{section*.82}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Data, splits, and runs.}{24}{section*.83}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{Results.}{24}{section*.84}\protected@file@percent }
-\citation{Hollmann2025}
 \@writefile{lof}{\contentsline {figure}{\numberline {9}{\ignorespaces Output-space decomposition ablation. Each panel shows cosine similarity (top-20 DE) for the six $y$-decomposition variants of the TabICL/TabPFN multiview pipeline, with the input pipeline, context, and per-component regression held fixed. \texttt  {PCA (baseline)} is reused from the pseudobulk headline sweep; the dashed line in each panel marks the PCA baseline value. \texttt  {PCA + random rot.} applies a random orthogonal rotation to the top-128 PCA basis (preserves subspace and Parseval identity); \texttt  {ICA} is FastICA on the same top-128 PCA subspace; \texttt  {NMF} uses 128 non-negative components (non-orthogonal); \texttt  {Gaussian proj.} replaces the subspace with a random 128-d Gaussian projection; \texttt  {PCA tail} keeps the bottom-128 PCs. Bars are mean $\pm $ SEM across 5 folds. Subspace-breaking interventions (\texttt  {Gaussian proj.}, \texttt  {PCA tail}) collapse cosine to near zero; within-subspace rotations (\texttt  {PCA + random rot.}, \texttt  {ICA}) leave it essentially unchanged; \texttt  {NMF} is a positive deviation. Detailed methodology and per-cell numbers in Appendix~\ref {app:geometry}.}}{25}{figure.caption.70}\protected@file@percent }
 \newlabel{fig:geometry_ablation}{{9}{25}{Output-space decomposition ablation. Each panel shows cosine similarity (top-20 DE) for the six $y$-decomposition variants of the TabICL/TabPFN multiview pipeline, with the input pipeline, context, and per-component regression held fixed. \texttt {PCA (baseline)} is reused from the pseudobulk headline sweep; the dashed line in each panel marks the PCA baseline value. \texttt {PCA + random rot.} applies a random orthogonal rotation to the top-128 PCA basis (preserves subspace and Parseval identity); \texttt {ICA} is FastICA on the same top-128 PCA subspace; \texttt {NMF} uses 128 non-negative components (non-orthogonal); \texttt {Gaussian proj.} replaces the subspace with a random 128-d Gaussian projection; \texttt {PCA tail} keeps the bottom-128 PCs. Bars are mean $\pm $ SEM across 5 folds. Subspace-breaking interventions (\texttt {Gaussian proj.}, \texttt {PCA tail}) collapse cosine to near zero; within-subspace rotations (\texttt {PCA + random rot.}, \texttt {ICA}) leave it essentially unchanged; \texttt {NMF} is a positive deviation. Detailed methodology and per-cell numbers in Appendix~\ref {app:geometry}}{figure.caption.70}{}}
 \@writefile{toc}{\contentsline {paragraph}{Interpretation.}{25}{section*.85}\protected@file@percent }
+\citation{Hollmann2025}
 \@writefile{lof}{\contentsline {figure}{\numberline {10}{\ignorespaces Effect of PCA dimensionality on TabICL performance (Jurkat, 3-modality model). \textbf  {Left:} Output PCA components ($d_y$), controlling the dimensionality of the gene expression target space. Performance improves monotonically up to $d_y \approx 80$--$96$, with diminishing returns beyond $d_y = 48$. \textbf  {Right:} Input PCA components ($d_x$), controlling the dimensionality of the perturbation feature space. Optimal at $d_x = 64$, with degradation at higher dimensions due to noise amplification.}}{26}{figure.caption.71}\protected@file@percent }
 \newlabel{fig:pca_sweep}{{10}{26}{Effect of PCA dimensionality on TabICL performance (Jurkat, 3-modality model). \textbf {Left:} Output PCA components ($d_y$), controlling the dimensionality of the gene expression target space. Performance improves monotonically up to $d_y \approx 80$--$96$, with diminishing returns beyond $d_y = 48$. \textbf {Right:} Input PCA components ($d_x$), controlling the dimensionality of the perturbation feature space. Optimal at $d_x = 64$, with degradation at higher dimensions due to noise amplification}{figure.caption.71}{}}
 \@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Support-set ablation for TabICL and TabPFN. Each row shows cosine similarity (top-20 DE) at a given fraction of training perturbations, comparing \emph  {random} subsampling (same seed across folds) with \emph  {farthest-point sampling (FPS)} on pseudobulk effect vectors. \emph  {Full} is the 100\% baseline. Mean $\pm $ SEM across 5 folds.}}{26}{table.caption.79}\protected@file@percent }
