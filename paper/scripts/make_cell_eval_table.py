@@ -93,7 +93,7 @@ def build_main_table(df: pd.DataFrame) -> str:
     # four models (TabPFN-OT only completed for Donor~1; the other models'
     # full 3-donor results are reported per (donor, cell_type) in the OT-vs-NN
     # appendix and the source CSV).
-    df = df[df["donor"] == "Donor~1"].copy()
+    df = df[df["donor"] == "Donor_1"].copy()
     models = [m for m in MAIN_ORDER if m in df["model_label"].unique()]
     rows: list[tuple[str, dict[str, tuple[float, float, int]]]] = []
     for m in models:
