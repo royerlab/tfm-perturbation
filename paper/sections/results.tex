@@ -53,11 +53,7 @@ This setting differs from the Perturb-seq benchmarks in three key respects: (i)~
 
 \paragraph{Model configurations.} All learned models predict the full 98-dimensional cell-type proportion vector for each (perturbation, timepoint) condition. Prophet~\cite{Ji2024_prophet} receives the three embedding matrices natively through its intervention - cell state -phenotype decomposition and is trained from scratch with a 2-layer Transformer (see Appendix~\ref{app:baselines}). 
 
-%%% [START-TO APPENDIX] move this description to appendix about model configuration of tabicl/tabpfn and of the mean baseline
-For the tabular regressors (CatBoost, TabICL, TabPFN), we form one row per (perturbation, timepoint) condition with a 398-dimensional feature vector concatenating the intervention (300-d) and phenotype (98-d) embeddings; cell-state embeddings are not used as features since all 98 cell types are predicted jointly. Both X and Y are independently PCA-projected to $d_x = d_y = 32$ components (capturing $>$99\% of variance in both spaces): CatBoost is fit as a single MultiRMSE regressor in this latent space, while TabICL and TabPFN are fit per Y component (32 univariate fits per fold) since they do not natively support multi-output regression; predictions are then inverse-PCA-transformed back to the 98-dim proportion space. Each fold contains 70--80 training (perturbation, timepoint) rows in this regime.
-
-The Mean baseline predicts, for each validation row, the mean training proportion at the same (cell type, timepoint); since strict holdout leaves no training rows at the validation timepoint, it falls back to the per-cell-type marginal mean over training timepoints. The Bootstrap baseline applies the same predictor to 100 bootstrap resamples of the training perturbations.
-%%% [END-TO APPENDIX]
+Tabular regressor configurations (CatBoost / TabICL / TabPFN), the Mean and Bootstrap baselines, and the per-fold cross-validation splits are described in detail in Appendix~\ref{app:zscape}.
 
 \begin{wrapfigure}{r}{0.55\linewidth}
   \vspace{-0.6em}
