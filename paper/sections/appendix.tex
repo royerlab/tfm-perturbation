@@ -299,7 +299,7 @@ The fraction of ground-truth top-$k$ neighbors (by cosine similarity in the true
 
 \paragraph{Discrimination score.} Cosine-similarity-based separability of treated cells from control cells, measuring whether predicted perturbation responses are distinguishable from background variation.
 
-\paragraph{Pearson energy distance.} Energy distance between predicted and ground-truth expression distributions, summarized via Pearson correlation across perturbations.
+\paragraph{Pearson E-distance.} Implemented as \texttt{pearson\_edistance} in the cell-eval library. For each perturbation $p$, we compute the (squared-Euclidean) energy distance $E(P, C) = 2\,\bar d(P, C) - \bar d(P, P) - \bar d(C, C)$ between perturbed cells $P$ and control cells $C$ (where $\bar d(\cdot,\cdot)$ is the mean pairwise distance), separately on the real and the predicted data, yielding two per-perturbation vectors $\mathbf{e}_{\text{real}}, \mathbf{e}_{\text{pred}} \in \mathbb{R}^{N_{\text{pert}}}$. The reported metric is the Pearson correlation $\rho(\mathbf{e}_{\text{real}}, \mathbf{e}_{\text{pred}}) \in [-1, 1]$, so higher is better; this is a correlation between two vectors of distances rather than a distance itself.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 

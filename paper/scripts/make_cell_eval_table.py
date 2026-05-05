@@ -48,7 +48,7 @@ METRICS = [
     ("de_direction_match", r"Direction$\uparrow$"),
     ("de_sig_genes_recall", r"DE Recall$\uparrow$"),
     ("discrimination_score_cosine", r"Discrim.$\uparrow$"),
-    ("pearson_edistance", r"E-distance$\uparrow$"),
+    ("pearson_edistance", r"Pearson E-dist.$\uparrow$"),
 ]
 
 
