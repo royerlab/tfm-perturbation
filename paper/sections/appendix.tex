@@ -513,32 +513,3 @@ Counting wins: across the 12 (task, dataset) cells we observe 3 clear losses (P1
 
 \input{tables/probe_tfm_representations}
 \input{tables/probe_tfm_representations_tabicl}
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-\section{Alternative Target Parameterisations}
-\label{app:alt_targets}
-
-\subsection{DE-statistics targets on CD4 GW D1}
-\label{app:cd4gw_destats}
-
-An alternative framing of the CD4 GW task asks models to predict \emph{published DESeq2 log fold-change statistics} directly, instead of the log1p-normalised guide-level pseudobulk expression used in the main table. This variant swaps three things relative to the headline CD4 GW protocol (Section~\ref{sec:results_cd4}):
-\begin{itemize}
-  \item \textbf{Targets.} Per-perturbation DE log fold-changes from the \texttt{DE\_stats} table~\citep{Zhu2025.12.23.696273}, which pool over guides and regress out batch covariates, rather than guide-level log1p pseudobulk.
-  \item \textbf{Co-expression features.} CatBoost, TabICL, and TabPFN build their co-expression PCA from the D1 NTC pseudobulk rather than from the HVG expression matrix, so every perturbation has full modality coverage.
-  \item \textbf{Scope.} Donor D1 only (5 folds).
-\end{itemize}
-This protocol is closer to how DE-statistics benchmarks are typically reported and is a sanity check on whether the weak signal observed in Table~\ref{tab:cd4_gw} is driven by the guide-level noise floor rather than by model capacity.
-
-Table~\ref{tab:cd4_gw_destats} shows the aggregated results. All learned models collapse to near the Mean baseline on relative MSE (all within $0.989$--$1.000$, vs.\ $0.994$ for Mean). The ordering flips on individual metrics: CatBoost leads on AUROC ($0.549$), TabICL matches it on relative MSE and wins Recall@10 ($0.017$), and---interestingly---scGPT is the only model with a clearly positive top-20 DE cosine ($0.150$), despite being the worst on every other metric. TabPFN and TabICL both sit slightly negative on cosine, reversing the pattern from the log1p-expression benchmark where TabPFN was the only learned model with clearly positive cosine ($+0.108$). The Bootstrap oracle attains $1.000$ on every metric because DESeq2 log fold-changes are deterministic given the data, so guide-level resampling reproduces the target exactly.
-
-The overall picture confirms the main-text conclusion: swapping the target from guide-level log1p pseudobulk to published DE statistics does not unlock the missing signal. Learned models remain within a few relative MSE points of the Mean baseline, and none approach the oracle. What does change is the relative ordering of the baselines on cosine, suggesting that scGPT's pretraining aligns better with the direction of DESeq2 effect vectors even when it fails on magnitude, while TabICL/TabPFN's advantage on log1p expression was specific to that target parameterisation.
-
-\input{tables/cd4_gw_destats_results}
-
-\begin{figure}[h]
-  \centering
-  \includegraphics[width=\linewidth]{figures/cd4gw_destats_boxplots.pdf}
-  \caption{CD4 GW D1 with DESeq2 log fold-change targets. Each panel shows per-fold test metrics for the seven learned models (Bootstrap oracle omitted since it attains 1.0 by construction on deterministic targets). All learned models collapse near the Mean baseline on relative MSE; scGPT is the only model with clearly positive top-20 DE cosine, while CatBoost leads AUROC and TabICL leads Recall@10. PRESAGE shows only 2/5 folds (the remaining 3 did not finish within the 36 h wall time).}
-  \label{fig:cd4gw_destats_boxplots}
-\end{figure}
