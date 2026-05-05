@@ -128,6 +128,8 @@ The cell-level benchmark uses data from the NeurIPS 2023 OpenProblems chemical-p
 \subsection{Cell-Level Cross-Cell-Type Pipeline}
 \label{app:cellmatch}
 
+\paragraph{Cell-level prediction via cell matching.} A central methodological contribution of this work is a procedure for turning a pseudobulk-style tabular regressor into a single-cell perturbation predictor on the OpenProblems chemical-perturbation benchmark. Starting from log-normalised expression of source (T~cell) and target (NK/B/Myeloid) populations on 2k HVGs, we (i)~fit a shared PCA on the combined source and target control cells, (ii)~pair source with target control cells in PCA space via optimal transport (OT) with uniform marginals, (iii)~train a per-component regressor---TabICL, TabPFN, or CatBoost---on the matched control pairs, and (iv)~apply the regressor to drug-perturbed source cells and invert the PCA to obtain cell-level log-normalised target predictions. We benchmark this pipeline against the STACK foundation model \citep{Dong2026.01.09.698608}, which consumes raw counts from a source context and a target test set and generates raw-count predictions zero-shot; we align both families on the same 2k-HVG evaluation panel and evaluate with the \texttt{cell-eval} suite.
+
 This section gives end-to-end input/output, normalisation, and evaluation details for the four cell-level models (TabICL, CatBoost, TabPFN with OT cell matching, and STACK).
 
 \paragraph{Tabular cell-match models (TabICL / TabPFN / CatBoost).} Implementations live in \texttt{src/ops\_multi\_modal/models/transcriptomics/\{tabicl,tabpfn,catboost\}\_cellmatch.py}; all three share the same pipeline and differ only in the per-PCA-component regressor:
