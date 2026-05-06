@@ -15,6 +15,8 @@ Perturbation prediction can be formulated at multiple biological scales (Figure~
 
 Specialized models (PRESAGE, scGPT, scLAMBDA, STACK, Prophet) address these tasks through domain-specific architectures that operate in the full gene space, jointly predicting all output dimensions through \emph{multi-output regression}. Tabular foundation models (TFMs), by contrast, are \emph{univariate regressors}: they predict a single scalar target from a feature vector and a labeled context set. Below we describe how we adapt TFMs to each setting.
 
+\paragraph{No training or fine-tuning.} Both TabICL and TabPFN are pretrained Prior-Fitted Networks~\citep{muller2024transformersbayesianinference}: model weights stay frozen, and predictions are produced in a single forward pass conditioned on a labelled context. Adapting them to a new perturbation dataset reduces to assembling that context---no gradient update or fine-tuning is performed at any point in the per-experiment loop.
+
 \subsection{Cell-level prediction via optimal-transport matching}
 \label{sec:ot}
 
