@@ -111,6 +111,8 @@ Held-out perturbation counts per fold reflect the unequal coverage across timepo
   \label{fig:zscape_per_timepoint_pearson}
 \end{figure}
 
+\input{tables/zscape_results}
+
 \subsection{OpenProblems Cell-Level Dataset}
 \label{app:openproblems}
 
@@ -168,6 +170,10 @@ STACK performs zero-shot in-context generation: for each drug $d$ it uses the so
 \subsection{TabICLv2}
 
 We use the \texttt{tabicl-regressor-v2-20260212} checkpoint with \texttt{n\_estimators}${}=8$ and \texttt{x\_pca\_n\_components}${}=$\texttt{y\_pca\_n\_components}${}=128$. The model is applied zero-shot without fine-tuning and processes inputs in batches of 128.
+
+\subsection{TabPFN}
+
+TabPFN~\citep{Hollmann2025} is the original Prior-Fitted Network for tabular regression. We use \texttt{tabpfn.TabPFNRegressor} with \texttt{n\_estimators}${}=8$ and \texttt{ignore\_pretraining\_limits=True}; the same PCA decomposition pipeline as TabICLv2 is used ($d=128$ components for both input and output spaces, with one regressor fit per principal component). Like TabICLv2, the model is applied zero-shot without fine-tuning.
 
 \subsection{CatBoost}
 
@@ -326,7 +332,7 @@ The Perturb-seq + multi-modal regime is the default reported throughout the pape
 
 \subsection{Compute Resources}
 
-All pseudobulk and CD4 experiments were run on a single NVIDIA A100 GPU (80\,GB). STACK inference required 128\,GB RAM, 8 CPUs, and up to 6 hours of walltime per donor.
+All pseudobulk and CD4 experiments were run on a single NVIDIA L40 or A40 GPU. STACK inference required 128\,GB RAM, 8 CPUs, and up to 6 hours of walltime per donor.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -347,12 +353,16 @@ All pseudobulk and CD4 experiments were run on a single NVIDIA A100 GPU (80\,GB)
   \label{fig:pseudobulk_boxplots}
 \end{figure}
 
+\input{tables/pseudobulk_perturbseq}
+
 \begin{figure}[h]
   \centering
   \includegraphics[width=\linewidth]{figures/pseudobulk_boxplots_multimodal.pdf}
   \caption{Pseudobulk perturbation prediction in the \emph{multi-modal only} feature regime, across five Perturb-seq datasets and four evaluation metrics. Same layout as Figure~\ref{fig:pseudobulk_boxplots} but the Perturb-seq pseudobulk references are dropped from the input; models see only the multi-modal embeddings (ESM2, BioGPT, CellProfiler, STRING-DB, DepMap; see Appendix~\ref{app:multimodal}). TabPFN and TabICL are included alongside CatBoost and PRESAGE; scGPT and scLAMBDA are excluded as they operate on raw Perturb-seq expression and do not consume multi-modal features. Removing the Perturb-seq references degrades performance relative to the default regime in Figure~\ref{fig:pseudobulk_boxplots}, indicating that same-modality (gene-expression) features carry the bulk of the signal.}
   \label{fig:pseudobulk_multimodal}
 \end{figure}
+
+\input{tables/pseudobulk_multimodal}
 
 \begin{figure}[h]
   \centering
