@@ -173,7 +173,7 @@ We use the \texttt{tabicl-regressor-v2-20260212} checkpoint with \texttt{n\_esti
 
 \subsection{TabPFN}
 
-TabPFN~\citep{Hollmann2025} is the original Prior-Fitted Network for tabular regression. We use \texttt{tabpfn.TabPFNRegressor} with \texttt{n\_estimators}${}=8$ and \texttt{ignore\_pretraining\_limits=True}; the same PCA decomposition pipeline as TabICLv2 is used ($d=128$ components for both input and output spaces, with one regressor fit per principal component). Like TabICLv2, the model is applied zero-shot without fine-tuning.
+TabPFN~\citep{Hollmann2025} is the original Prior-Fitted Network for tabular regression. We use TabPFN 2.6 (\texttt{tabpfn.TabPFNRegressor}) with \texttt{n\_estimators}${}=8$ and \texttt{ignore\_pretraining\_limits=True}; the same PCA decomposition pipeline as TabICLv2 is used ($d=128$ components for both input and output spaces, with one regressor fit per principal component). Like TabICLv2, the model is applied zero-shot without fine-tuning.
 
 \subsection{CatBoost}
 
