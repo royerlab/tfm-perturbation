@@ -40,13 +40,15 @@ where each row is a single cell and the target is the $k$-th PCA component of th
 \end{equation}
 Repeating for all $k$ and applying inverse PCA yields predicted drug-treated target cell profiles $\hat{\mathbf{t}}_j \in \mathbb{R}^G$. This produces a \emph{distribution} of predicted cells (one per source drug cell), capturing cell-to-cell heterogeneity. The context set here contains ${\sim}2{,}000$--$5{,}000$ matched cell pairs.
 
+\paragraph{Underlying assumption.} This pipeline rests on the assumption that the cross-cell-type translation is approximately invariant to the perturbation: the source $\to$ target mapping learned from DMSO control pairs is reused at test time on drug-treated source cells. The assumption is reasonable when the perturbation-induced shift is small relative to the cross-cell-type shift, which is the regime of the OpenProblems chemical perturbations whose intracellular targets are largely shared across the source (T cell) and target (NK / B / Myeloid) populations.
+
 \subsection{Pseudobulk prediction via componentwise regression}
 \label{sec:pseudobulk_pipeline}
 
 At the pseudobulk level, we predict perturbation-level treatment effects. For each perturbation $p$, aggregating cells yields $\boldsymbol{\delta}_p \in \mathbb{R}^G$ (perturbed mean minus control mean). We decompose the $G$-dimensional target into $d_y$ independent scalar regressions via PCA, where each context row is a \emph{perturbation}.
 
 \paragraph{Output decomposition.}
-Let $\boldsymbol{\Delta} \in \mathbb{R}^{K_{\text{train}} \times G}$ be the matrix of training treatment effects. We fit PCA to obtain $\mathbf{W}_y \in \mathbb{R}^{G \times d_y}$ ($d_y \ll G$, typically 128) and project each perturbation's response: $\mathbf{z}_p = \mathbf{W}_y^\top \boldsymbol{\delta}_p \in \mathbb{R}^{d_y}$.
+Let $\boldsymbol{\Delta} \in \mathbb{R}^{K_{\text{train}} \times G}$ be the matrix of training treatment effects, where $K_{\text{train}}$ is the number of training perturbations and $G$ the number of genes. We fit PCA to obtain $\mathbf{W}_y \in \mathbb{R}^{G \times d_y}$ ($d_y \ll G$, typically 128) and project each perturbation's response: $\mathbf{z}_p = \mathbf{W}_y^\top \boldsymbol{\delta}_p \in \mathbb{R}^{d_y}$.
 
 \paragraph{Perturbation features.}
 Each perturbation $p$ is represented by a feature vector $\mathbf{x}_p \in \mathbb{R}^{d_x}$, constructed from one or more embedding modalities. In the \emph{single-modality} setting, features are derived from gene co-expression: we transpose the training treatment effect matrix to $\mathbb{R}^{G \times K_{\text{train}}}$, apply PCA to obtain gene-level embeddings $\mathbf{E} \in \mathbb{R}^{G \times d_x}$, and look up the embedding of each perturbation's target gene: $\mathbf{x}_p = \mathbf{E}_{g(p)}$, where $g(p)$ is the gene targeted by perturbation $p$. In the \emph{multi-modal} setting, multiple embedding sources (gene co-expression, protein interaction networks, pathway memberships, etc.) are each independently PCA-projected and concatenated into a single feature vector per perturbation.
