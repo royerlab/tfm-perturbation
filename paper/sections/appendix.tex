@@ -13,6 +13,8 @@ Three datasets from Replogle et al.: (i)~\textbf{replogle\_k562\_essential}---K5
 
 All pseudobulk datasets specify a perturbation column identifying each genetic perturbation, a control label for unperturbed cells, and a batch column encoding experimental covariates.
 
+The splits for the 5 datasets were identical to the one defined by the PRESAGE paper~\citep{Littman2025_presage}.
+
 \subsection{CD4 Genome-Wide Dataset}
 
 The CD4 genome-wide (GW) dataset is derived from \citet{Zhu2025.12.23.696273} and consists of genome-wide CRISPR perturbations in primary human CD4$^{+}$ T~cells from two donors (D1=CE0008162, D2=CE0006864). We use the Stim48hr condition only and start from guides passing the \texttt{keep\_for\_DE} quality filter; non-targeting guides are merged under the label \texttt{control}.
@@ -181,7 +183,7 @@ We train CatBoost gradient-boosted decision trees with \texttt{iterations}${}=10
 
 \subsection{PRESAGE}
 
-PRESAGE is trained with \texttt{batch\_size}${}=16$ (256 for the large \texttt{k562\_gw} dataset), \texttt{max\_epochs}${}=10000$, and learning rate $\text{lr}=2.4 \times 10^{-3}$. Gene representations are constructed from $n=128$ NMF embedding dimensions. The model uses node2vec-derived network embeddings, GAT-based pathway weighting, and over 20 embedding modalities including GenePT, BioGPT, ESM, CellProfiler morphological features, StringDB interaction scores, DepMap dependency profiles, and MSigDB pathway memberships.
+PRESAGE is trained with \texttt{batch\_size}${}=16$ (256 for the large \texttt{k562\_gw} dataset), \texttt{max\_epochs}${}=10000$, and learning rate $\text{lr}=2.4 \times 10^{-3}$. Gene representations are constructed from $n=128$ NMF embedding dimensions. The model uses node2vec-derived network embeddings, GAT-based pathway weighting, and over 20 embedding modalities including GenePT, BioGPT, ESM, CellProfiler morphological features, StringDB interaction scores, DepMap dependency profiles, and MSigDB pathway memberships. For the pseudobulk cell-lines runs, we used the best configurations as shared in the PRESAGE code, so models were trained with the best set of hyperparameters as defined by the authors. For the CD4 T Cells benchmark, we reused the hyperparameters of the K562 GW experiment, given that the number of genes and perturbations was similar. 
 
 \subsection{scGPT}
 
@@ -334,21 +336,21 @@ The Perturb-seq + multi-modal regime is the default reported throughout the pape
 
 All pseudobulk and CD4 experiments were run on a single NVIDIA L40 or A40 GPU. STACK inference required 128\,GB RAM, 8 CPUs, and up to 6 hours of walltime per donor.
 
-\paragraph{Per-fold wallclock for the pseudobulk benchmark.} Table~\ref{tab:runtime_perturbseq} reports the median per-fold wallclock for the four models we logged end-to-end (training $+$ inference) on the five Perturb-seq datasets, extracted from the W\&B project \texttt{giovp/presage\_final\_perturbseq}. Because TabICL and TabPFN are pretrained Prior-Fitted Networks applied \emph{zero-shot}, their per-fold wallclock is just the inference pass over the held-out perturbations (${\sim}3$\,s on a single GPU). CatBoost trains and predicts within $4$--$7$\,s per fold on its boosted-tree multi-output regressor. PRESAGE, in contrast, is trained from scratch each fold (10{,}000 epochs by default) and takes approximately two orders of magnitude longer (median $\approx 253$\,s, max $\approx 272$\,s on the Replogle Essential datasets). scGPT and scLAMBDA are omitted from the table because the runs we logged for them are inference-only over a previously trained checkpoint, so we do not have a comparable end-to-end (training $+$ inference) wallclock to report. The overall picture is that \emph{pretraining moves the cost outside the per-experiment loop}: TabICL and TabPFN match the simplest gradient-boosted baseline on raw walltime while producing accuracy comparable to or better than the much more expensive trained-from-scratch PRESAGE.
+\paragraph{Per-fold wallclock for the pseudobulk benchmark.} Table~\ref{tab:runtime_perturbseq} reports the median per-fold wallclock for the four models we logged end-to-end (training $+$ inference) on the five Perturb-seq datasets. Because TabICL and TabPFN are pretrained Prior-Fitted Networks applied \emph{zero-shot}, their per-fold wallclock is just the inference pass over the held-out perturbations (${\sim}3$\,s on a single GPU). CatBoost trains and predicts within $4$--$7$\,s per fold on its boosted-tree multi-output regressor. PRESAGE, in contrast, is trained from scratch each fold (10{,}000 epochs by default) and takes approximately two orders of magnitude longer (median $\approx 253$\,s, max $\approx 272$\,s on the Replogle Essential datasets). The overall picture is that \emph{pretraining moves the cost outside the per-experiment loop}: TabICL and TabPFN match the simplest gradient-boosted baseline on raw walltime while producing accuracy comparable to or better than the much more expensive trained-from-scratch PRESAGE.
 
 \begin{table}[h]
-\caption{Per-fold wallclock on the pseudobulk perturbation benchmark, aggregated across 5-fold CV and the five Perturb-seq datasets (Nadig HepG2/Jurkat, Replogle K562 Essential / K562 GW / RPE1 Essential). Values are median seconds per fold, measured on a single NVIDIA L40 or A40 GPU. ``Pretraining'' denotes how the model arrives at inference time: zero-shot PFNs amortise their cost into pretraining, while PRESAGE is trained from scratch per fold. scGPT and scLAMBDA are omitted because the available W\&B logs for them only cover inference over a previously trained checkpoint.}
+\caption{Per-fold wallclock on the pseudobulk perturbation benchmark, aggregated across 5-fold CV and the five Perturb-seq datasets (Nadig HepG2/Jurkat, Replogle K562 Essential / K562 GW / RPE1 Essential). Values are median seconds per fold, measured on a single NVIDIA L40 or A40 GPU. ``Pretraining'' denotes how the model arrives at inference time: zero-shot PFNs amortise their cost into pretraining, while PRESAGE is trained from scratch per fold. }
 \label{tab:runtime_perturbseq}
 \centering
 \small
 \begin{tabular}{lccr}
 \toprule
-Model & Pretraining & Per-fold wallclock (s, median) & $n$ runs \\
+Model & Pretraining & Per-fold wallclock (s, median) \\
 \midrule
-TabICL & zero-shot PFN & 3 & 25 \\
-TabPFN & zero-shot PFN & 3 & 25 \\
-CatBoost & trained per fold & 4 & 15 \\
-PRESAGE & trained per fold (10{,}000 epochs) & \textbf{253} & 18 \\
+TabICL & zero-shot PFN & 3 \\
+TabPFN & zero-shot PFN & 3 \\
+CatBoost & trained per fold & 4 \\
+PRESAGE & trained per fold & \textbf{253}\\
 \bottomrule
 \end{tabular}
 \end{table}
