@@ -12,12 +12,15 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
-from _palette import MODEL_COLORS  # noqa: E402,F401
 import swiftascmaps  # noqa: F401 — registers swift.* cmaps
+from _palette import MODEL_COLORS  # noqa: F401
 
-RAW_CSV = (Path(__file__).resolve().parent.parent
-           / "tables" / "raw" / "supportset_ablation_raw.csv")
+RAW_CSV = (
+    Path(__file__).resolve().parent.parent
+    / "tables"
+    / "raw"
+    / "supportset_ablation_raw.csv"
+)
 
 # Map raw "dataset" → display label
 DATASET_LABELS = {
@@ -26,8 +29,12 @@ DATASET_LABELS = {
     "replogle_rpe1_essential_unfiltered": "RPE1 Essential",
 }
 # Map raw "backend" (uppercased token from old dump) → display
-BACKEND_LABELS = {"TABICL": "TabICL", "TABPFN": "TabPFN",
-                  "TabICL": "TabICL", "TabPFN": "TabPFN"}
+BACKEND_LABELS = {
+    "TABICL": "TabICL",
+    "TABPFN": "TabPFN",
+    "TabICL": "TabICL",
+    "TabPFN": "TabPFN",
+}
 
 METRICS = [
     ("paper_relative_mse_top20_de", "Rel.~MSE (top-20 DE)", "min"),
@@ -107,8 +114,13 @@ def make_figure(agg: pd.DataFrame, out_dir: Path) -> None:
                     s["pct_train"],
                     s[f"{metric_to_plot[0]}_mean"],
                     yerr=s[f"{metric_to_plot[0]}_sem"],
-                    marker=marker, color=color, linewidth=2, markersize=7,
-                    capsize=3, label=label, zorder=3,
+                    marker=marker,
+                    color=color,
+                    linewidth=2,
+                    markersize=7,
+                    capsize=3,
+                    label=label,
+                    zorder=3,
                 )
             ax.set_xticks([0.25, 0.5, 0.75, 1.0])
             ax.set_xticklabels(["25\\%", "50\\%", "75\\%", "100\\%"])
@@ -151,9 +163,14 @@ def make_table(agg: pd.DataFrame, out_path: Path) -> None:
                         sem = r["paper_cosine_top20_de_sem"].values[0]
                         vals.append(f"{m:.3f}\\tiny{{$\\pm${sem:.3f}}}")
                 rows.append(
-                    f"{dataset} & {int(pct*100)}\\% & " + " & ".join(vals) + " & "
-                    + (f"{sub_full['paper_cosine_top20_de_mean'].values[0]:.3f}"
-                       if not sub_full.empty else "---")
+                    f"{dataset} & {int(pct * 100)}\\% & "
+                    + " & ".join(vals)
+                    + " & "
+                    + (
+                        f"{sub_full['paper_cosine_top20_de_mean'].values[0]:.3f}"
+                        if not sub_full.empty
+                        else "---"
+                    )
                     + " \\\\"
                 )
 

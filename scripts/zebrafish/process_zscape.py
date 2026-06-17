@@ -115,11 +115,11 @@ def _map_target_to_embedding(target, gene_emb_lookup):
         available = [g for g in components if g in gene_emb_lookup.index]
         missing = [g for g in components if g not in gene_emb_lookup.index]
         if missing:
-            print(f"  Note: {missing} not in gene list for '{target}', using {available}")
-        if available:
-            return np.mean(
-                [gene_emb_lookup.loc[g].values for g in available], axis=0
+            print(
+                f"  Note: {missing} not in gene list for '{target}', using {available}"
             )
+        if available:
+            return np.mean([gene_emb_lookup.loc[g].values for g in available], axis=0)
         print(f"  WARNING: no component genes found for '{target}'")
         return np.zeros(n_comp)
 
@@ -143,10 +143,10 @@ def main():
     adata.obs["gene_target"] = pd.Categorical(gt)
 
     # --- Drop rare (cell_type, timepoint) pairs ---
-    print(f"Filtering (cell_type, timepoint) pairs with <= {MIN_CELLS_PER_CT_TP} cells...")
-    pair_counts = (
-        adata.obs.groupby([CELL_TYPE_COL, "timepoint"], observed=True).size()
+    print(
+        f"Filtering (cell_type, timepoint) pairs with <= {MIN_CELLS_PER_CT_TP} cells..."
     )
+    pair_counts = adata.obs.groupby([CELL_TYPE_COL, "timepoint"], observed=True).size()
     valid_pairs = pair_counts[pair_counts > MIN_CELLS_PER_CT_TP].index
     pair_idx = pd.MultiIndex.from_arrays(
         [adata.obs[CELL_TYPE_COL], adata.obs["timepoint"]]
@@ -165,7 +165,9 @@ def main():
     print("Computing cell type proportions per embryo...")
     obs = adata.obs
     ct_counts = (
-        obs.groupby(["embryo", CELL_TYPE_COL], observed=True).size().unstack(fill_value=0)
+        obs.groupby(["embryo", CELL_TYPE_COL], observed=True)
+        .size()
+        .unstack(fill_value=0)
     )
     ct_props = ct_counts.div(ct_counts.sum(axis=1), axis=0)
     cell_types = sorted(ct_props.columns.tolist())
@@ -259,7 +261,9 @@ def main():
     print(f"  SVD explained variance: {svd.explained_variance_ratio_.sum():.3f}")
 
     gene_emb_all = StandardScaler().fit_transform(gene_emb_all)
-    gene_emb_lookup = pd.DataFrame(gene_emb_all, index=gene_names, columns=range(n_comp))
+    gene_emb_lookup = pd.DataFrame(
+        gene_emb_all, index=gene_names, columns=range(n_comp)
+    )
 
     del ctrl, ctrl_hvg, X_t, gene_emb_all
     gc.collect()
@@ -314,7 +318,9 @@ def main():
     props_df["iv1"] = props_df["gene_target"].apply(
         lambda g: "negative_gene" if g == "control" else g
     )
-    cond_props = props_df.groupby(["iv1", "timepoint"], observed=True)[cell_types].mean()
+    cond_props = props_df.groupby(["iv1", "timepoint"], observed=True)[
+        cell_types
+    ].mean()
 
     rows = []
     for (iv1, tp), means in cond_props.iterrows():

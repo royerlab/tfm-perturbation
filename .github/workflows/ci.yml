@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff==0.15.17
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # hatch-vcs needs full history/tags for the version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      # Install the package without the heavy ML stack: the CLI test only needs
+      # the package import + pytest. The full test suite (PRESAGE / TabICL /
+      # nb_cellmatch) requires torch/scanpy/tabicl and is run outside CI.
+      - run: pip install -e . --no-deps
+      - run: pip install pytest
+      - run: pytest tests/test_cli.py -v

@@ -11,7 +11,7 @@ def _load_presage_model_cls():
     module_path = (
         Path(__file__).resolve().parents[1]
         / "src"
-        / "ops_multi_modal"
+        / "pfn_perturbation"
         / "models"
         / "transcriptomics"
         / "presage.py"
@@ -100,10 +100,11 @@ def test_local_scperturbdata_pseudobulk_subtracts_ntc_mean():
     )
     assert len(dataset) == 2
     by_pert = {
-        key: dataset.X[idx]
-        for idx, key in enumerate(dataset.perturb_keys.tolist())
+        key: dataset.X[idx] for idx, key in enumerate(dataset.perturb_keys.tolist())
     }
-    np.testing.assert_allclose(by_pert["GENE1"], np.array([4.0, 5.0, 6.0], dtype=np.float32))
+    np.testing.assert_allclose(
+        by_pert["GENE1"], np.array([4.0, 5.0, 6.0], dtype=np.float32)
+    )
     np.testing.assert_allclose(
         by_pert["GENE2"], np.array([0.0, -2.0, -3.0], dtype=np.float32)
     )

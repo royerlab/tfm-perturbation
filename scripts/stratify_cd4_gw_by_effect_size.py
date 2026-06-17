@@ -143,18 +143,22 @@ def stratified_metrics(
 
 def main():
     for donor_label, dataset in DONORS.items():
-        print(f"\n{'='*80}")
+        print(f"\n{'=' * 80}")
         print(f"  DONOR {donor_label.upper()} ({dataset})")
-        print(f"{'='*80}")
+        print(f"{'=' * 80}")
 
         adata = load_data(dataset)
-        logfc_df, ctrl_mean = compute_logfc(adata)
+        logfc_df, _ctrl_mean = compute_logfc(adata)
         es = effect_size(logfc_df)
 
         # Effect size distribution
-        print(f"\nEffect size distribution (L2 norm of logFC, {len(es)} perturbations):")
-        print(f"  mean={es.mean():.4f}  std={es.std():.4f}  "
-              f"median={es.median():.4f}  max={es.max():.4f}")
+        print(
+            f"\nEffect size distribution (L2 norm of logFC, {len(es)} perturbations):"
+        )
+        print(
+            f"  mean={es.mean():.4f}  std={es.std():.4f}  "
+            f"median={es.median():.4f}  max={es.max():.4f}"
+        )
         for q in [0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.99]:
             print(f"  {q:.0%} percentile: {es.quantile(q):.4f}")
 
@@ -165,10 +169,14 @@ def main():
             test_perts = [p for p in split["test"] if p in logfc_df.index]
 
             if fold == 0:
-                print(f"\nFold 0: {len(train_perts)} train, {len(test_perts)} test perturbations")
+                print(
+                    f"\nFold 0: {len(train_perts)} train, {len(test_perts)} test perturbations"
+                )
                 test_es = es[test_perts]
-                print(f"Test set effect size: mean={test_es.mean():.4f} "
-                      f"median={test_es.median():.4f} max={test_es.max():.4f}")
+                print(
+                    f"Test set effect size: mean={test_es.mean():.4f} "
+                    f"median={test_es.median():.4f} max={test_es.max():.4f}"
+                )
 
             # --- Mean Baseline: predict training mean for all test perts ---
             train_mean = logfc_df.loc[train_perts].mean(axis=0)
@@ -231,13 +239,13 @@ def main():
 
         # Key question: what fraction of signal lives in top 10%?
         print("\n--- Signal concentration ---")
-        for q_label, q_lo, q_hi in zip(
-            QUANTILE_LABELS, QUANTILES[:-1], QUANTILES[1:]
-        ):
+        for q_label, q_lo, q_hi in zip(QUANTILE_LABELS, QUANTILES[:-1], QUANTILES[1:]):
             mask = (es >= es.quantile(q_lo)) & (es <= es.quantile(q_hi))
             frac_signal = float((es[mask] ** 2).sum() / (es**2).sum())
-            print(f"  {q_label}: {mask.sum()} perts, "
-                  f"{frac_signal:.1%} of total signal (sum of squared L2 norms)")
+            print(
+                f"  {q_label}: {mask.sum()} perts, "
+                f"{frac_signal:.1%} of total signal (sum of squared L2 norms)"
+            )
 
 
 if __name__ == "__main__":

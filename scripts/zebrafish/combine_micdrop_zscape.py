@@ -24,13 +24,16 @@ DEFAULT_MICDROP = Path(
 DEFAULT_ZSCAPE = Path(
     "/hpc/projects/icd.fast.ops/multpert/zscape/zscape_perturb_full.h5ad"
 )
-DEFAULT_OUT = Path(
-    "/hpc/projects/icd.fast.ops/multpert/micdrop_zscape_joint.h5ad"
-)
+DEFAULT_OUT = Path("/hpc/projects/icd.fast.ops/multpert/micdrop_zscape_joint.h5ad")
 
 # Mirrors scripts/zebrafish/process_zscape.py
 ZSCAPE_CONTROLS = {
-    "ctrl-inj", "ctrl-hgfa", "ctrl-mafba", "ctrl-met", "ctrl-noto", "ctrl-tbx16",
+    "ctrl-inj",
+    "ctrl-hgfa",
+    "ctrl-mafba",
+    "ctrl-met",
+    "ctrl-noto",
+    "ctrl-tbx16",
 }
 ZSCAPE_MUTS = {
     "hgfa-mut": "hgfa",
@@ -41,11 +44,20 @@ ZSCAPE_MUTS = {
 }
 
 OBS_KEEP_MICDROP = [
-    "perturbation", "timepoint", "dataset", "tissue",
-    "curated_cell_type2", "class", "feature_call",
+    "perturbation",
+    "timepoint",
+    "dataset",
+    "tissue",
+    "curated_cell_type2",
+    "class",
+    "feature_call",
 ]
 OBS_KEEP_ZSCAPE = [
-    "perturbation", "timepoint", "dataset", "tissue", "gene_target",
+    "perturbation",
+    "timepoint",
+    "dataset",
+    "tissue",
+    "gene_target",
 ]
 
 # Harmonized tissue vocabulary — used for both datasets.
@@ -145,7 +157,8 @@ ZSCAPE_TO_TISSUE = {
     "CNS/Neural crest": "CNS",
     "Peripheral Nervous System": "CNS",  # zebrafish PNS neurons cluster with CNS broadly
     "Cranial NC": "Mesenchyme",  # cranial neural crest → mesenchyme lineage at 24+ hpf
-    "Eye": "Eye", "Retina": "Eye",
+    "Eye": "Eye",
+    "Retina": "Eye",
     "Epidermis": "Epidermis",
     "Pharynx": "Epidermis",
     "Pharyngeal Arch": "Mesenchyme",
@@ -160,7 +173,8 @@ ZSCAPE_TO_TISSUE = {
     "Kidney": "Kidney",
     "Endocrine": "Endocrine",
     "Pancreas": "Endocrine",
-    "Notochord": "Notochord", "Hypochord": "Notochord",
+    "Notochord": "Notochord",
+    "Hypochord": "Notochord",
     "Cranial Muscle (Late)": "Muscle",
     "Paraxial Mesoderm": "Paraxial mesoderm",
     "Head Mesoderm": "Mesenchyme",
@@ -187,8 +201,10 @@ def load_micdrop(path: Path) -> ad.AnnData:
     cct_raw = adata.obs["curated_cell_type2"]
     cct = cct_raw.astype(str)
     has_label = cct_raw.notna() & ~cct.isin({"nan", "NA", ""})
-    print(f"  keeping {int(has_label.sum())} cells with curated cell-type label "
-          f"(dropping {int((~has_label).sum())} without)")
+    print(
+        f"  keeping {int(has_label.sum())} cells with curated cell-type label "
+        f"(dropping {int((~has_label).sum())} without)"
+    )
     adata = adata[has_label.values].copy()
 
     fc = adata.obs["feature_call"].astype(str)
@@ -317,15 +333,20 @@ def main() -> None:
 
     target_mask = joint.var_names.isin(present)
     joint.var["feature_selected"] = hvg_mask | target_mask
-    print(f"feature_selected: {int(joint.var['feature_selected'].sum())} genes "
-          f"(HVG ∪ targets, out of {joint.n_vars} shared)")
+    print(
+        f"feature_selected: {int(joint.var['feature_selected'].sum())} genes "
+        f"(HVG ∪ targets, out of {joint.n_vars} shared)"
+    )
 
     not_other = joint.obs["tissue"].astype(str) != "Other"
     n_drop = int((~not_other).sum())
     print(f"Dropping {n_drop} cells with tissue == 'Other' before write")
     joint = joint[not_other.values].copy()
-    joint.obs["tissue"] = joint.obs["tissue"].cat.remove_unused_categories() \
-        if hasattr(joint.obs["tissue"], "cat") else joint.obs["tissue"]
+    joint.obs["tissue"] = (
+        joint.obs["tissue"].cat.remove_unused_categories()
+        if hasattr(joint.obs["tissue"], "cat")
+        else joint.obs["tissue"]
+    )
 
     print(joint.obs["perturbation"].value_counts().head(10))
     print("Timepoints:", joint.obs["timepoint"].value_counts().to_dict())

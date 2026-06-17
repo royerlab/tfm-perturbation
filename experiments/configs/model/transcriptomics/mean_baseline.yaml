@@ -1,4 +1,4 @@
-_target_: ops_multi_modal.models.transcriptomics.nonparametric_baselines.MeanBaselineModel
+_target_: pfn_perturbation.models.transcriptomics.nonparametric_baselines.MeanBaselineModel
 modality: transcriptomics
 
 # Data/split wiring

@@ -36,9 +36,10 @@ OUT_DIR = Path(__file__).resolve().parent.parent / "tables" / "raw"
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
+
 def parse_yaml_keys(yaml_path: Path, keys: Iterable[str]) -> dict[str, str]:
     """Cheap YAML scrape — read top-level scalar keys without loading PyYAML."""
-    targets = {k: None for k in keys}
+    targets = dict.fromkeys(keys)
     if not yaml_path.exists():
         return targets
     with open(yaml_path) as f:
@@ -106,6 +107,7 @@ PSEUDOBULK_DATASETS = [
 
 # ── pseudobulk (perturbseq features) ────────────────────────────────────────
 
+
 def dump_pseudobulk_perturbseq() -> None:
     """Pseudobulk results for each model, Perturb-seq features only.
 
@@ -125,22 +127,34 @@ def dump_pseudobulk_perturbseq() -> None:
     sources = {
         "Mean Baseline": (
             RESULTS_BASE / "mean-bootstrap-presage-perturbseq",
-            "mean_baseline_", "meanbaselinemodel_test_metrics.json"),
+            "mean_baseline_",
+            "meanbaselinemodel_test_metrics.json",
+        ),
         "Bootstrap": (
             RESULTS_BASE / "mean-bootstrap-presage-perturbseq",
-            "bootstrap_error_", "bootstraperrormodel_test_metrics.json"),
+            "bootstrap_error_",
+            "bootstraperrormodel_test_metrics.json",
+        ),
         "CatBoost": (
             RESULTS_BASE / "catboost_topmodalities",
-            "catboost_topmod_", "catboost_multiview_test_metrics.json"),
+            "catboost_topmod_",
+            "catboost_multiview_test_metrics.json",
+        ),
         "PRESAGE": (
             RESULTS_BASE / "presage_reproducible_perturbseq",
-            "presage_", "presage_test_metrics.json"),
+            "presage_",
+            "presage_test_metrics.json",
+        ),
         "TabICL": (
             RESULTS_BASE / "tabicl-presage-perturb-seq",
-            "tabicl_multiview_", "tabicl_multiview_test_metrics.json"),
+            "tabicl_multiview_",
+            "tabicl_multiview_test_metrics.json",
+        ),
         "TabPFN": (
             RESULTS_BASE / "tabicl-presage-perturb-seq",
-            "tabpfn_multiview_", "tabicl_multiview_test_metrics.json"),
+            "tabpfn_multiview_",
+            "tabicl_multiview_test_metrics.json",
+        ),
     }
     aliases = {
         "k562_essential": "replogle_k562_essential_unfiltered",
@@ -157,31 +171,35 @@ def dump_pseudobulk_perturbseq() -> None:
             stem = run_dir.name.split(",")[0]
             if not stem.startswith(prefix):
                 continue
-            tail = stem[len(prefix):].removesuffix("_perturbseq")
+            tail = stem[len(prefix) :].removesuffix("_perturbseq")
             ds = aliases.get(tail, tail)
             if ds not in PSEUDOBULK_DATASETS:
                 continue
-            cfg = parse_yaml_keys(run_dir / "wandb_hydra_config_resolved.yaml",
-                                  ["split_id"])
+            cfg = parse_yaml_keys(
+                run_dir / "wandb_hydra_config_resolved.yaml", ["split_id"]
+            )
             m = load_metrics(run_dir, jname)
             if m is None:
                 continue
-            rows.append({
-                "model": model,
-                "dataset": ds,
-                "fold": cfg["split_id"],
-                "run_dir": run_dir.name,
-                **{k: m.get(k) for k in PAPER_METRICS},
-            })
+            rows.append(
+                {
+                    "model": model,
+                    "dataset": ds,
+                    "fold": cfg["split_id"],
+                    "run_dir": run_dir.name,
+                    **{k: m.get(k) for k in PAPER_METRICS},
+                }
+            )
 
     # scGPT / scLAMBDA: hardcoded records in make_pseudobulk_boxplots.py.
     # Import them in-process so this script remains the single source of truth
     # without copy-pasting 50 dicts.
     try:
         import importlib.util
+
         spec = importlib.util.spec_from_file_location(
-            "_make_boxplots",
-            Path(__file__).parent / "make_pseudobulk_boxplots.py")
+            "_make_boxplots", Path(__file__).parent / "make_pseudobulk_boxplots.py"
+        )
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         for r in getattr(mod, "SCGPT_SCLAMBDA_RECORDS", []):
@@ -194,14 +212,18 @@ def dump_pseudobulk_perturbseq() -> None:
             for k in PAPER_METRICS:
                 rec[k] = r.get(k, "")
             rows.append(rec)
-    except Exception as e:  # noqa: BLE001
+    except Exception as e:
         print(f"  [warn] failed to import scGPT/scLAMBDA inline records: {e}")
 
-    write_csv(OUT_DIR / "pseudobulk_perturbseq_raw.csv", rows,
-              ["model", "dataset", "fold", "run_dir"] + PAPER_METRICS)
+    write_csv(
+        OUT_DIR / "pseudobulk_perturbseq_raw.csv",
+        rows,
+        ["model", "dataset", "fold", "run_dir", *PAPER_METRICS],
+    )
 
 
 # ── pseudobulk (multi-modal features) ───────────────────────────────────────
+
 
 def dump_pseudobulk_multimodal() -> None:
     """Multi-modal sources, mirroring MULTIMODAL_SOURCES in
@@ -211,22 +233,34 @@ def dump_pseudobulk_multimodal() -> None:
     sources = {
         "Mean Baseline": (
             RESULTS_BASE / "mean-bootstrap-presage-perturbseq",
-            "mean_baseline_", "meanbaselinemodel_test_metrics.json"),
+            "mean_baseline_",
+            "meanbaselinemodel_test_metrics.json",
+        ),
         "Bootstrap": (
             RESULTS_BASE / "mean-bootstrap-presage-perturbseq",
-            "bootstrap_error_", "bootstraperrormodel_test_metrics.json"),
+            "bootstrap_error_",
+            "bootstraperrormodel_test_metrics.json",
+        ),
         "CatBoost": (
             RESULTS_BASE / "catboost_topmodalities",
-            "catboost_topmod_", "catboost_multiview_test_metrics.json"),
+            "catboost_topmod_",
+            "catboost_multiview_test_metrics.json",
+        ),
         "PRESAGE": (
             RESULTS_BASE / "presage_reproducible5",
-            "presage_", "presage_test_metrics.json"),
+            "presage_",
+            "presage_test_metrics.json",
+        ),
         "TabICL": (
             RESULTS_BASE / "tabicl_best_recipes",
-            "tabicl_multiview_", "tabicl_multiview_test_metrics.json"),
+            "tabicl_multiview_",
+            "tabicl_multiview_test_metrics.json",
+        ),
         "TabPFN": (
             RESULTS_BASE / "presage_final",
-            "tabpfn_multiview_", "tabicl_multiview_test_metrics.json"),
+            "tabpfn_multiview_",
+            "tabicl_multiview_test_metrics.json",
+        ),
     }
     aliases = {
         "k562_essential": "replogle_k562_essential_unfiltered",
@@ -243,27 +277,34 @@ def dump_pseudobulk_multimodal() -> None:
             stem = run_dir.name.split(",")[0]
             if not stem.startswith(prefix):
                 continue
-            tail = stem[len(prefix):].removesuffix("_perturbseq")
+            tail = stem[len(prefix) :].removesuffix("_perturbseq")
             ds = aliases.get(tail, tail)
             if ds not in PSEUDOBULK_DATASETS:
                 continue
-            cfg = parse_yaml_keys(run_dir / "wandb_hydra_config_resolved.yaml",
-                                  ["split_id"])
+            cfg = parse_yaml_keys(
+                run_dir / "wandb_hydra_config_resolved.yaml", ["split_id"]
+            )
             m = load_metrics(run_dir, jname)
             if m is None:
                 continue
-            rows.append({
-                "model": model,
-                "dataset": ds,
-                "fold": cfg["split_id"],
-                "run_dir": run_dir.name,
-                **{k: m.get(k) for k in PAPER_METRICS},
-            })
-    write_csv(OUT_DIR / "pseudobulk_multimodal_raw.csv", rows,
-              ["model", "dataset", "fold", "run_dir"] + PAPER_METRICS)
+            rows.append(
+                {
+                    "model": model,
+                    "dataset": ds,
+                    "fold": cfg["split_id"],
+                    "run_dir": run_dir.name,
+                    **{k: m.get(k) for k in PAPER_METRICS},
+                }
+            )
+    write_csv(
+        OUT_DIR / "pseudobulk_multimodal_raw.csv",
+        rows,
+        ["model", "dataset", "fold", "run_dir", *PAPER_METRICS],
+    )
 
 
 # ── pct_train sweep (Figure 5) ───────────────────────────────────────────────
+
 
 def dump_pct_train_sweep() -> None:
     sweep = RESULTS_BASE / "pct_train_sweep"
@@ -296,8 +337,10 @@ def dump_pct_train_sweep() -> None:
                     break
             if model is None:
                 continue
-            cfg = parse_yaml_keys(d / "wandb_hydra_config_resolved.yaml",
-                                  ["pct_train", "split_id", "dataset"])
+            cfg = parse_yaml_keys(
+                d / "wandb_hydra_config_resolved.yaml",
+                ["pct_train", "split_id", "dataset"],
+            )
             ds_raw = cfg.get("dataset")
             if ds_raw is None:
                 # for catboost short-name, derive from stem
@@ -316,35 +359,56 @@ def dump_pct_train_sweep() -> None:
             m = load_metrics(d, jname)
             if m is None:
                 continue
-            rs.append({
-                "model": model,
-                "dataset": ds,
-                "fold": split,
-                "pct_train": pct,
-                "source_dir": str(base.relative_to(RESULTS_BASE)),
-                "run_dir": d.name,
-                **{k: m.get(k) for k in PAPER_METRICS},
-            })
+            rs.append(
+                {
+                    "model": model,
+                    "dataset": ds,
+                    "fold": split,
+                    "pct_train": pct,
+                    "source_dir": str(base.relative_to(RESULTS_BASE)),
+                    "run_dir": d.name,
+                    **{k: m.get(k) for k in PAPER_METRICS},
+                }
+            )
         return rs
 
     rows = collect(sweep) + collect(final, fixed_pct=1.0)
-    write_csv(OUT_DIR / "pct_train_sweep_raw.csv", rows,
-              ["model", "dataset", "fold", "pct_train", "source_dir", "run_dir"]
-              + PAPER_METRICS)
+    write_csv(
+        OUT_DIR / "pct_train_sweep_raw.csv",
+        rows,
+        [
+            "model",
+            "dataset",
+            "fold",
+            "pct_train",
+            "source_dir",
+            "run_dir",
+            *PAPER_METRICS,
+        ],
+    )
 
 
 # ── CD4 GW (pooled variant) ──────────────────────────────────────────────────
 
+
 def dump_cd4_gw() -> None:
     base = RESULTS_BASE / "cd4_gw_final_filter_pooled"
     sources = [
-        ("Mean Baseline", "mean_baseline_cd4_gw_d", "meanbaselinemodel_test_metrics.json"),
-        ("CatBoost",      "catboost_topmod_cd4_gw_d", "catboost_multiview_test_metrics.json"),
-        ("PRESAGE",       "presage_cd4_gw_d", "presage_test_metrics.json"),
-        ("scGPT",         "scgpt_cd4_gw_d", "scgpt_test_metrics.json"),
-        ("scLAMBDA",      "sclambda_cd4_gw_d", "sclambda_test_metrics.json"),
-        ("TabICL",        "tabicl_multiview_cd4_gw_d", "tabicl_multiview_test_metrics.json"),
-        ("TabPFN",        "tabpfn_multiview_cd4_gw_d", "tabicl_multiview_test_metrics.json"),
+        (
+            "Mean Baseline",
+            "mean_baseline_cd4_gw_d",
+            "meanbaselinemodel_test_metrics.json",
+        ),
+        (
+            "CatBoost",
+            "catboost_topmod_cd4_gw_d",
+            "catboost_multiview_test_metrics.json",
+        ),
+        ("PRESAGE", "presage_cd4_gw_d", "presage_test_metrics.json"),
+        ("scGPT", "scgpt_cd4_gw_d", "scgpt_test_metrics.json"),
+        ("scLAMBDA", "sclambda_cd4_gw_d", "sclambda_test_metrics.json"),
+        ("TabICL", "tabicl_multiview_cd4_gw_d", "tabicl_multiview_test_metrics.json"),
+        ("TabPFN", "tabpfn_multiview_cd4_gw_d", "tabicl_multiview_test_metrics.json"),
     ]
     rows = []
     for model, prefix, jname in sources:
@@ -358,23 +422,28 @@ def dump_cd4_gw() -> None:
             if mtch is None:
                 continue
             donor = f"D{mtch.group(1)}"
-            cfg = parse_yaml_keys(d / "wandb_hydra_config_resolved.yaml",
-                                  ["split_id"])
+            cfg = parse_yaml_keys(d / "wandb_hydra_config_resolved.yaml", ["split_id"])
             m = load_metrics(d, jname)
             if m is None:
                 continue
-            rows.append({
-                "model": model,
-                "donor": donor,
-                "fold": cfg["split_id"],
-                "run_dir": d.name,
-                **{k: m.get(k) for k in PAPER_METRICS},
-            })
-    write_csv(OUT_DIR / "cd4_gw_raw.csv", rows,
-              ["model", "donor", "fold", "run_dir"] + PAPER_METRICS)
+            rows.append(
+                {
+                    "model": model,
+                    "donor": donor,
+                    "fold": cfg["split_id"],
+                    "run_dir": d.name,
+                    **{k: m.get(k) for k in PAPER_METRICS},
+                }
+            )
+    write_csv(
+        OUT_DIR / "cd4_gw_raw.csv",
+        rows,
+        ["model", "donor", "fold", "run_dir", *PAPER_METRICS],
+    )
 
 
 # ── CD4 GW DE-stats (older D1 variant) ───────────────────────────────────────
+
 
 def dump_cd4_gw_destats() -> None:
     base = RESULTS_BASE / "cd4gw_d1_destats"
@@ -385,8 +454,7 @@ def dump_cd4_gw_destats() -> None:
         if not d.is_dir():
             continue
         stem = d.name.split(",")[0]
-        cfg = parse_yaml_keys(d / "wandb_hydra_config_resolved.yaml",
-                              ["split_id"])
+        cfg = parse_yaml_keys(d / "wandb_hydra_config_resolved.yaml", ["split_id"])
         # find any test metrics json
         logs_dir = d / "logs"
         m = None
@@ -399,18 +467,24 @@ def dump_cd4_gw_destats() -> None:
                     break
         if m is None:
             continue
-        rows.append({
-            "config_stem": stem,
-            "fold": cfg["split_id"],
-            "metrics_json": json_name,
-            "run_dir": d.name,
-            **{k: m.get(k) for k in PAPER_METRICS},
-        })
-    write_csv(OUT_DIR / "cd4_gw_destats_raw.csv", rows,
-              ["config_stem", "fold", "metrics_json", "run_dir"] + PAPER_METRICS)
+        rows.append(
+            {
+                "config_stem": stem,
+                "fold": cfg["split_id"],
+                "metrics_json": json_name,
+                "run_dir": d.name,
+                **{k: m.get(k) for k in PAPER_METRICS},
+            }
+        )
+    write_csv(
+        OUT_DIR / "cd4_gw_destats_raw.csv",
+        rows,
+        ["config_stem", "fold", "metrics_json", "run_dir", *PAPER_METRICS],
+    )
 
 
 # ── zscape (per-timepoint holdout) ───────────────────────────────────────────
+
 
 def dump_zscape() -> None:
     """Three CSVs:
@@ -459,16 +533,18 @@ def dump_zscape() -> None:
                     with open(summary_csv) as f:
                         reader = csv.DictReader(f)
                         for r in reader:
-                            summary_rows.append({
-                                "model": label,
-                                "fold": fold,
-                                "timepoint_held_out": tp,
-                                "metric": r.get("metric"),
-                                "mean": r.get("mean"),
-                                "std": r.get("std"),
-                                "median": r.get("median"),
-                                "n_conditions": r.get("n_conditions"),
-                            })
+                            summary_rows.append(
+                                {
+                                    "model": label,
+                                    "fold": fold,
+                                    "timepoint_held_out": tp,
+                                    "metric": r.get("metric"),
+                                    "mean": r.get("mean"),
+                                    "std": r.get("std"),
+                                    "median": r.get("median"),
+                                    "n_conditions": r.get("n_conditions"),
+                                }
+                            )
                 except OSError:
                     pass
             cond_csv = fold_dir / "metrics_per_condition.csv"
@@ -477,25 +553,50 @@ def dump_zscape() -> None:
                     with open(cond_csv) as f:
                         reader = csv.DictReader(f)
                         for r in reader:
-                            cond_rows.append({
-                                "model": label,
-                                "fold": fold,
-                                "timepoint_held_out": tp,
-                                "perturbation": r.get("iv1"),
-                                "phenotype": r.get("phenotype"),
-                                "spearman": r.get("spearman"),
-                                "spearman_pval": r.get("spearman_pval"),
-                                "r2": r.get("r2"),
-                                "n_cell_types": r.get("n_cell_types"),
-                            })
+                            cond_rows.append(
+                                {
+                                    "model": label,
+                                    "fold": fold,
+                                    "timepoint_held_out": tp,
+                                    "perturbation": r.get("iv1"),
+                                    "phenotype": r.get("phenotype"),
+                                    "spearman": r.get("spearman"),
+                                    "spearman_pval": r.get("spearman_pval"),
+                                    "r2": r.get("r2"),
+                                    "n_cell_types": r.get("n_cell_types"),
+                                }
+                            )
                 except OSError:
                     pass
-    write_csv(OUT_DIR / "zscape_raw.csv", summary_rows,
-              ["model", "fold", "timepoint_held_out", "metric",
-               "mean", "std", "median", "n_conditions"])
-    write_csv(OUT_DIR / "zscape_per_condition_raw.csv", cond_rows,
-              ["model", "fold", "timepoint_held_out", "perturbation",
-               "phenotype", "spearman", "spearman_pval", "r2", "n_cell_types"])
+    write_csv(
+        OUT_DIR / "zscape_raw.csv",
+        summary_rows,
+        [
+            "model",
+            "fold",
+            "timepoint_held_out",
+            "metric",
+            "mean",
+            "std",
+            "median",
+            "n_conditions",
+        ],
+    )
+    write_csv(
+        OUT_DIR / "zscape_per_condition_raw.csv",
+        cond_rows,
+        [
+            "model",
+            "fold",
+            "timepoint_held_out",
+            "perturbation",
+            "phenotype",
+            "spearman",
+            "spearman_pval",
+            "r2",
+            "n_cell_types",
+        ],
+    )
 
     # Compute per-(model, fold) mean Pearson from predictions.csv —
     # not present in metrics_summary.csv but required by Fig 3.
@@ -527,7 +628,8 @@ def dump_zscape() -> None:
                 for r in reader:
                     key = (r.get("iv1") or "", r.get("phenotype") or "")
                     try:
-                        v = float(r["value"]); p = float(r["pred"])
+                        v = float(r["value"])
+                        p = float(r["pred"])
                     except (TypeError, ValueError, KeyError):
                         continue
                     bucket = groups.setdefault(key, ([], []))
@@ -537,31 +639,45 @@ def dump_zscape() -> None:
             for true_v, pred_v in groups.values():
                 if len(true_v) < 2:
                     continue
-                a = _np.asarray(true_v); b = _np.asarray(pred_v)
+                a = _np.asarray(true_v)
+                b = _np.asarray(pred_v)
                 if _np.var(a) == 0 or _np.var(b) == 0:
                     continue
                 pearsons.append(float(_pearsonr(a, b)[0]))
             if pearsons:
                 arr = _np.asarray(pearsons)
-                pearson_rows.append({
-                    "model": label, "fold": fold,
-                    "timepoint_held_out": tp,
-                    "pearson_mean": float(arr.mean()),
-                    "pearson_std": float(arr.std(ddof=1)) if len(arr) > 1 else 0.0,
-                    "n_conditions": len(arr),
-                })
-    write_csv(OUT_DIR / "zscape_per_fold_pearson_raw.csv", pearson_rows,
-              ["model", "fold", "timepoint_held_out",
-               "pearson_mean", "pearson_std", "n_conditions"])
+                pearson_rows.append(
+                    {
+                        "model": label,
+                        "fold": fold,
+                        "timepoint_held_out": tp,
+                        "pearson_mean": float(arr.mean()),
+                        "pearson_std": float(arr.std(ddof=1)) if len(arr) > 1 else 0.0,
+                        "n_conditions": len(arr),
+                    }
+                )
+    write_csv(
+        OUT_DIR / "zscape_per_fold_pearson_raw.csv",
+        pearson_rows,
+        [
+            "model",
+            "fold",
+            "timepoint_held_out",
+            "pearson_mean",
+            "pearson_std",
+            "n_conditions",
+        ],
+    )
 
 
 # ── support-set ablation (random vs fps) ─────────────────────────────────────
 
+
 def dump_supportset() -> None:
     sources = [
-        ("random",    RESULTS_BASE / "tfm_supportset_random"),
+        ("random", RESULTS_BASE / "tfm_supportset_random"),
         ("fps_effect", RESULTS_BASE / "tfm_supportset_fps"),
-        ("baseline",  RESULTS_BASE / "presage_final_perturbseq"),  # pct=1.0
+        ("baseline", RESULTS_BASE / "presage_final_perturbseq"),  # pct=1.0
     ]
     model_jname = {
         "tabicl": "tabicl_multiview_test_metrics.json",
@@ -582,11 +698,12 @@ def dump_supportset() -> None:
                     break
             if backend is None:
                 continue
-            mtch = re.match(
-                r"(?:tabicl|tabpfn)_multiview_(.+?)(?:_perturbseq)?$", stem)
+            mtch = re.match(r"(?:tabicl|tabpfn)_multiview_(.+?)(?:_perturbseq)?$", stem)
             ds = mtch.group(1) if mtch else None
-            cfg = parse_yaml_keys(d / "wandb_hydra_config_resolved.yaml",
-                                  ["pct_train", "split_id", "train_selection"])
+            cfg = parse_yaml_keys(
+                d / "wandb_hydra_config_resolved.yaml",
+                ["pct_train", "split_id", "train_selection"],
+            )
             m = load_metrics(d, model_jname[backend.lower()])
             if m is None:
                 continue
@@ -595,22 +712,36 @@ def dump_supportset() -> None:
             except (TypeError, ValueError):
                 pct = 1.0
             sel = cfg.get("train_selection") or arm
-            rows.append({
-                "backend": backend,
-                "dataset": ds,
-                "fold": cfg["split_id"],
-                "pct_train": pct,
-                "train_selection": sel,
-                "arm": arm,
-                "run_dir": d.name,
-                **{k: m.get(k) for k in PAPER_METRICS},
-            })
-    write_csv(OUT_DIR / "supportset_ablation_raw.csv", rows,
-              ["backend", "dataset", "fold", "pct_train", "train_selection",
-               "arm", "run_dir"] + PAPER_METRICS)
+            rows.append(
+                {
+                    "backend": backend,
+                    "dataset": ds,
+                    "fold": cfg["split_id"],
+                    "pct_train": pct,
+                    "train_selection": sel,
+                    "arm": arm,
+                    "run_dir": d.name,
+                    **{k: m.get(k) for k in PAPER_METRICS},
+                }
+            )
+    write_csv(
+        OUT_DIR / "supportset_ablation_raw.csv",
+        rows,
+        [
+            "backend",
+            "dataset",
+            "fold",
+            "pct_train",
+            "train_selection",
+            "arm",
+            "run_dir",
+            *PAPER_METRICS,
+        ],
+    )
 
 
 # ── geometry / output decomposition ablation ─────────────────────────────────
+
 
 def dump_geometry_ablation() -> None:
     base = RESULTS_BASE / "tfm_decomp_ablation"
@@ -621,35 +752,51 @@ def dump_geometry_ablation() -> None:
         if not d.is_dir() or d.name.startswith("2026"):
             continue
         stem = d.name.split(",")[0]
-        backend = "TabICL" if stem.startswith("tabicl_multiview") else (
-            "TabPFN" if stem.startswith("tabpfn_multiview") else None)
+        backend = (
+            "TabICL"
+            if stem.startswith("tabicl_multiview")
+            else ("TabPFN" if stem.startswith("tabpfn_multiview") else None)
+        )
         if backend is None:
             continue
-        mtch = re.match(
-            r"(?:tabicl|tabpfn)_multiview_(.+?)_perturbseq$", stem)
+        mtch = re.match(r"(?:tabicl|tabpfn)_multiview_(.+?)_perturbseq$", stem)
         ds = mtch.group(1) if mtch else None
         cfg = parse_yaml_keys(
             d / "wandb_hydra_config_resolved.yaml",
-            ["split_id", "y_decomposition", "geometry_seed"])
+            ["split_id", "y_decomposition", "geometry_seed"],
+        )
         jname = "tabicl_multiview_test_metrics.json"
         m = load_metrics(d, jname)
         if m is None:
             continue
-        rows.append({
-            "backend": backend,
-            "dataset": ds,
-            "fold": cfg["split_id"],
-            "y_decomposition": cfg["y_decomposition"],
-            "geometry_seed": cfg["geometry_seed"],
-            "run_dir": d.name,
-            **{k: m.get(k) for k in PAPER_METRICS},
-        })
-    write_csv(OUT_DIR / "geometry_ablation_raw.csv", rows,
-              ["backend", "dataset", "fold", "y_decomposition",
-               "geometry_seed", "run_dir"] + PAPER_METRICS)
+        rows.append(
+            {
+                "backend": backend,
+                "dataset": ds,
+                "fold": cfg["split_id"],
+                "y_decomposition": cfg["y_decomposition"],
+                "geometry_seed": cfg["geometry_seed"],
+                "run_dir": d.name,
+                **{k: m.get(k) for k in PAPER_METRICS},
+            }
+        )
+    write_csv(
+        OUT_DIR / "geometry_ablation_raw.csv",
+        rows,
+        [
+            "backend",
+            "dataset",
+            "fold",
+            "y_decomposition",
+            "geometry_seed",
+            "run_dir",
+            *PAPER_METRICS,
+        ],
+    )
 
 
 # ── linear-probe results (P1-P4 across reps) ─────────────────────────────────
+
 
 def dump_probe_tfm() -> None:
     base = RESULTS_BASE / "tfm_probe_ablation"
@@ -672,24 +819,27 @@ def dump_probe_tfm() -> None:
         ds = payload.get("dataset")
         fold = payload.get("fold_id")
         for key, val in flat.items():
-            mtch = re.match(
-                r"probe/([^/]+)/([^/]+)/([^/]+)/(.+)$", key)
+            mtch = re.match(r"probe/([^/]+)/([^/]+)/([^/]+)/(.+)$", key)
             if mtch is None:
                 continue
             rep, split, task, metric = mtch.groups()
-            rows.append({
-                "backend": backend,
-                "dataset": ds,
-                "fold": fold,
-                "rep": rep,
-                "split": split,
-                "task": task,
-                "metric": metric,
-                "value": val,
-            })
-    write_csv(OUT_DIR / "probe_tfm_representations_raw.csv", rows,
-              ["backend", "dataset", "fold", "rep", "split", "task",
-               "metric", "value"])
+            rows.append(
+                {
+                    "backend": backend,
+                    "dataset": ds,
+                    "fold": fold,
+                    "rep": rep,
+                    "split": split,
+                    "task": task,
+                    "metric": metric,
+                    "value": val,
+                }
+            )
+    write_csv(
+        OUT_DIR / "probe_tfm_representations_raw.csv",
+        rows,
+        ["backend", "dataset", "fold", "rep", "split", "task", "metric", "value"],
+    )
 
 
 # ── cell-eval (OpenProblems benchmark) ───────────────────────────────────────
@@ -699,15 +849,36 @@ def dump_probe_tfm() -> None:
 # We dump both since they are the canonical raw artefacts for the table.
 
 CELL_EVAL_COLS = [
-    "perturbation", "model", "donor", "cell_type",
-    "pearson_delta", "de_spearman_sig", "de_direction_match",
-    "de_sig_genes_recall", "discrimination_score_cosine",
-    "pearson_edistance", "discrimination_score_l1",
-    "discrimination_score_l2", "clustering_agreement",
-    "overlap_at_50", "overlap_at_100", "overlap_at_200", "overlap_at_500",
-    "precision_at_50", "precision_at_100", "precision_at_200", "precision_at_500",
-    "pr_auc", "roc_auc", "mse", "mae", "mse_delta", "mae_delta",
-    "de_spearman_lfc_sig", "de_nsig_counts_real", "de_nsig_counts_pred",
+    "perturbation",
+    "model",
+    "donor",
+    "cell_type",
+    "pearson_delta",
+    "de_spearman_sig",
+    "de_direction_match",
+    "de_sig_genes_recall",
+    "discrimination_score_cosine",
+    "pearson_edistance",
+    "discrimination_score_l1",
+    "discrimination_score_l2",
+    "clustering_agreement",
+    "overlap_at_50",
+    "overlap_at_100",
+    "overlap_at_200",
+    "overlap_at_500",
+    "precision_at_50",
+    "precision_at_100",
+    "precision_at_200",
+    "precision_at_500",
+    "pr_auc",
+    "roc_auc",
+    "mse",
+    "mae",
+    "mse_delta",
+    "mae_delta",
+    "de_spearman_lfc_sig",
+    "de_nsig_counts_real",
+    "de_nsig_counts_pred",
 ]
 
 
@@ -728,9 +899,11 @@ def dump_cell_eval_2k() -> None:
     ``ot_vs_nn``) read from.
     """
     base = RESULTS_BASE / "openproblems_hvg2k" / "cell_eval"
-    _copy_cell_eval(base / "all_per_drug_results.csv",
-                    "cell_eval_openproblems_perdrug_raw.csv",
-                    CELL_EVAL_COLS)
+    _copy_cell_eval(
+        base / "all_per_drug_results.csv",
+        "cell_eval_openproblems_perdrug_raw.csv",
+        CELL_EVAL_COLS,
+    )
     # all_agg_results.csv has a "statistic" column with rows for count, mean,
     # std, etc. — keep all rows so users can reconstruct mean / SEM cleanly.
     src = base / "all_agg_results.csv"
@@ -742,8 +915,7 @@ def dump_cell_eval_2k() -> None:
                 rows.append(dict(r))
         if rows:
             fieldnames = list(rows[0].keys())
-            write_csv(OUT_DIR / "cell_eval_openproblems_agg_raw.csv",
-                      rows, fieldnames)
+            write_csv(OUT_DIR / "cell_eval_openproblems_agg_raw.csv", rows, fieldnames)
 
 
 def dump_cell_eval_5k() -> None:
@@ -751,9 +923,11 @@ def dump_cell_eval_5k() -> None:
     Note: the dir is named ``openproblems_hvg`` (no ``5k`` suffix).
     """
     base = RESULTS_BASE / "openproblems_hvg" / "cell_eval"
-    _copy_cell_eval(base / "all_per_drug_results.csv",
-                    "cell_eval_hvg5k_perdrug_raw.csv",
-                    CELL_EVAL_COLS)
+    _copy_cell_eval(
+        base / "all_per_drug_results.csv",
+        "cell_eval_hvg5k_perdrug_raw.csv",
+        CELL_EVAL_COLS,
+    )
     src = base / "all_agg_results.csv"
     if src.exists():
         rows = []
@@ -763,8 +937,7 @@ def dump_cell_eval_5k() -> None:
                 rows.append(dict(r))
         if rows:
             fieldnames = list(rows[0].keys())
-            write_csv(OUT_DIR / "cell_eval_hvg5k_agg_raw.csv",
-                      rows, fieldnames)
+            write_csv(OUT_DIR / "cell_eval_hvg5k_agg_raw.csv", rows, fieldnames)
 
 
 def dump_context_sweep() -> None:
@@ -772,9 +945,11 @@ def dump_context_sweep() -> None:
     Source: ``openproblems_hvg/cell_eval_subsample/all_per_drug_results.csv``.
     """
     base = RESULTS_BASE / "openproblems_hvg" / "cell_eval_subsample"
-    _copy_cell_eval(base / "all_per_drug_results.csv",
-                    "context_sweep_perdrug_raw.csv",
-                    CELL_EVAL_COLS)
+    _copy_cell_eval(
+        base / "all_per_drug_results.csv",
+        "context_sweep_perdrug_raw.csv",
+        CELL_EVAL_COLS,
+    )
     src = base / "all_agg_results.csv"
     if src.exists():
         rows = []
@@ -784,8 +959,7 @@ def dump_context_sweep() -> None:
                 rows.append(dict(r))
         if rows:
             fieldnames = list(rows[0].keys())
-            write_csv(OUT_DIR / "context_sweep_agg_raw.csv",
-                      rows, fieldnames)
+            write_csv(OUT_DIR / "context_sweep_agg_raw.csv", rows, fieldnames)
 
 
 # ── CD4 GW DE-stats (legacy) ────────────────────────────────────────────────
@@ -793,6 +967,7 @@ def dump_context_sweep() -> None:
 # tables/cd4_gw_destats_results.tex were aggregated when those runs existed.
 # We write a tombstone CSV documenting the loss so the repo stays self-
 # describing.
+
 
 def dump_cd4_gw_destats_tombstone() -> None:
     base = RESULTS_BASE / "cd4gw_d1_destats"
@@ -806,17 +981,21 @@ def dump_cd4_gw_destats_tombstone() -> None:
         "was removed before this dump was run. The aggregated values\n"
         "shown in paper/tables/cd4_gw_destats_results.tex are the only\n"
         "remaining record. To regenerate raw values, re-launch the\n"
-        "experiments via experiments/scripts/submit_cd4gw_destats_*.sh.\n")
+        "experiments via experiments/scripts/submit_cd4gw_destats_*.sh.\n"
+    )
     print(f"  wrote {note_path.name} (tombstone)")
 
 
-# ── autoresearch TSV figures (decomposition / PCA sweep / modality LOO) ─────
+# ── sweep TSV figures (decomposition / PCA sweep / modality LOO) ────────────
+# Source TSVs are internal experiment logs (not distributed); these dumps skip
+# gracefully when absent. The figure-ready CSVs are checked in under tables/raw/.
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 
-def _filter_tsv_to_csv(tsv_path: Path, mask: callable, out_name: str,
-                       extra_cols: dict | None = None) -> None:
+def _filter_tsv_to_csv(
+    tsv_path: Path, mask: callable, out_name: str, extra_cols: dict | None = None
+) -> None:
     """Filter rows of a TSV by a row-predicate, write a tidy CSV."""
     if not tsv_path.exists():
         print(f"  [skip] {out_name}: source TSV not found: {tsv_path}")
@@ -840,10 +1019,10 @@ def _filter_tsv_to_csv(tsv_path: Path, mask: callable, out_name: str,
 
 def dump_pca_sweep() -> None:
     """Fig `fig:pca_sweep` — output / input PCA dimension sweep.
-    Source: autoresearch/nadig_jurkat_v5/jurkat_v5_results.tsv.
+    Source: internal experiment log (not distributed).
     Rows kept: exp_type in {best3b_ypca, best3b_xpca}.
     """
-    tsv = REPO_ROOT / "autoresearch/nadig_jurkat_v5/jurkat_v5_results.tsv"
+    tsv = REPO_ROOT / "internal_logs" / "jurkat_v5_results.tsv"
     keep = {"best3b_ypca", "best3b_xpca"}
 
     def mask(r: dict) -> bool:
@@ -858,8 +1037,9 @@ def dump_pca_sweep() -> None:
                 return m.group(1)
         return ""
 
-    _filter_tsv_to_csv(tsv, mask, "pca_sweep_raw.csv",
-                       extra_cols={"parsed_pca_dim": parse_dim})
+    _filter_tsv_to_csv(
+        tsv, mask, "pca_sweep_raw.csv", extra_cols={"parsed_pca_dim": parse_dim}
+    )
 
 
 def dump_modality_loo() -> None:
@@ -931,20 +1111,25 @@ def dump_modality_loo() -> None:
         m = load_metrics(run_dir, "tabicl_multiview_test_metrics.json")
         if m is None:
             continue
-        rows.append({
-            "backend": backend,
-            "dataset": dataset,
-            "fold": split,
-            "condition": condition,
-            "run_dir": run_dir.name,
-            **{k: m.get(k) for k in PAPER_METRICS},
-        })
-    write_csv(OUT_DIR / "modality_loo_raw.csv", rows,
-              ["backend", "dataset", "fold", "condition", "run_dir"]
-              + PAPER_METRICS)
+        rows.append(
+            {
+                "backend": backend,
+                "dataset": dataset,
+                "fold": split,
+                "condition": condition,
+                "run_dir": run_dir.name,
+                **{k: m.get(k) for k in PAPER_METRICS},
+            }
+        )
+    write_csv(
+        OUT_DIR / "modality_loo_raw.csv",
+        rows,
+        ["backend", "dataset", "fold", "condition", "run_dir", *PAPER_METRICS],
+    )
 
 
 # ── main ─────────────────────────────────────────────────────────────────────
+
 
 def main() -> None:
     print(f"Writing raw CSVs to {OUT_DIR}")
@@ -969,7 +1154,7 @@ def main() -> None:
         print(f"\n→ {fn.__name__}")
         try:
             fn()
-        except Exception as e:  # noqa: BLE001 — log and continue
+        except Exception as e:
             print(f"  [error] {fn.__name__}: {type(e).__name__}: {e}")
 
 

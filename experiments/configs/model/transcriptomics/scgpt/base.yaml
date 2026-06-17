@@ -1,4 +1,4 @@
-_target_: ops_multi_modal.models.transcriptomics.scgpt.ScGPTModel
+_target_: pfn_perturbation.models.transcriptomics.scgpt.ScGPTModel
 modality: transcriptomics
 
 # Pretrained scGPT whole-human checkpoint

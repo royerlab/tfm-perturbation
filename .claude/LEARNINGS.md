@@ -4,7 +4,7 @@
 
 ### Hydra `~` delete override does NOT change config hash
 **Problem:** Using `~model.modality_pickle_paths.X` to remove a key from the config does not affect the hash Hydra uses for the output directory name. Multiple LOO experiments with different deletions all write to the same `config_name,HASH` directory and overwrite each other.
-**Fix:** Use unique `logger.project` names per LOO experiment (e.g., `tabicl_k562_autoresearch_loo_no_esm_gene2esm`). The different project names create separate output directories.
+**Fix:** Use unique `logger.project` names per LOO experiment (e.g., `tabicl_k562_loo_no_esm_gene2esm`). The different project names create separate output directories.
 
 ### zsh expands `~` in Hydra overrides
 **Problem:** zsh interprets `~model.modality_pickle_paths.X` as user home directory expansion, causing `no such user or named directory` errors.
@@ -76,7 +76,7 @@ logger:
 
 ### Editable install worktree mismatch
 **Problem:** Package was installed in editable mode from worktree `keen-oak-mckw`, but code changes were in `bold-owl-gx28`. SLURM jobs used the old code.
-**Fix:** Run `pip install -e .` from the active worktree before submitting SLURM jobs. Always check `pip show ops_multi_modal` editable location matches your working worktree.
+**Fix:** Run `pip install -e .` from the active worktree before submitting SLURM jobs. Always check `pip show pfn_perturbation` editable location matches your working worktree.
 
 ### Chained Hydra submissions can hang
 **Problem:** Running multiple `--multirun launcher=slurm` submissions chained with `&&` can hang on the second or third submission.
@@ -100,7 +100,7 @@ logger:
 
 ### CTRL gene is a real perturbation, not a control
 **Problem:** The gene `CTRL` (a serine protease) used to be normalized to `"control"` via a heuristic in `normalize_perturbation_label()`, and an early fix pinned `CTRL` to train. Both behaviours are wrong.
-**Correct behaviour:** `normalize_perturbation_label` in `src/ops_multi_modal/utils/preprocessing.py:42-50` already excludes `"ctrl"` from the control aliases. Splits must treat `CTRL` as any other perturbation — free to land in train/val/test according to the random shuffle. Only `"control"` (the merged non-targeting label) goes into train unconditionally.
+**Correct behaviour:** `normalize_perturbation_label` in `src/pfn_perturbation/utils/preprocessing.py:42-50` already excludes `"ctrl"` from the control aliases. Splits must treat `CTRL` as any other perturbation — free to land in train/val/test according to the random shuffle. Only `"control"` (the merged non-targeting label) goes into train unconditionally.
 **Verification:** After regenerating splits, confirm `CTRL` appears in different slots (train/val/test) across the 5 random seeds, not pinned to any one of them.
 
 ### BootstrapErrorModel is incompatible with pseudobulk data
@@ -172,8 +172,8 @@ logger:
 **Fix:** Handle imputation upstream (zero-fill in PCA space) rather than relying on TabICL's built-in pipeline.
 
 ### Package installed from wrong repo
-**Problem:** `ops_multi_modal` was installed from `/hpc/mydata/giovanni.palla/repos/tabpfn/` not the current repo. Code changes weren't picked up.
-**Fix:** `uv pip install -e "." --no-deps --python /hpc/mydata/giovanni.palla/venv/py312/bin/python`. Verify with `python -c "import ops_multi_modal; print(ops_multi_modal.__file__)"`.
+**Problem:** `pfn_perturbation` was installed from `/hpc/mydata/giovanni.palla/repos/tabpfn/` not the current repo. Code changes weren't picked up.
+**Fix:** `uv pip install -e "." --no-deps --python /hpc/mydata/giovanni.palla/venv/py312/bin/python`. Verify with `python -c "import pfn_perturbation; print(pfn_perturbation.__file__)"`.
 
 ### Hydra submitit startup delay with many parallel submissions
 **Problem:** 60 concurrent `--multirun launcher=slurm` processes each take ~10 min to resolve configs and call sbatch. SLURM queue appears empty during this time.
@@ -185,16 +185,16 @@ logger:
 **Fix:** NEVER add references to `references.bib` unless the user explicitly provides the full citation or asks you to look it up. Use `\citep{}` with a placeholder key and tell the user they need to add the bib entry, or leave the text without a citation and flag it for the user to fill in.
 
 ### SCIPY_ARRAY_API=1 required for ALL models, not just TabPFN
-**Problem:** `tabpfn` is imported transitively via `ops_multi_modal.models.transcriptomics.__init__` (which imports all model modules). This means ANY model instantiation — TabICL, CatBoost, etc. — triggers `from tabpfn import TabPFNRegressor`, which fails without `SCIPY_ARRAY_API=1`.
+**Problem:** `tabpfn` is imported transitively via `pfn_perturbation.models.transcriptomics.__init__` (which imports all model modules). This means ANY model instantiation — TabICL, CatBoost, etc. — triggers `from tabpfn import TabPFNRegressor`, which fails without `SCIPY_ARRAY_API=1`.
 **Fix:** Always set `export SCIPY_ARRAY_API=1` inside the sbatch `--wrap` for ALL benchmark scripts, not just TabPFN ones. The env var must be set before Python imports, so it goes at the top of the wrap command.
 
 ### Always verify the installed code contains the experimental branch BEFORE submitting SLURM jobs
-**Problem (2026-04-17):** The interp-Q1 support-set ablation silently produced identical "FPS" and "random" results because the `_fps_select` method and `train_selection` dispatch branch were not yet in the `src/ops_multi_modal/models/transcriptomics/tabicl_multiview.py` picked up at SLURM job start time. Hydra still wrote `train_selection: fps_effect` to the resolved config — but the model's `__init__` did not accept that kwarg, so it was swallowed by `**kwargs` and the code silently fell through to the default `random.choice` branch. Per-fold cosine metrics matched to 5–6 decimals across both arms as a result.
+**Problem (2026-04-17):** The interp-Q1 support-set ablation silently produced identical "FPS" and "random" results because the `_fps_select` method and `train_selection` dispatch branch were not yet in the `src/pfn_perturbation/models/transcriptomics/tabicl_multiview.py` picked up at SLURM job start time. Hydra still wrote `train_selection: fps_effect` to the resolved config — but the model's `__init__` did not accept that kwarg, so it was swallowed by `**kwargs` and the code silently fell through to the default `random.choice` branch. Per-fold cosine metrics matched to 5–6 decimals across both arms as a result.
 **Root cause:** I relied on the research log's "code landed" changelog entry without verifying that the `_fps_select` method was actually on disk and imported at submission time. `git log --format=%ai` for the relevant file showed the FPS commit (`8b06004`) landed **after** the SLURM submission timestamp.
 **Fix:** Before submitting any ablation that depends on new code paths, run a one-liner smoke test against the same interpreter the jobs will use:
 ```bash
 /hpc/mydata/giovanni.palla/venv/py312/bin/python -c "
-from ops_multi_modal.models.transcriptomics.tabicl_multiview import TabICLMultiviewModel
+from pfn_perturbation.models.transcriptomics.tabicl_multiview import TabICLMultiviewModel
 import inspect
 sig = inspect.signature(TabICLMultiviewModel.__init__)
 assert 'train_selection' in sig.parameters, 'FPS branch not installed!'

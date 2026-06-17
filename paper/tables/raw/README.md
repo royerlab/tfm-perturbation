@@ -33,7 +33,7 @@ The script walks `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/`
 | `cell_eval_hvg5k_agg_raw.csv` | (aggregate stats) | `openproblems_hvg/cell_eval/all_agg_results.csv` |
 | `context_sweep_perdrug_raw.csv` | Fig `fig:context_sweep` (per-drug rows across context fractions) | `openproblems_hvg/cell_eval_subsample/all_per_drug_results.csv` |
 | `context_sweep_agg_raw.csv` | (aggregate stats) | `openproblems_hvg/cell_eval_subsample/all_agg_results.csv` |
-| `pca_sweep_raw.csv` | Fig `fig:pca_sweep` (input/output PCA dim sweep on Jurkat) | `autoresearch/nadig_jurkat_v5/jurkat_v5_results.tsv` (filtered to `best3b_ypca` + `best3b_xpca`) |
+| `pca_sweep_raw.csv` | Fig `fig:pca_sweep` (input/output PCA dim sweep on Jurkat) | internal experiment log (not distributed), filtered to `best3b_ypca` + `best3b_xpca` |
 | `modality_loo_raw.csv` | Fig `fig:modality_loo` (modality LOO ablation, 2 TFMs × 2 datasets × 7 conditions × 5 folds) | `modality_loo_perturbseq/` (perturbseq variant — drops one of the 6 top modalities while keeping cross-cell-line Perturb-seq pseudobulks) |
 
 ### Inline tables (not in `tables/`)

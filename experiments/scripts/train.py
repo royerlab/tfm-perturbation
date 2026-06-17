@@ -1,4 +1,4 @@
-"""Main training/evaluation script for ops_multi_modal benchmark."""
+"""Main training/evaluation script for pfn_perturbation benchmark."""
 
 import hashlib
 import logging
@@ -248,6 +248,7 @@ def main(cfg: DictConfig) -> None:
     log.info("\n" + "=" * 80)
     log.info("Benchmark complete!")
     log.info("=" * 80)
+
 
 if __name__ == "__main__":
     main()

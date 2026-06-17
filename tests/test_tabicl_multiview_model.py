@@ -9,7 +9,7 @@ def _load_tabicl_multiview_module():
     module_path = (
         Path(__file__).resolve().parents[1]
         / "src"
-        / "ops_multi_modal"
+        / "pfn_perturbation"
         / "models"
         / "transcriptomics"
         / "tabicl_multiview.py"
@@ -415,7 +415,6 @@ def test_fit_single_modality_x_pca_padding_metadata() -> None:
 
 def test_learn_stacking_weights_ridge() -> None:
     mod = _load_tabicl_multiview_module()
-    n_genes = 4
     per_modality = {
         "m1": {
             "val": {
@@ -453,7 +452,6 @@ def test_learn_stacking_weights_ridge() -> None:
 
 def test_learn_stacking_weights_lasso() -> None:
     mod = _load_tabicl_multiview_module()
-    n_genes = 4
     per_modality = {
         "m1": {
             "val": {
@@ -478,7 +476,7 @@ def test_learn_stacking_weights_lasso() -> None:
             }
         },
     }
-    weights, modality_order = mod._learn_stacking_weights(
+    weights, _modality_order = mod._learn_stacking_weights(
         per_modality=per_modality,
         split_name="val",
         alpha=0.01,
@@ -491,7 +489,6 @@ def test_learn_stacking_weights_lasso() -> None:
 
 def test_learn_stacking_weights_no_common_perts_returns_uniform() -> None:
     mod = _load_tabicl_multiview_module()
-    n_genes = 2
     per_modality = {
         "m1": {
             "val": {
@@ -508,7 +505,7 @@ def test_learn_stacking_weights_no_common_perts_returns_uniform() -> None:
             }
         },
     }
-    weights, modality_order = mod._learn_stacking_weights(
+    weights, _modality_order = mod._learn_stacking_weights(
         per_modality=per_modality,
         split_name="val",
         alpha=1.0,

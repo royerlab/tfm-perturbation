@@ -78,7 +78,9 @@ def compute_metrics(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train Prophet on zscape zebrafish data")
+    parser = argparse.ArgumentParser(
+        description="Train Prophet on zscape zebrafish data"
+    )
     parser.add_argument("--fold", type=int, required=True, choices=range(5))
     parser.add_argument("--config", type=str, default=str(DEFAULT_CONFIG))
     parser.add_argument("--output-dir", type=str, default=str(DEFAULT_OUTPUT))
@@ -117,6 +119,7 @@ def main():
     # PyTorch 2.6+ defaults weights_only=True for torch.load, but Prophet
     # checkpoints contain numpy types. Monkey-patch to allow loading.
     import torch
+
     _orig_torch_load = torch.load
     torch.load = lambda *a, **kw: _orig_torch_load(*a, **{**kw, "weights_only": False})
 
@@ -159,7 +162,9 @@ def main():
     # Print summary
     print("\n=== Results ===")
     for _, row in summary[summary["metric"].isin(["spearman", "r2"])].iterrows():
-        print(f"  {row['metric']}: {row['mean']:.4f} ± {row['std']:.4f} (n={int(row['n_conditions'])})")
+        print(
+            f"  {row['metric']}: {row['mean']:.4f} ± {row['std']:.4f} (n={int(row['n_conditions'])})"
+        )
 
     print(f"\nAll outputs saved to {output_dir}")
 

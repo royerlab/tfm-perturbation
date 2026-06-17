@@ -40,7 +40,9 @@ def main(dataset: str) -> None:
     always_train = sorted([p for p in all_perts if p in CONTROL_ALIASES])
     non_control = sorted([p for p in all_perts if p not in CONTROL_ALIASES])
     assert CONTROL_LABEL in all_perts, f"'{CONTROL_LABEL}' not found in {dataset}"
-    print(f"{dataset}: {len(all_perts)} total, {len(non_control)} non-control, always_train={always_train}")
+    print(
+        f"{dataset}: {len(all_perts)} total, {len(non_control)} non-control, always_train={always_train}"
+    )
 
     # KFold on non-control perturbations
     non_control_arr = np.array(non_control)
@@ -79,12 +81,18 @@ def main(dataset: str) -> None:
         test_set = set(s["test"])
         assert not (all_test & test_set), f"Fold {i} test overlaps with previous folds"
         all_test |= test_set
-    assert all_test == set(non_control), "Test sets don't cover all non-control perturbations"
-    print(f"  Verified: {N_FOLDS} disjoint test folds covering all {len(non_control)} perturbations")
+    assert all_test == set(non_control), (
+        "Test sets don't cover all non-control perturbations"
+    )
+    print(
+        f"  Verified: {N_FOLDS} disjoint test folds covering all {len(non_control)} perturbations"
+    )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--dataset", required=True, help="Dataset name (e.g. cd4_gw_d1)")
+    parser.add_argument(
+        "--dataset", required=True, help="Dataset name (e.g. cd4_gw_d1)"
+    )
     args = parser.parse_args()
     main(args.dataset)

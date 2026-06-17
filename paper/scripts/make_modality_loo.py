@@ -30,12 +30,12 @@ DATASETS = [
 ]
 BACKENDS = ["TabICL", "TabPFN"]
 LOO_LABELS = {
-    "loo_no_esm":     "ESM",
-    "loo_no_biogpt":  "BioGPT",
-    "loo_no_funk":    "CellProfiler",
+    "loo_no_esm": "ESM",
+    "loo_no_biogpt": "BioGPT",
+    "loo_no_funk": "CellProfiler",
     "loo_no_strhigh": "STRINGdb (high)",
-    "loo_no_strmed":  "STRINGdb (med)",
-    "loo_no_crispr":  "CRISPR effect",
+    "loo_no_strmed": "STRINGdb (med)",
+    "loo_no_crispr": "CRISPR effect",
 }
 METRIC = "paper_relative_mse_top20_de"
 
@@ -72,7 +72,8 @@ def _sem(vals: list[float]) -> float:
 def main() -> None:
     data = _load()
     fig, axes = plt.subplots(
-        len(BACKENDS), len(DATASETS),
+        len(BACKENDS),
+        len(DATASETS),
         figsize=(len(DATASETS) * 4.0, len(BACKENDS) * 2.7),
         sharex=False,
     )
@@ -100,9 +101,16 @@ def main() -> None:
             sems = [e[2] for e in entries]
             colors = [_red(0.45) if m > 0 else _cm(0.6) for m in means]
 
-            ax.barh(y, means, xerr=sems, capsize=2.5,
-                    color=colors, edgecolor="#333333", linewidth=0.6,
-                    error_kw=dict(ecolor="#444444", linewidth=0.7))
+            ax.barh(
+                y,
+                means,
+                xerr=sems,
+                capsize=2.5,
+                color=colors,
+                edgecolor="#333333",
+                linewidth=0.6,
+                error_kw={"ecolor": "#444444", "linewidth": 0.7},
+            )
             ax.axvline(0, color="#333333", linewidth=0.7)
             ax.set_yticks(y)
             ax.set_yticklabels([e[0] for e in entries], fontsize=8.5)
@@ -116,9 +124,15 @@ def main() -> None:
 
             for yi, (_, m, _s) in enumerate(entries):
                 offset = 0.1 if m >= 0 else -0.1
-                ax.text(m + offset, yi, f"{m:+.1f}%",
-                        ha="left" if m >= 0 else "right",
-                        va="center", fontsize=7.5, color="#333333")
+                ax.text(
+                    m + offset,
+                    yi,
+                    f"{m:+.1f}%",
+                    ha="left" if m >= 0 else "right",
+                    va="center",
+                    fontsize=7.5,
+                    color="#333333",
+                )
 
             if r == 0:
                 ax.set_title(ds_label, fontsize=10, fontweight="bold")

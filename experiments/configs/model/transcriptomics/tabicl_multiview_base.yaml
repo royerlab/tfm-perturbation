@@ -1,6 +1,6 @@
 # Base TabICL multiview with NO pre-defined modalities
 # Use this when you want to specify your own modality_pickle_paths
-_target_: ops_multi_modal.models.transcriptomics.tabicl_multiview.TabICLMultiviewModel
+_target_: pfn_perturbation.models.transcriptomics.tabicl_multiview.TabICLMultiviewModel
 modality: transcriptomics
 
 # Data/split wiring

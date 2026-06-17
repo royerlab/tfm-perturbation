@@ -29,15 +29,13 @@ import anndata as ad
 import numpy as np
 import scanpy as sc
 
-from ops_multi_modal.utils.preprocessing import to_dense_float32
+from pfn_perturbation.utils.preprocessing import to_dense_float32
 
 PSEUDOBULK_PATH = Path(
     "/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.pseudobulk_merged.h5ad"
 )
 OUTPUT_BASE = Path("/hpc/projects/icd.fast.ops/multpert/presage/data")
-DE_STATS_PATH = Path(
-    "/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.DE_stats.h5ad"
-)
+DE_STATS_PATH = Path("/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.DE_stats.h5ad")
 
 # D1=CE0008162, D2=CE0006864
 DONORS = {"D1": ("CE0008162", "cd4_gw_d1"), "D2": ("CE0006864", "cd4_gw_d2")}
@@ -110,9 +108,7 @@ def extract_degs(
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / "merged.degs.json"
     out_path.write_text(json.dumps(degs, indent=2), encoding="utf-8")
-    print(
-        f"  Saved DEGs for {len(degs)}/{len(perturbations) - 1} perturbations"
-    )
+    print(f"  Saved DEGs for {len(degs)}/{len(perturbations) - 1} perturbations")
 
 
 def process_donor(
@@ -172,7 +168,9 @@ def process_donor(
 
     # 4. POOL by perturbation BEFORE normalization: one row per perturbation
     #    (includes one 'control' row pooling all NTC guides). Sum raw counts.
-    print(f"  Pooling raw counts by perturbation (n_ntc_guides={n_ctrl_guides} → 1 control row)...")
+    print(
+        f"  Pooling raw counts by perturbation (n_ntc_guides={n_ctrl_guides} → 1 control row)..."
+    )
     pooled = sc.get.aggregate(adata, by=["perturbation"], func="sum")
     pooled.X = pooled.layers["sum"]
     print(f"  Pooled: {pooled.shape}")
@@ -198,7 +196,9 @@ def process_donor(
     pooled = pooled[:, panel].copy()
 
     X = to_dense_float32(pooled.X[:10])
-    print(f"  X range (sample): [{X.min():.3f}, {X.max():.3f}]  final shape: {pooled.shape}")
+    print(
+        f"  X range (sample): [{X.min():.3f}, {X.max():.3f}]  final shape: {pooled.shape}"
+    )
 
     # 7. Save h5ad + DEGs restricted to final panel
     out_dir = OUTPUT_BASE / dataset_name
@@ -228,11 +228,11 @@ def main() -> None:
     adata_pb = ad.read_h5ad(PSEUDOBULK_PATH)
     print(f"  Shape: {adata_pb.shape}")
 
-    donors = (
-        {args.donor: DONORS[args.donor]} if args.donor else DONORS
-    )
+    donors = {args.donor: DONORS[args.donor]} if args.donor else DONORS
     for donor_label, (donor_id, dataset_name) in donors.items():
-        process_donor(adata_pb, donor_label, donor_id, dataset_name, sig_targets, de_stim)
+        process_donor(
+            adata_pb, donor_label, donor_id, dataset_name, sig_targets, de_stim
+        )
 
     print(f"\n{'=' * 60}")
     print("Done!")

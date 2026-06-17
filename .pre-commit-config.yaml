@@ -1,0 +1,14 @@
+# Install:  pre-commit install
+# Run all:  pre-commit run --all-files
+# Bump revs: pre-commit autoupdate
+#
+# The repo is ruff-clean and ruff-formatted. mypy (strict, see pyproject) is run
+# manually / in CI rather than as a blocking hook because the codebase is not yet
+# type-clean.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.17
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format

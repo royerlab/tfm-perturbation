@@ -119,23 +119,23 @@ def evaluate_stack_donor(
             ct_mask_drug = stack_drug.obs[CT_COL] == target_ct
             if ct_mask_drug.sum() == 0:
                 continue
-            stack_drug_pseudo = _lognorm_pseudobulk(
-                stack_drug[ct_mask_drug].X
-            )
+            stack_drug_pseudo = _lognorm_pseudobulk(stack_drug[ct_mask_drug].X)
             stack_logfc = stack_drug_pseudo[stack_idx] - stack_ctrl_pseudo[stack_idx]
 
             true_lfc = gt_logfc[drug][our_idx]
             r2 = float(r2_score(true_lfc, stack_logfc))
             pearson = float(np.corrcoef(true_lfc, stack_logfc)[0, 1])
 
-            rows.append({
-                "method": "STACK",
-                "cell_type": target_ct,
-                "drug": drug,
-                "r2": r2,
-                "pearson": pearson,
-                "n_genes": len(common),
-            })
+            rows.append(
+                {
+                    "method": "STACK",
+                    "cell_type": target_ct,
+                    "drug": drug,
+                    "r2": r2,
+                    "pearson": pearson,
+                    "n_genes": len(common),
+                }
+            )
 
     return rows
 
@@ -153,13 +153,15 @@ def evaluate_tabicl_donor(
         ct_res = results[target_ct]
         for drug, r2 in ct_res["per_drug_r2"].items():
             pearson = ct_res["per_drug_pearson"][drug]
-            rows.append({
-                "method": "TabICL-CellMatch",
-                "cell_type": target_ct,
-                "drug": drug,
-                "r2": float(r2),
-                "pearson": float(pearson),
-            })
+            rows.append(
+                {
+                    "method": "TabICL-CellMatch",
+                    "cell_type": target_ct,
+                    "drug": drug,
+                    "r2": float(r2),
+                    "pearson": float(pearson),
+                }
+            )
     return rows
 
 
@@ -197,7 +199,11 @@ def main() -> None:
     data_dir = Path(args.data_dir)
     results_dir = Path(args.results_dir)
     stack_base = Path(args.stack_dir) if args.stack_dir else results_dir
-    output_csv = Path(args.output_csv) if args.output_csv else results_dir / "benchmark_comparison.csv"
+    output_csv = (
+        Path(args.output_csv)
+        if args.output_csv
+        else results_dir / "benchmark_comparison.csv"
+    )
 
     # Find donor h5ad files
     donor_files = sorted(
@@ -244,9 +250,7 @@ def main() -> None:
         log.info("Donor: %s", donor_name)
 
         adata = sc.read_h5ad(donor_file)
-        drugs = sorted(
-            d for d in adata.obs[DRUG_COL].unique() if d != CONTROL_LABEL
-        )
+        drugs = sorted(d for d in adata.obs[DRUG_COL].unique() if d != CONTROL_LABEL)
         # Detect source from context file
         ctx_path = data_dir / f"{donor_name}_context.h5ad"
         if ctx_path.exists():
@@ -268,9 +272,7 @@ def main() -> None:
         # --- STACK evaluation ---
         stack_donor_dir = stack_base / f"stack_{donor_name}"
         if stack_donor_dir.exists():
-            stack_rows = evaluate_stack_donor(
-                stack_donor_dir, adata, target_cts, drugs
-            )
+            stack_rows = evaluate_stack_donor(stack_donor_dir, adata, target_cts, drugs)
             for row in stack_rows:
                 row["donor"] = donor_name
             all_rows.extend(stack_rows)

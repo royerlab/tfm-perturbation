@@ -1,5 +1,5 @@
 # TabPFN cell-match: zero-shot cross-cell-type drug response prediction
-_target_: ops_multi_modal.models.transcriptomics.tabpfn_cellmatch.TabPFNCellMatchModel
+_target_: pfn_perturbation.models.transcriptomics.tabpfn_cellmatch.TabPFNCellMatchModel
 modality: transcriptomics
 
 # Data

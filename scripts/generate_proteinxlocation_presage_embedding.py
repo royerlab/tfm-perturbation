@@ -58,7 +58,9 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = _parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
+    )
 
     path = args.input_path
     if not path.exists():
@@ -87,7 +89,12 @@ def main() -> None:
     df = df.groupby(df.index).mean()
     n_after = len(df)
     if n_before != n_after:
-        logging.info("Aggregated %d duplicate genes: %d -> %d rows.", n_before - n_after, n_before, n_after)
+        logging.info(
+            "Aggregated %d duplicate genes: %d -> %d rows.",
+            n_before - n_after,
+            n_before,
+            n_after,
+        )
 
     df = df.astype(np.dtype(args.dtype), copy=False)
     df.sort_index(inplace=True)

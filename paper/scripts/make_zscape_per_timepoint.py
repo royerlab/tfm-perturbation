@@ -37,12 +37,14 @@ def load_per_fold() -> pd.DataFrame:
     with open(RAW / "zscape_per_fold_pearson_raw.csv") as f:
         for r in csv.DictReader(f):
             try:
-                rows.append({
-                    "model": r["model"],
-                    "tp": int(r["timepoint_held_out"]),
-                    "metric": "pearson",
-                    "value": float(r["pearson_mean"]),
-                })
+                rows.append(
+                    {
+                        "model": r["model"],
+                        "tp": int(r["timepoint_held_out"]),
+                        "metric": "pearson",
+                        "value": float(r["pearson_mean"]),
+                    }
+                )
             except (TypeError, ValueError, KeyError):
                 continue
     with open(RAW / "zscape_raw.csv") as f:
@@ -50,25 +52,30 @@ def load_per_fold() -> pd.DataFrame:
             if r.get("metric") != "r2":
                 continue
             try:
-                rows.append({
-                    "model": r["model"],
-                    "tp": int(r["timepoint_held_out"]),
-                    "metric": "r2",
-                    "value": float(r["mean"]),
-                })
+                rows.append(
+                    {
+                        "model": r["model"],
+                        "tp": int(r["timepoint_held_out"]),
+                        "metric": "r2",
+                        "value": float(r["mean"]),
+                    }
+                )
             except (TypeError, ValueError, KeyError):
                 continue
     return pd.DataFrame(rows)
 
 
-def make_figure(df: pd.DataFrame, metric: str, label: str,
-                ymin: float | None = None) -> plt.Figure:
+def make_figure(
+    df: pd.DataFrame, metric: str, label: str, ymin: float | None = None
+) -> plt.Figure:
     """Compact two-panel figure: side boxplot (left) + line plot (right).
 
     Models share colour with their boxplot, so no legend is needed.
     """
     fig, (ax_box, ax_line) = plt.subplots(
-        1, 2, figsize=(4.4, 2.0),
+        1,
+        2,
+        figsize=(4.4, 2.0),
         gridspec_kw={"width_ratios": [1.0, 2.5], "wspace": 0.12},
         sharey=True,
     )
@@ -79,9 +86,13 @@ def make_figure(df: pd.DataFrame, metric: str, label: str,
         if sub.empty:
             continue
         ax_line.plot(
-            sub.tp, sub.value,
-            color=MODEL_COLORS[model], marker=MODEL_MARKERS[model],
-            linewidth=1.4, markersize=4.5, zorder=3,
+            sub.tp,
+            sub.value,
+            color=MODEL_COLORS[model],
+            marker=MODEL_MARKERS[model],
+            linewidth=1.4,
+            markersize=4.5,
+            zorder=3,
         )
 
     ax_line.set_xlabel("Held-out timepoint (hpf)", fontsize=9)
@@ -109,9 +120,9 @@ def make_figure(df: pd.DataFrame, metric: str, label: str,
         widths=0.6,
         patch_artist=True,
         showfliers=False,
-        medianprops=dict(color="white", linewidth=1.4),
-        whiskerprops=dict(color="#555555", linewidth=0.7),
-        capprops=dict(color="#555555", linewidth=0.7),
+        medianprops={"color": "white", "linewidth": 1.4},
+        whiskerprops={"color": "#555555", "linewidth": 0.7},
+        capprops={"color": "#555555", "linewidth": 0.7},
     )
     for patch, model in zip(bp["boxes"], box_models):
         patch.set_facecolor(MODEL_COLORS[model])
@@ -120,19 +131,30 @@ def make_figure(df: pd.DataFrame, metric: str, label: str,
         patch.set_alpha(0.85)
     # Overlay individual timepoint markers
     rng = np.random.default_rng(0)
-    for i, (vals, model) in enumerate(zip(box_data, box_models)):
+    for i, (vals, _model) in enumerate(zip(box_data, box_models)):
         jitter = rng.uniform(-0.10, 0.10, size=len(vals))
         ax_box.scatter(
-            i + jitter, vals,
-            s=10, color="white", edgecolors="#333333",
-            linewidths=0.5, zorder=5, alpha=0.9,
+            i + jitter,
+            vals,
+            s=10,
+            color="white",
+            edgecolors="#333333",
+            linewidths=0.5,
+            zorder=5,
+            alpha=0.9,
         )
 
     ax_box.set_xticks(np.arange(len(box_models)))
-    short = {"Mean Baseline": "Mean", "CatBoost": "CatBoost",
-             "TabICL": "TabICL", "TabPFN": "TabPFN", "Prophet": "Prophet"}
-    ax_box.set_xticklabels([short[m] for m in box_models],
-                           rotation=35, ha="right", fontsize=7.5)
+    short = {
+        "Mean Baseline": "Mean",
+        "CatBoost": "CatBoost",
+        "TabICL": "TabICL",
+        "TabPFN": "TabPFN",
+        "Prophet": "Prophet",
+    }
+    ax_box.set_xticklabels(
+        [short[m] for m in box_models], rotation=35, ha="right", fontsize=7.5
+    )
     for spine in ("top", "right"):
         ax_box.spines[spine].set_visible(False)
     ax_box.grid(axis="y", alpha=0.25, linewidth=0.4)
@@ -157,8 +179,11 @@ def _save(fig: plt.Figure, name: str) -> None:
 
 if __name__ == "__main__":
     df = load_per_fold()
-    print(df.pivot_table(index="model", columns=["metric", "tp"], values="value")
-            .reindex(MODEL_ORDER).round(3))
+    print(
+        df.pivot_table(index="model", columns=["metric", "tp"], values="value")
+        .reindex(MODEL_ORDER)
+        .round(3)
+    )
 
     # Main figure: R² only, y-axis cut at 0.2 (keeps every learned-model data
     # point visible — the lowest is CatBoost / TabICL at 18 hpf around 0.24 —

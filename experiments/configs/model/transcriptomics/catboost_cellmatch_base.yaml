@@ -1,5 +1,5 @@
 # CatBoost cell-match: zero-shot cross-cell-type drug response prediction
-_target_: ops_multi_modal.models.transcriptomics.catboost_cellmatch.CatBoostCellMatchModel
+_target_: pfn_perturbation.models.transcriptomics.catboost_cellmatch.CatBoostCellMatchModel
 modality: transcriptomics
 
 # Data

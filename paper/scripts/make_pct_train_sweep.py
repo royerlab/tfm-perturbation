@@ -11,13 +11,18 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-from _palette import MODEL_COLORS, MODEL_MARKERS  # noqa: E402
+from _palette import MODEL_COLORS, MODEL_MARKERS
 
 MODEL_ORDER = ["TabICL", "TabPFN", "PRESAGE", "CatBoost"]
 COLORS = {m: MODEL_COLORS[m] for m in MODEL_ORDER}
 MARKERS = {m: MODEL_MARKERS[m] for m in MODEL_ORDER}
 
-RAW_CSV = Path(__file__).resolve().parent.parent / "tables" / "raw" / "pct_train_sweep_raw.csv"
+RAW_CSV = (
+    Path(__file__).resolve().parent.parent
+    / "tables"
+    / "raw"
+    / "pct_train_sweep_raw.csv"
+)
 
 DATASETS = [
     "nadig_hepg2",
@@ -47,10 +52,13 @@ FRACTIONS = [0.25, 0.5, 0.75, 1.0]
 
 # ── Data loading ─────────────────────────────────────────────────────────────
 
+
 def load_data() -> dict:
     """Returns {model: {dataset: {fraction: {metric: [values]}}}} from raw CSV."""
-    data: dict = {m: {d: {f: defaultdict(list) for f in FRACTIONS}
-                      for d in DATASETS} for m in MODEL_ORDER}
+    data: dict = {
+        m: {d: {f: defaultdict(list) for f in FRACTIONS} for d in DATASETS}
+        for m in MODEL_ORDER
+    }
     with open(RAW_CSV) as f:
         for r in csv.DictReader(f):
             model = r["model"]
@@ -75,12 +83,14 @@ def load_data() -> dict:
 
 # ── Plot ─────────────────────────────────────────────────────────────────────
 
+
 def make_figure(data: dict) -> plt.Figure:
     n_metrics = len(METRICS)
     n_datasets = len(DATASETS)
 
     fig, axes = plt.subplots(
-        n_metrics, n_datasets,
+        n_metrics,
+        n_datasets,
         figsize=(n_datasets * 3.4, n_metrics * 2.8),
         sharey="row",
     )
@@ -102,13 +112,21 @@ def make_figure(data: dict) -> plt.Figure:
                     m_arr = np.array(means)
                     s_arr = np.array(stds)
                     ax.plot(
-                        fracs, m_arr,
-                        marker=MARKERS[model], color=COLORS[model],
-                        linewidth=2, markersize=5, label=model, zorder=3,
+                        fracs,
+                        m_arr,
+                        marker=MARKERS[model],
+                        color=COLORS[model],
+                        linewidth=2,
+                        markersize=5,
+                        label=model,
+                        zorder=3,
                     )
                     ax.fill_between(
-                        fracs, m_arr - s_arr, m_arr + s_arr,
-                        alpha=0.15, color=COLORS[model],
+                        fracs,
+                        m_arr - s_arr,
+                        m_arr + s_arr,
+                        alpha=0.15,
+                        color=COLORS[model],
                     )
 
             ax.set_xticks(FRACTIONS)
@@ -133,8 +151,12 @@ def make_figure(data: dict) -> plt.Figure:
     # Single legend
     handles, labels = axes[0, 0].get_legend_handles_labels()
     fig.legend(
-        handles, labels, loc="lower center",
-        ncol=len(MODEL_ORDER), fontsize=9, frameon=False,
+        handles,
+        labels,
+        loc="lower center",
+        ncol=len(MODEL_ORDER),
+        fontsize=9,
+        frameon=False,
         bbox_to_anchor=(0.5, -0.02),
     )
     fig.tight_layout(rect=[0, 0.03, 1, 1])
@@ -148,8 +170,10 @@ if __name__ == "__main__":
     # Summary
     for model in MODEL_ORDER:
         for ds in DATASETS:
-            n = {f: len(data[model][ds][f].get("paper_relative_mse_top20_de", []))
-                 for f in FRACTIONS}
+            n = {
+                f: len(data[model][ds][f].get("paper_relative_mse_top20_de", []))
+                for f in FRACTIONS
+            }
             if any(v == 0 for v in n.values()):
                 print(f"  WARNING: {model}/{ds}: {n}")
 

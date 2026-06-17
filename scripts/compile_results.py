@@ -101,9 +101,9 @@ def main():
         model_order = [m for m in SOURCES if m in pivot.index]
         ds_order = [d for d in DATASETS if d in pivot.columns]
         pivot = pivot.loc[model_order, ds_order]
-        print(f"\n{'='*100}")
+        print(f"\n{'=' * 100}")
         print(f"  {metric_label}")
-        print(f"{'='*100}")
+        print(f"{'=' * 100}")
         print(pivot.to_string())
         print()
 
@@ -118,9 +118,7 @@ def main():
         sub = df[df["Metric"] == metric_label].copy()
         if sub.empty:
             continue
-        sub["value"] = sub.apply(
-            lambda r: f"{r['Mean']:.3f}±{r['Std']:.3f}", axis=1
-        )
+        sub["value"] = sub.apply(lambda r: f"{r['Mean']:.3f}±{r['Std']:.3f}", axis=1)
         pivot = sub.pivot(index="Model", columns="Dataset", values="value")
         model_order = [m for m in SOURCES if m in pivot.index]
         ds_order = [d for d in DATASETS if d in pivot.columns]

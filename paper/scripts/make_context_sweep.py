@@ -1,4 +1,4 @@
-"""Regenerate the context-cell-count sweep figure for the openproblems 2k HVG benchmark.
+r"""Regenerate the context-cell-count sweep figure for the openproblems 2k HVG benchmark.
 
 Reads subsample cell-eval (``openproblems_hvg2k/cell_eval_subsample``) and the
 full run cell-eval (``openproblems_hvg2k/cell_eval``) as the 1.0 anchor.
@@ -11,7 +11,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-
 from _palette import color_for, marker_for
 
 MODEL_ORDER = ["TabICL (OT)", "TabPFN (OT)", "CatBoost (OT)", "STACK"]
@@ -59,7 +58,10 @@ def load_data() -> pd.DataFrame:
 
 def make_figure(df: pd.DataFrame) -> plt.Figure:
     fig, axes = plt.subplots(
-        2, 3, figsize=(10, 4.6), constrained_layout=True,
+        2,
+        3,
+        figsize=(10, 4.6),
+        constrained_layout=True,
     )
     axes = axes.flatten()
 
@@ -68,22 +70,35 @@ def make_figure(df: pd.DataFrame) -> plt.Figure:
             sub = df[df["model_label"] == model]
             if sub.empty:
                 continue
-            agg = sub.groupby("fraction")[metric].agg(["mean", "std", "count"]).sort_index()
+            agg = (
+                sub.groupby("fraction")[metric]
+                .agg(["mean", "std", "count"])
+                .sort_index()
+            )
             sem = agg["std"] / np.sqrt(agg["count"])
 
             ax.plot(
-                agg.index, agg["mean"],
-                marker=MARKERS[model], color=COLORS[model],
-                linewidth=1.6, markersize=5, label=model, zorder=3,
+                agg.index,
+                agg["mean"],
+                marker=MARKERS[model],
+                color=COLORS[model],
+                linewidth=1.6,
+                markersize=5,
+                label=model,
+                zorder=3,
             )
             ax.fill_between(
                 agg.index,
                 agg["mean"] - sem,
                 agg["mean"] + sem,
-                alpha=0.18, color=COLORS[model], linewidth=0,
+                alpha=0.18,
+                color=COLORS[model],
+                linewidth=0,
             )
 
-        ax.set_title(f"{title} " + r"$\uparrow$", fontsize=9.5, fontweight="bold", pad=3)
+        ax.set_title(
+            f"{title} " + r"$\uparrow$", fontsize=9.5, fontweight="bold", pad=3
+        )
         ax.set_xticks([0.1, 0.25, 0.5, 0.75, 1.0])
         ax.set_xticklabels(["10%", "25%", "50%", "75%", "100%"], fontsize=8)
         ax.tick_params(axis="y", labelsize=8)
@@ -99,8 +114,10 @@ def make_figure(df: pd.DataFrame) -> plt.Figure:
 
 if __name__ == "__main__":
     df = load_data()
-    print(f"Loaded {len(df)} rows, fractions: {sorted(df['fraction'].unique())}, "
-          f"models: {sorted(df['model_label'].unique())}")
+    print(
+        f"Loaded {len(df)} rows, fractions: {sorted(df['fraction'].unique())}, "
+        f"models: {sorted(df['model_label'].unique())}"
+    )
     fig = make_figure(df)
     out = Path(__file__).resolve().parent.parent / "figures"
     for fmt in ("pdf", "png"):

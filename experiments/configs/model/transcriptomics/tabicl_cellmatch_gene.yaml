@@ -1,5 +1,5 @@
 # TabICL cell-match: gene-level prediction (no PCA bottleneck on Y)
-_target_: ops_multi_modal.models.transcriptomics.tabicl_cellmatch.TabICLCellMatchModel
+_target_: pfn_perturbation.models.transcriptomics.tabicl_cellmatch.TabICLCellMatchModel
 modality: transcriptomics
 
 # Data
