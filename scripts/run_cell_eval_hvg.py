@@ -32,9 +32,7 @@ OUTPUT_ROOT = Path(
 DONORS = ["Donor_1", "Donor_2", "Donor_3"]
 
 MODELS: dict[str, dict[str, Path]] = {
-    "STACK-HVG": {
-        d: OUTPUT_ROOT / f"stack_hvg_{d}" for d in DONORS
-    },
+    "STACK-HVG": {d: OUTPUT_ROOT / f"stack_hvg_{d}" for d in DONORS},
     "TabICL-HVG-pca100": {
         d: OUTPUT_ROOT / f"tabicl_hvg_pca100_{d}" / "predictions" for d in DONORS
     },
@@ -53,9 +51,7 @@ MODELS: dict[str, dict[str, Path]] = {
 }
 
 # Ground truth: HVG-filtered donor files
-DONOR_DATA: dict[str, Path] = {
-    d: DATA_DIR / f"{d}_hvg.h5ad" for d in DONORS
-}
+DONOR_DATA: dict[str, Path] = {d: DATA_DIR / f"{d}_hvg.h5ad" for d in DONORS}
 
 TARGET_CTS = ["NK cells", "B cells", "Myeloid cells"]
 DRUG_COL = "sm_name"
@@ -111,15 +107,17 @@ def build_pred_adata(
     if not adatas:
         return None
     combined = ad.concat(adatas)
-    X = combined.X.toarray() if hasattr(combined.X, "toarray") else np.asarray(combined.X)
+    X = (
+        combined.X.toarray()
+        if hasattr(combined.X, "toarray")
+        else np.asarray(combined.X)
+    )
     np.clip(X, 0, None, out=X)
     combined.X = X
     return combined
 
 
-def build_real_adata(
-    donor_path: Path, cell_type: str, drugs: set[str]
-) -> ad.AnnData:
+def build_real_adata(donor_path: Path, cell_type: str, drugs: set[str]) -> ad.AnnData:
     adata = ad.read_h5ad(donor_path)
     mask = (adata.obs[CT_COL] == cell_type) & (
         adata.obs[DRUG_COL].isin(drugs | {CONTROL})
@@ -182,7 +180,10 @@ def run_single_eval(
     n_drugs = len(set(adata_pred.obs[DRUG_COL].unique()) - {CONTROL})
     log.info(
         "  aligned: %d genes, %d drugs, pred=%d cells, real=%d cells",
-        adata_pred.n_vars, n_drugs, adata_pred.n_obs, adata_real.n_obs,
+        adata_pred.n_vars,
+        n_drugs,
+        adata_pred.n_obs,
+        adata_real.n_obs,
     )
 
     t0 = time.perf_counter()
@@ -220,11 +221,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run cell-eval on HVG predictions")
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument(
-        "--profile", default="full",
+        "--profile",
+        default="full",
         choices=["full", "minimal", "anndata", "de", "vcc", "pds"],
     )
     parser.add_argument(
-        "--models", nargs="+", default=list(MODELS.keys()),
+        "--models",
+        nargs="+",
+        default=list(MODELS.keys()),
         choices=list(MODELS.keys()),
     )
     parser.add_argument("--donors", nargs="+", default=list(DONOR_DATA.keys()))
@@ -250,8 +254,11 @@ def main() -> None:
                 continue
             for cell_type in args.cell_types:
                 result = run_single_eval(
-                    model=model, donor=donor, cell_type=cell_type,
-                    output_dir=args.output_dir, profile=args.profile,
+                    model=model,
+                    donor=donor,
+                    cell_type=cell_type,
+                    output_dir=args.output_dir,
+                    profile=args.profile,
                     num_threads=args.num_threads,
                 )
                 if result is not None:
@@ -266,7 +273,9 @@ def main() -> None:
         combined_agg.write_csv(args.output_dir / "all_agg_results.csv")
         log.info(
             "Combined results: %d per-drug rows, %d agg rows → %s",
-            len(combined_per_drug), len(combined_agg), args.output_dir,
+            len(combined_per_drug),
+            len(combined_agg),
+            args.output_dir,
         )
     else:
         log.warning("No results produced.")

@@ -26,9 +26,14 @@ DATA_DIR = Path("/hpc/projects/icd.fast.ops/multpert/zscape")
 DEFAULT_OUTPUT = DATA_DIR / "results"
 
 MODELS = [
-    "mean", "bootstrap",
-    "catboost", "tabicl", "tabpfn",
-    "catboost_mv", "tabicl_mv", "tabpfn_mv",
+    "mean",
+    "bootstrap",
+    "catboost",
+    "tabicl",
+    "tabpfn",
+    "catboost_mv",
+    "tabicl_mv",
+    "tabpfn_mv",
 ]
 MV_DX = 32
 MV_DY = 32
@@ -100,9 +105,21 @@ def build_features(df: pd.DataFrame, iv_emb, cl_emb, ph_emb) -> np.ndarray:
     """Build feature matrix by concatenating embeddings for each row."""
     X = np.zeros((len(df), iv_emb.shape[1] + cl_emb.shape[1] + ph_emb.shape[1]))
     for i, (_, row) in enumerate(df.iterrows()):
-        iv_vec = iv_emb.loc[row["iv1"]].values if row["iv1"] in iv_emb.index else np.zeros(iv_emb.shape[1])
-        cl_vec = cl_emb.loc[row["cell_line"]].values if row["cell_line"] in cl_emb.index else np.zeros(cl_emb.shape[1])
-        ph_vec = ph_emb.loc[row["phenotype"]].values if row["phenotype"] in ph_emb.index else np.zeros(ph_emb.shape[1])
+        iv_vec = (
+            iv_emb.loc[row["iv1"]].values
+            if row["iv1"] in iv_emb.index
+            else np.zeros(iv_emb.shape[1])
+        )
+        cl_vec = (
+            cl_emb.loc[row["cell_line"]].values
+            if row["cell_line"] in cl_emb.index
+            else np.zeros(cl_emb.shape[1])
+        )
+        ph_vec = (
+            ph_emb.loc[row["phenotype"]].values
+            if row["phenotype"] in ph_emb.index
+            else np.zeros(ph_emb.shape[1])
+        )
         X[i] = np.concatenate([iv_vec, cl_vec, ph_vec])
     return X
 
@@ -151,10 +168,12 @@ def run_bootstrap(train_df, val_df, n_bootstrap=100, seed=42, **kwargs):
     all_preds = []
     for _ in range(n_bootstrap):
         sampled = rng.choice(train_perts, size=len(train_perts), replace=True)
-        boot_df = train_df[train_df["iv1"].isin(sampled) | (train_df["iv1"] == "negative_gene")]
+        boot_df = train_df[
+            train_df["iv1"].isin(sampled) | (train_df["iv1"] == "negative_gene")
+        ]
         lookup = _ct_tp_mean_with_fallback(boot_df)
         pred_vals = val_df.apply(
-            lambda r: lookup(r["cell_line"], r["phenotype"]), axis=1
+            lambda r, lookup=lookup: lookup(r["cell_line"], r["phenotype"]), axis=1
         )
         all_preds.append(pred_vals.values)
 
@@ -183,7 +202,12 @@ def run_catboost(train_df, val_df, iv_emb, cl_emb, ph_emb, **kwargs):
         task_type="GPU" if kwargs.get("gpu", False) else "CPU",
         eval_metric="RMSE",
     )
-    model.fit(X_train, y_train, eval_set=(X_val, val_df["value"].values), early_stopping_rounds=50)
+    model.fit(
+        X_train,
+        y_train,
+        eval_set=(X_val, val_df["value"].values),
+        early_stopping_rounds=50,
+    )
 
     preds = val_df.copy()
     preds["pred"] = model.predict(X_val)
@@ -232,8 +256,10 @@ def run_tabpfn(train_df, val_df, iv_emb, cl_emb, ph_emb, **kwargs):
 def _pivot_to_mv(df: pd.DataFrame, cell_types: list[str]) -> pd.DataFrame:
     """Pivot row-wise df to (iv1, phenotype) × cell_line, fill missing with 0."""
     pivot = df.pivot_table(
-        index=["iv1", "phenotype"], columns="cell_line",
-        values="value", observed=True,
+        index=["iv1", "phenotype"],
+        columns="cell_line",
+        values="value",
+        observed=True,
     )
     return pivot.reindex(columns=cell_types).fillna(0.0)
 
@@ -270,8 +296,10 @@ def _run_mv(train_df, val_df, iv_emb, ph_emb, fit_predict, d_x=MV_DX, d_y=MV_DY)
     pca_y = PCA(n_components=n_y).fit(Y_tr)
     Xp_tr, Xp_va = pca_x.transform(X_tr), pca_x.transform(X_va)
     Yp_tr = pca_y.transform(Y_tr)
-    print(f"  PCA: d_x={n_x}, d_y={n_y}, expl-var-x={pca_x.explained_variance_ratio_.sum():.3f}, "
-          f"expl-var-y={pca_y.explained_variance_ratio_.sum():.3f}")
+    print(
+        f"  PCA: d_x={n_x}, d_y={n_y}, expl-var-x={pca_x.explained_variance_ratio_.sum():.3f}, "
+        f"expl-var-y={pca_y.explained_variance_ratio_.sum():.3f}"
+    )
 
     Yp_va = fit_predict(Xp_tr, Yp_tr, Xp_va)
     Y_va_pred = pca_y.inverse_transform(Yp_va)
@@ -279,7 +307,8 @@ def _run_mv(train_df, val_df, iv_emb, ph_emb, fit_predict, d_x=MV_DX, d_y=MV_DY)
     pred_pv = pd.DataFrame(Y_va_pred, index=val_pv.index, columns=cell_types)
     preds = val_df.copy()
     preds["pred"] = preds.apply(
-        lambda r: pred_pv.loc[(r["iv1"], r["phenotype"]), r["cell_line"]], axis=1,
+        lambda r: pred_pv.loc[(r["iv1"], r["phenotype"]), r["cell_line"]],
+        axis=1,
     )
     return preds
 
@@ -290,8 +319,13 @@ def run_catboost_mv(train_df, val_df, iv_emb, cl_emb, ph_emb, **kwargs):
 
     def fp(Xp_tr, Yp_tr, Xp_va):
         m = CatBoostRegressor(
-            iterations=1000, depth=6, learning_rate=0.05, l2_leaf_reg=3.0,
-            random_seed=42, verbose=False, loss_function="MultiRMSE",
+            iterations=1000,
+            depth=6,
+            learning_rate=0.05,
+            l2_leaf_reg=3.0,
+            random_seed=42,
+            verbose=False,
+            loss_function="MultiRMSE",
         )
         m.fit(Xp_tr, Yp_tr)
         return m.predict(Xp_va)
@@ -321,7 +355,9 @@ def run_tabpfn_mv(train_df, val_df, iv_emb, cl_emb, ph_emb, **kwargs):
     def fp(Xp_tr, Yp_tr, Xp_va):
         Yp_va = np.zeros((Xp_va.shape[0], Yp_tr.shape[1]), dtype=np.float32)
         for k in range(Yp_tr.shape[1]):
-            m = TabPFNRegressor(device="cuda", ignore_pretraining_limits=True, random_state=42)
+            m = TabPFNRegressor(
+                device="cuda", ignore_pretraining_limits=True, random_state=42
+            )
             m.fit(Xp_tr, Yp_tr[:, k])
             Yp_va[:, k] = m.predict(Xp_va)
         return Yp_va
@@ -342,7 +378,9 @@ RUNNERS = {
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Train baselines on zscape zebrafish data")
+    parser = argparse.ArgumentParser(
+        description="Train baselines on zscape zebrafish data"
+    )
     parser.add_argument("--model", type=str, required=True, choices=MODELS)
     parser.add_argument("--fold", type=int, required=True, choices=range(5))
     parser.add_argument("--output-dir", type=str, default=None)
@@ -356,7 +394,9 @@ def main():
     args = parser.parse_args()
 
     fold = args.fold
-    output_dir = Path(args.output_dir) if args.output_dir else DEFAULT_OUTPUT / args.model
+    output_dir = (
+        Path(args.output_dir) if args.output_dir else DEFAULT_OUTPUT / args.model
+    )
     output_dir = output_dir / f"fold_{fold}"
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -370,8 +410,14 @@ def main():
 
     # Load embeddings for tabular models
     extra_kwargs = {"seed": args.seed}
-    if args.model in ("catboost", "tabicl", "tabpfn",
-                      "catboost_mv", "tabicl_mv", "tabpfn_mv"):
+    if args.model in (
+        "catboost",
+        "tabicl",
+        "tabpfn",
+        "catboost_mv",
+        "tabicl_mv",
+        "tabpfn_mv",
+    ):
         print("Loading embeddings...")
         iv_emb, cl_emb, ph_emb = load_embeddings()
         extra_kwargs.update(iv_emb=iv_emb, cl_emb=cl_emb, ph_emb=ph_emb)
@@ -391,7 +437,9 @@ def main():
 
     print("\n=== Results ===")
     for _, row in summary[summary["metric"].isin(["spearman", "r2"])].iterrows():
-        print(f"  {row['metric']}: {row['mean']:.4f} ± {row['std']:.4f} (n={int(row['n_conditions'])})")
+        print(
+            f"  {row['metric']}: {row['mean']:.4f} ± {row['std']:.4f} (n={int(row['n_conditions'])})"
+        )
 
     print(f"\nAll outputs saved to {output_dir}")
 

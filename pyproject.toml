@@ -5,17 +5,17 @@ build-backend = "hatchling.build"
 
 # https://peps.python.org/pep-0621/
 [project]
-name = "ops_multi_modal"
-description = "Joint model of OPS images and CROP-seq transcriptomics"
+name = "pfn-perturbation"
+description = "Tabular foundation models for perturbation response prediction"
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "BSD 3-Clause License" }
+license = { text = "MIT" }
 authors = [
-    { email = "avhillsley1@gmail.com", name = "Alex Hillsley" },
+    { email = "giov.pll@gmail.com", name = "Giovanni Palla" },
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
-    "License :: OSI Approved :: BSD License",
+    "License :: OSI Approved :: MIT License",
     "Natural Language :: English",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.8",
@@ -37,10 +37,12 @@ dependencies = [
     "scanpy>=1.9.0",
     "scikit-learn>=1.0.0",
     "scipy>=1.10",
+    "pot>=0.9.0",
     "catboost>=1.2",
     "tabicl==2.0.1",
     "tabpfn",
     "torch>=2.0.0",
+    "pytorch-lightning>=2.0.0",
 ]
 
 # extras
@@ -72,11 +74,10 @@ dev = [
 ]
 
 [project.urls]
-repository = "https://github.com/royerlab/ops_multi_modal"
+repository = "https://github.com/royerlab/pfn-perturbation"
 
-# same as console_scripts entry point
-# [project.scripts]
-# spam-cli = "spam:main_cli"
+[project.scripts]
+pfn-cellmatch = "pfn_perturbation.cli:main"
 
 # Entry points
 # https://peps.python.org/pep-0621/#entry-points
@@ -103,6 +104,9 @@ allow-direct-references = true
 line-length = 88
 target-version = "py38"
 src = ["src"]
+# Notebooks contain Jupyter magics (invalid Python) and are not held to the
+# library lint standard.
+extend-exclude = ["notebooks", "*.ipynb"]
 
 [tool.ruff.lint]
 # https://beta.ruff.rs/docs/rules/
@@ -132,10 +136,24 @@ ignore = [
     "D401", # First line should be in imperative mood
     "D413", # Missing blank line after last section
     "D416", # Section name should end with a colon
+    # Line length is owned by the ruff formatter; E501 only flags the residual
+    # un-splittable strings / comments / URLs (ruff's own recommendation when
+    # using the formatter).
+    "E501",
+    # Ambiguous-unicode warnings fire on intentional scientific notation
+    # (en-dashes, the × multiplication sign, Greek letters) in comments/strings.
+    "RUF001",
+    "RUF002",
+    "RUF003",
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*.py" = ["D", "S"]
+# Research / reproducibility scripts are not held to the pydocstyle (D) standard
+# that applies to the importable library in src/.
+"experiments/**/*.py" = ["D"]
+"scripts/**/*.py" = ["D"]
+"paper/scripts/*.py" = ["D"]
 
 # https://docs.pytest.org/en/6.2.x/customize.html
 [tool.pytest.ini_options]
@@ -169,7 +187,7 @@ exclude_lines = [
     "raise NotImplementedError()",
 ]
 [tool.coverage.run]
-source = ["ops_multi_modal"]
+source = ["pfn_perturbation"]
 
 # https://github.com/mgedmin/check-manifest#configuration
 [tool.check-manifest]

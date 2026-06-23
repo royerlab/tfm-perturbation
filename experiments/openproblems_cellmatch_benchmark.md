@@ -291,8 +291,6 @@ openproblems_hvg/                          # HVG results (separate)
 | `scripts/run_tabicl_cellmatch_hvg_benchmark.sh` | TabICL pca100 on HVG |
 | `scripts/run_catboost_cellmatch_benchmark.sh` | CatBoost pca50 on full genes |
 | `scripts/run_catboost_cellmatch_hvg_benchmark.sh` | CatBoost pca100 on HVG |
-| `scripts/submit_cell_eval.sh` | cell-eval on full-gene predictions |
-| `scripts/submit_cell_eval_hvg.sh` | cell-eval on HVG predictions |
 | `scripts/run_cell_eval.py` | cell-eval driver (full genes) |
 | `scripts/run_cell_eval_hvg.py` | cell-eval driver (HVG) |
 
@@ -408,7 +406,7 @@ Source PCA (n_pca) → StandardScaler → MLP → log(mu) per gene
 
 ### Implementation
 
-- **Module**: `src/ops_multi_modal/models/transcriptomics/nb_cellmatch.py`
+- **Module**: `src/pfn_perturbation/models/transcriptomics/nb_cellmatch.py`
 - **Config**: `experiments/configs/model/transcriptomics/nb_cellmatch_base.yaml`
 - **Tests**: `tests/test_nb_cellmatch.py` (11 tests, all passing) — covers NB NLL math, MLP shapes, training convergence, end-to-end fit with synthetic h5ad
 
@@ -546,7 +544,6 @@ All files written to same directory as originals.
 ### Evaluation
 
 **Script**: `scripts/run_cell_eval_hvg_subsample.py`
-**Submitter**: `scripts/submit_cell_eval_subsample.sh`
 **Output**: `openproblems_hvg/cell_eval_subsample/`
 
 Ground truth is always the full (unsubsampled) donor files. Results include a `fraction` column for analysis.
@@ -603,7 +600,6 @@ openproblems_hvg/
 | `scripts/run_cellmatch_context_sweep.sh` | SLURM sweep for TabICL + CatBoost |
 | `scripts/run_stack_context_sweep.sh` | SLURM sweep for STACK |
 | `scripts/run_cell_eval_hvg_subsample.py` | cell-eval driver for sweep predictions |
-| `scripts/submit_cell_eval_subsample.sh` | SLURM submitter for cell-eval |
 
 ---
 
@@ -654,7 +650,6 @@ The STACK paper states: *"All metrics were computed on top 2000 log-normalized h
 | `scripts/run_cellmatch_hvg2k_benchmark.sh` | SLURM: TabICL + CatBoost on 2k HVG |
 | `scripts/run_stack_hvg2k_benchmark.sh` | SLURM: STACK on 2k HVG |
 | `scripts/run_cell_eval_hvg2k.py` | cell-eval driver for 2k HVG |
-| `scripts/submit_cell_eval_hvg2k.sh` | SLURM submitter for 2k HVG cell-eval |
 
 ---
 
@@ -719,10 +714,10 @@ Glob: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/stack_data/openprob
 
 ### Code fix applied
 
-Added `os.environ.setdefault("SCIPY_ARRAY_API", "1")` at the top of `src/ops_multi_modal/models/transcriptomics/__init__.py` so future scripts no longer need to export the env var manually.
+Added `os.environ.setdefault("SCIPY_ARRAY_API", "1")` at the top of `src/pfn_perturbation/models/transcriptomics/__init__.py` so future scripts no longer need to export the env var manually.
 
 ### Next steps
 
 1. Wait for TabPFN OT/NN jobs to complete
-2. Run cell-eval on all 21 result directories (use `scripts/run_cell_eval_hvg2k.py` / `scripts/submit_cell_eval_hvg2k.sh` — will need updating to include TabPFN and NN variants)
+2. Run cell-eval on all 21 result directories (use `scripts/run_cell_eval_hvg2k.py` — will need updating to include TabPFN and NN variants)
 3. Update results tables above with full 7-model comparison on 2k HVG

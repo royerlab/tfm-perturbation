@@ -115,7 +115,7 @@ The "scales" are TARGET TYPES (cell, pseudobulk, composition) and partly DATASET
 Pseudobulk is mathematically just averaging cells from cell-level. Tissue-level, organism-cross-species, in-vivo, primary-vs-immortalized comparisons are absent. Paper would benefit from saying "across four prediction settings" rather than "biological scales."
 
 ### 6.2 The multi-modal negative result is buried
-The repository is named `ops_multi_modal`. The paper's framing in §1 motivates evaluating multi-modal representations. Yet the headline finding is that multi-modal features (ESM, BioGPT, CellProfiler, StringDB, etc.) **degrade performance by ~17%** on top-20 DE relMSE (line 228–232) and the leave-one-out (Fig 10) shows |Δ|<1% per modality — i.e., no modality is doing real work. This is buried and downplayed. Two implications the paper should engage with:
+The repository is named `pfn_perturbation`. The paper's framing in §1 motivates evaluating multi-modal representations. Yet the headline finding is that multi-modal features (ESM, BioGPT, CellProfiler, StringDB, etc.) **degrade performance by ~17%** on top-20 DE relMSE (line 228–232) and the leave-one-out (Fig 10) shows |Δ|<1% per modality — i.e., no modality is doing real work. This is buried and downplayed. Two implications the paper should engage with:
 1. If multi-modal isn't helping, the headline question of the *project* is essentially negative.
 2. Concatenation + PCA may be the wrong fusion strategy. Without testing alternatives (per-modality attention, MoE, modality-specific calibration), "modalities introduce noise" is overstated; the more accurate statement is "naive concatenation of high-dim modalities under the current PCA pipeline is dominated by within-modality variance."
 

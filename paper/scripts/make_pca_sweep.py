@@ -43,7 +43,7 @@ def main() -> None:
     # ── Plot ──────────────────────────────────────────────────────────────
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.5), sharey=True)
 
-    for ax, sweep_df, label, prefix in [
+    for ax, sweep_df, label, _prefix in [
         (axes[0], ypca, "Output PCA components ($d_y$)", "y_pca"),
         (axes[1], xpca, "Input PCA components ($d_x$)", "x_pca"),
     ]:
@@ -99,8 +99,12 @@ def main() -> None:
         ax.legend(fontsize=8, frameon=False)
 
     axes[0].set_ylabel(r"relMSE (top-20 DE) $\downarrow$", fontsize=9)
-    fig.suptitle("PCA dimension sweep (Jurkat, 3-modality TabICL)", fontsize=10,
-                 fontweight="bold", y=1.02)
+    fig.suptitle(
+        "PCA dimension sweep (Jurkat, 3-modality TabICL)",
+        fontsize=10,
+        fontweight="bold",
+        y=1.02,
+    )
 
     fig.tight_layout()
     OUT_DIR.mkdir(exist_ok=True)

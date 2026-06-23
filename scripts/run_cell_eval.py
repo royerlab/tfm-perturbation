@@ -36,9 +36,7 @@ log = logging.getLogger(__name__)
 DATA_DIR = Path(
     "/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/stack_data/openproblems-full"
 )
-OUTPUT_ROOT = Path(
-    "/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/openproblems"
-)
+OUTPUT_ROOT = Path("/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/openproblems")
 
 # Naming convention: {model}_{variant}_{donor}/
 # STACK:    stack_{donor}/           → contains per-drug h5ad files directly
@@ -48,9 +46,7 @@ OUTPUT_ROOT = Path(
 DONORS = ["Donor_1", "Donor_2", "Donor_3"]
 
 MODELS: dict[str, dict[str, Path]] = {
-    "STACK": {
-        d: OUTPUT_ROOT / f"stack_{d}" for d in DONORS
-    },
+    "STACK": {d: OUTPUT_ROOT / f"stack_{d}" for d in DONORS},
     **{
         f"TabICL-pca{n}": {
             d: OUTPUT_ROOT / f"tabicl_pca{n}_{d}" / "predictions" for d in DONORS
@@ -62,9 +58,7 @@ MODELS: dict[str, dict[str, Path]] = {
     },
 }
 
-DONOR_DATA: dict[str, Path] = {
-    d: DATA_DIR / f"{d}.h5ad" for d in DONORS
-}
+DONOR_DATA: dict[str, Path] = {d: DATA_DIR / f"{d}.h5ad" for d in DONORS}
 
 TARGET_CTS = ["NK cells", "B cells", "Myeloid cells"]
 DRUG_COL = "sm_name"
@@ -129,7 +123,11 @@ def build_pred_adata(
         return None
     combined = ad.concat(adatas)
     # Inverse PCA can produce slightly negative values; clip for cell-eval
-    X = combined.X.toarray() if hasattr(combined.X, "toarray") else np.asarray(combined.X)
+    X = (
+        combined.X.toarray()
+        if hasattr(combined.X, "toarray")
+        else np.asarray(combined.X)
+    )
     np.clip(X, 0, None, out=X)
     combined.X = X
     return combined

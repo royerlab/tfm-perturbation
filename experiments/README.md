@@ -200,7 +200,7 @@ wait
 
 ### TabICL Best Recipes (5 datasets × 5 folds = 25 jobs)
 
-Optimized TabICL multiview configs derived from v4 multi-dataset (383 experiments) and v5 jurkat (80 experiments) autoresearch campaigns. W&B project: `tabicl_best_recipes`.
+Optimized TabICL multiview configs derived from multi-dataset and Jurkat hyperparameter sweeps. W&B project: `tabicl_best_recipes`.
 
 Key overrides vs base defaults (`tabicl_multiview_base.yaml`):
 
@@ -378,7 +378,7 @@ Naming convention: `{model}_{variant}_{donor}/`
 | `scripts/run_tabicl_cellmatch_pca_sweep.sh` | TabICL PCA sweep (10,20,50,100,200) | 15 |
 | `scripts/run_tabicl_cellmatch_gene_benchmark.sh` | TabICL gene-level (y_pca=false) | 3 |
 | `scripts/run_catboost_cellmatch_benchmark.sh` | CatBoost baseline (n_pca=50) | 3 |
-| `scripts/submit_cell_eval.sh [profile] [--models ...]` | cell-eval evaluation | 1 |
+| `scripts/run_cell_eval.py` | cell-eval evaluation | 1 |
 
 ## CD4 Genome-Wide (CD4 GW) Campaign
 
@@ -405,11 +405,10 @@ Perturbation prediction benchmark on CD4+ T cells from a genome-wide CRISPR scre
 
 ### Submission
 
-All active models (6 models x 2 donors x 5 folds = 60 jobs):
-
-```bash
-bash scripts/submit_cd4_gw_all.sh
-```
+All active models (6 models x 2 donors x 5 folds = 60 jobs) are launched via
+`experiments/scripts/train.py --config-name <config>` over the per-model CD4 GW
+configs under `experiments/configs/`. The bundled SLURM batch submitter is not
+part of the release.
 
 ### Results
 

@@ -153,7 +153,7 @@ def create_splits(perturbations, n_seeds=N_SEEDS):
         rng = np.random.default_rng(seed)
         shuffled = rng.permutation(perts).tolist()
         splits[seed] = {
-            "train": shuffled[:n_train] + ["control"],
+            "train": [*shuffled[:n_train], "control"],
             "val": shuffled[n_train : n_train + n_val],
             "test": shuffled[n_train + n_val :],
         }
@@ -167,9 +167,9 @@ def create_splits(perturbations, n_seeds=N_SEEDS):
 def process_donor(adata_pb, donor_label, donor_id, var_df):
     """Process one donor: compute logFC(Stim48hr vs Rest), save all outputs."""
     dataset_name = f"{DATASET_PREFIX}_{donor_label.lower()}"
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print(f"Processing: {dataset_name} (donor {donor_id})")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
     # Aggregate pseudobulk per perturbation for each condition
     print("  Aggregating Rest...")
@@ -185,7 +185,9 @@ def process_donor(adata_pb, donor_label, donor_id, var_df):
     logfc_mat, rest_cpm, stim_cpm, obs_df = compute_logfc(
         rest_agg, stim_agg, adata_pb.shape[1]
     )
-    print(f"    {obs_df.shape[0]} shared perturbations with >={MIN_CELLS_PER_GENE} cells")
+    print(
+        f"    {obs_df.shape[0]} shared perturbations with >={MIN_CELLS_PER_GENE} cells"
+    )
 
     # Build AnnData
     adata = ad.AnnData(
@@ -237,10 +239,10 @@ def main():
     for donor_label, donor_id in DONORS.items():
         process_donor(adata_pb, donor_label, donor_id, var_df)
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("Done! Created 3 datasets: cd4_gw_d1, cd4_gw_d2, cd4_gw_d3")
     print("logFC = log2(Stim48hr_CPM + 1) - log2(Rest_CPM + 1)")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
 
 if __name__ == "__main__":

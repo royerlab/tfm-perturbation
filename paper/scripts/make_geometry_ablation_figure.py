@@ -106,7 +106,8 @@ def main() -> None:
     cells = {**alt, **pca}
 
     fig, axes = plt.subplots(
-        len(MODELS), len(DATASETS),
+        len(MODELS),
+        len(DATASETS),
         figsize=(len(DATASETS) * 2.6, len(MODELS) * 2.7),
         sharey=True,
     )
@@ -123,38 +124,56 @@ def main() -> None:
                 colors.append(DECOMP_COLORS[d_key])
 
             bars = ax.bar(
-                xs, means, yerr=sems, capsize=2.5,
-                color=colors, edgecolor="#333333", linewidth=0.6,
-                error_kw=dict(ecolor="#444444", linewidth=0.8),
+                xs,
+                means,
+                yerr=sems,
+                capsize=2.5,
+                color=colors,
+                edgecolor="#333333",
+                linewidth=0.6,
+                error_kw={"ecolor": "#444444", "linewidth": 0.8},
             )
             # PCA baseline reference line
             base = means[0] if not math.isnan(means[0]) else None
             if base is not None:
-                ax.axhline(base, color=DECOMP_COLORS["pca"],
-                           linestyle="--", linewidth=0.7, alpha=0.7, zorder=0)
+                ax.axhline(
+                    base,
+                    color=DECOMP_COLORS["pca"],
+                    linestyle="--",
+                    linewidth=0.7,
+                    alpha=0.7,
+                    zorder=0,
+                )
 
             # value labels above each bar
             for b, m in zip(bars, means):
                 if math.isnan(m):
                     continue
                 offset = 0.015 if m >= 0 else -0.025
-                ax.text(b.get_x() + b.get_width() / 2,
-                        m + offset, f"{m:.2f}",
-                        ha="center", va="bottom" if m >= 0 else "top",
-                        fontsize=6.5, color="#333333")
+                ax.text(
+                    b.get_x() + b.get_width() / 2,
+                    m + offset,
+                    f"{m:.2f}",
+                    ha="center",
+                    va="bottom" if m >= 0 else "top",
+                    fontsize=6.5,
+                    color="#333333",
+                )
 
             ax.axhline(0, color="#999999", linewidth=0.5)
             ax.set_xticks(xs)
             if r == len(MODELS) - 1:
-                ax.set_xticklabels([lbl for _, lbl in DECOMPS],
-                                   rotation=35, ha="right", fontsize=7)
+                ax.set_xticklabels(
+                    [lbl for _, lbl in DECOMPS], rotation=35, ha="right", fontsize=7
+                )
             else:
                 ax.set_xticklabels([])
             if r == 0:
                 ax.set_title(ds_label, fontsize=10, fontweight="bold")
             if c == 0:
-                ax.set_ylabel(f"{model}\nCosine sim. (top-20 DE) $\\uparrow$",
-                              fontsize=8.5)
+                ax.set_ylabel(
+                    f"{model}\nCosine sim. (top-20 DE) $\\uparrow$", fontsize=8.5
+                )
             ax.tick_params(axis="y", labelsize=7)
             for spine in ("top", "right"):
                 ax.spines[spine].set_visible(False)

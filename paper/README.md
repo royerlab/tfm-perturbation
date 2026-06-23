@@ -116,7 +116,7 @@ deterministic — no GPU, no network, no cluster.
 All main benchmark figures and tables are generated from a single notebook:
 
 ```bash
-cd /path/to/ops_multi_modal
+cd /path/to/pfn_perturbation
 SCIPY_ARRAY_API=1 jupyter nbconvert --to notebook --execute --inplace \
     notebooks/tabicl_vs_presage_comparison.ipynb --ExecutePreprocessor.timeout=600
 ```
@@ -132,7 +132,7 @@ SCIPY_ARRAY_API=1 jupyter nbconvert --to notebook --execute --inplace \
 - `paper/tables/pseudobulk_multimodal.tex` — LaTeX table for multi-modal results
 - `paper/tables/pseudobulk_perturbseq.tex` — LaTeX table for Perturb-seq results
 
-**Color scheme** (defined in `src/ops_multi_modal/plotting.py`):
+**Color scheme** (defined in `src/pfn_perturbation/plotting.py`):
 - Controls (Mean, Bootstrap): grays
 - Learned models: distinct hues (CatBoost green, PRESAGE orange, scGPT pink, scLAMBDA lime)
 - TabPFN / TabICL: same blue family (light `#b3c4e6` / dark `#8da0cb`)
@@ -154,7 +154,7 @@ Compares PCA vs ICA and NMF+ICA decompositions across HepG2, Jurkat, and RPE1 da
 python paper/scripts/make_decomposition_comparison.py
 ```
 
-**Data source:** `autoresearch/multi_dataset_v4/multi_dataset_v4_results.tsv`
+**Data source:** internal experiment logs (not distributed); the filtered values consumed by the figure are checked in under `paper/tables/raw/`.
 - PCA baselines: rows with `exp_type == "p1:baselines_topmod"`
 - ICA variants: rows matching `icaexp|icaseeds|icaparallel` (best per dataset shown)
 - NMF+ICA: rows matching `nmfica` (excluding `_ft` fine-tuned variants)
@@ -170,7 +170,7 @@ Shows effect of output PCA dimensions ($d_y$: 16--96) and input PCA dimensions (
 python paper/scripts/make_pca_sweep.py
 ```
 
-**Data source:** `autoresearch/nadig_jurkat_v5/jurkat_v5_results.tsv`
+**Data source:** internal experiment logs (not distributed); the filtered values consumed by the figure are checked in under `paper/tables/raw/pca_sweep_raw.csv`.
 - y_pca sweep: rows with `exp_type == "best3b_ypca"`, PCA values parsed from `key_params` column
 - x_pca sweep: rows with `exp_type == "best3b_xpca"`, same parsing
 
@@ -188,7 +188,7 @@ Horizontal bar chart showing the impact of dropping each of 6 embedding modaliti
 python paper/scripts/make_modality_loo.py
 ```
 
-**Data source:** `autoresearch/nadig_jurkat_v5/jurkat_v5_results.tsv`
+**Data source:** internal experiment logs (not distributed); the filtered values consumed by the figure are checked in under `paper/tables/raw/modality_loo_raw.csv`.
 - LOO rows: filtered to `exp_type` keys in `MODALITY_NAMES` dict AND `n_modalities=6` in `key_params`
 - 6-mod baseline: `exp_type == "ridge_7mod"` (best stacking alpha, val_mse ≈ 0.687)
 - DINO v3 modality has been removed from the project

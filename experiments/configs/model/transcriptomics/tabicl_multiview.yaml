@@ -1,4 +1,4 @@
-_target_: ops_multi_modal.models.transcriptomics.tabicl_multiview.TabICLMultiviewModel
+_target_: pfn_perturbation.models.transcriptomics.tabicl_multiview.TabICLMultiviewModel
 modality: transcriptomics
 
 # Data/split wiring

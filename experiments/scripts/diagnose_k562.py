@@ -16,8 +16,6 @@ import argparse
 import gc
 import json
 import logging
-import sys
-import textwrap
 from pathlib import Path
 
 import anndata as ad
@@ -27,10 +25,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import scanpy as sc
 from scipy import stats as sp_stats
 from sklearn.decomposition import NMF, PCA, FastICA
-from sklearn.linear_model import Ridge
 
 logging.basicConfig(
     level=logging.INFO,
@@ -80,7 +76,6 @@ def _build_rna_logfc_matrix(
     Returns (logfc_matrix, pert_names, var_names) where logfc_matrix is
     float32 (n_perturbations, n_genes).
     """
-    import scipy.sparse as sp
 
     labels = adata.obs[perturbation_key].astype(str).to_numpy()
     unique_labels = list(dict.fromkeys(labels.tolist()))
@@ -90,7 +85,11 @@ def _build_rna_logfc_matrix(
     X = adata.X  # keep sparse
 
     # Step 1: pseudobulk sum per label (sparse row sums per group)
-    log.info("  Pseudobulk aggregation (%d labels, %d genes) ...", len(unique_labels), n_genes)
+    log.info(
+        "  Pseudobulk aggregation (%d labels, %d genes) ...",
+        len(unique_labels),
+        n_genes,
+    )
     pb_sums: dict[str, np.ndarray] = {}
     for label in unique_labels:
         mask = labels == label
@@ -117,7 +116,7 @@ def _build_rna_logfc_matrix(
     # pseudobulk rows (e.g. from batched aggregation), average them.
     # Without batch_key, each perturbation has exactly one pseudobulk row,
     # so this is a no-op identity.
-    pert_labels = [l for l in unique_labels if l != control_label]
+    pert_labels = [lbl for lbl in unique_labels if lbl != control_label]
     logfc_rows = []
     pert_names_out = []
     for label in pert_labels:
@@ -180,7 +179,7 @@ def run_phase1(out_dir: Path) -> pd.DataFrame:
         log.info("  Shape: %d perturbations x %d genes", n_pert, n_genes)
 
         # Full SVD
-        U, s, Vt = np.linalg.svd(mat, full_matrices=False)
+        U, s, _Vt = np.linalg.svd(mat, full_matrices=False)
         s2 = s**2
         cumvar = np.cumsum(s2) / s2.sum()
         svd_data[short_name] = (s, cumvar)
@@ -188,7 +187,9 @@ def run_phase1(out_dir: Path) -> pd.DataFrame:
         # Effective rank at various thresholds
         ranks = {}
         for thresh in [0.50, 0.80, 0.90, 0.95, 0.99]:
-            ranks[f"rank_{int(thresh * 100)}"] = int(np.searchsorted(cumvar, thresh) + 1)
+            ranks[f"rank_{int(thresh * 100)}"] = int(
+                np.searchsorted(cumvar, thresh) + 1
+            )
 
         # Condition number
         cond = float(s[0] / s[-1]) if s[-1] > 0 else float("inf")
@@ -224,8 +225,13 @@ def run_phase1(out_dir: Path) -> pd.DataFrame:
             "nmf_shift_cond": shift_cond,
         }
         rows.append(row)
-        log.info("  rank_90=%d, decay=%.4f, med_kurt=%.3f, shift_l2=%.1f",
-                 ranks["rank_90"], decay_rate, np.median(kurt), shift_l2)
+        log.info(
+            "  rank_90=%d, decay=%.4f, med_kurt=%.3f, shift_l2=%.1f",
+            ranks["rank_90"],
+            decay_rate,
+            np.median(kurt),
+            shift_l2,
+        )
 
     df = pd.DataFrame(rows)
     df.to_csv(out_dir / "phase1_spectrum_metrics.tsv", sep="\t", index=False)
@@ -261,7 +267,7 @@ def run_phase1(out_dir: Path) -> pd.DataFrame:
     fig, ax = plt.subplots(figsize=(8, 5))
     labels = list(kurtosis_data.keys())
     data = [kurtosis_data[k] for k in labels]
-    parts = ax.violinplot(data, showmedians=True)
+    ax.violinplot(data, showmedians=True)
     ax.set_xticks(range(1, len(labels) + 1))
     ax.set_xticklabels(labels)
     ax.set_ylabel("Excess kurtosis")
@@ -309,9 +315,7 @@ def run_phase2(out_dir: Path) -> pd.DataFrame:
                 if pert not in degs:
                     continue
                 de_genes = degs[pert][:top_n_de]
-                de_idx = np.array([
-                    j for j, g in enumerate(var_names) if g in de_genes
-                ])
+                de_idx = np.array([j for j, g in enumerate(var_names) if g in de_genes])
                 if len(de_idx) < 3:
                     continue
                 # Total variance of this perturbation's logFC restricted to DE genes
@@ -326,14 +330,20 @@ def run_phase2(out_dir: Path) -> pd.DataFrame:
                 captures.append(max(0.0, captured_var / total_var))
 
             mean_capture = float(np.mean(captures)) if captures else 0.0
-            signal_rows.append({
-                "dataset": short_name,
-                "k": k,
-                "mean_signal_capture": mean_capture,
-                "n_perturbations_evaluated": len(captures),
-            })
-            log.info("  k=%3d: signal capture = %.4f (%d perts)",
-                     k, mean_capture, len(captures))
+            signal_rows.append(
+                {
+                    "dataset": short_name,
+                    "k": k,
+                    "mean_signal_capture": mean_capture,
+                    "n_perturbations_evaluated": len(captures),
+                }
+            )
+            log.info(
+                "  k=%3d: signal capture = %.4f (%d perts)",
+                k,
+                mean_capture,
+                len(captures),
+            )
 
         # Per-perturbation effect size (L2 norm of logFC)
         eff = np.linalg.norm(mat, axis=1)
@@ -361,7 +371,7 @@ def run_phase2(out_dir: Path) -> pd.DataFrame:
     fig, ax = plt.subplots(figsize=(8, 5))
     labels = list(effect_sizes.keys())
     data = [effect_sizes[k] for k in labels]
-    parts = ax.violinplot(data, showmedians=True)
+    ax.violinplot(data, showmedians=True)
     ax.set_xticks(range(1, len(labels) + 1))
     ax.set_xticklabels(labels)
     ax.set_ylabel("L2 norm of logFC vector")
@@ -425,17 +435,20 @@ def run_phase3(out_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         nmf_recon = nmf_recon_shifted - shift[None, :]
         nmf_mse = float(np.mean((mat - nmf_recon) ** 2))
 
-        recon_rows.append({
-            "dataset": short_name,
-            "pca_mse": pca_mse,
-            "ica_mse": ica_mse,
-            "nmf_mse": nmf_mse,
-            "ica_converged": ica_converged,
-            "ica_n_iter": ica.n_iter_,
-            "n_components": n_comp,
-        })
-        log.info("  Recon MSE — PCA: %.6f, ICA: %.6f, NMF: %.6f",
-                 pca_mse, ica_mse, nmf_mse)
+        recon_rows.append(
+            {
+                "dataset": short_name,
+                "pca_mse": pca_mse,
+                "ica_mse": ica_mse,
+                "nmf_mse": nmf_mse,
+                "ica_converged": ica_converged,
+                "ica_n_iter": ica.n_iter_,
+                "n_components": n_comp,
+            }
+        )
+        log.info(
+            "  Recon MSE — PCA: %.6f, ICA: %.6f, NMF: %.6f", pca_mse, ica_mse, nmf_mse
+        )
 
         # Component predictability: R² from DepMap embedding
         # We use a simple proxy: how much variance does each component explain
@@ -444,12 +457,14 @@ def run_phase3(out_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
             for c in range(n_comp):
                 score_vec = method_scores[:, c]
                 var_explained = float(np.var(score_vec))
-                r2_rows.append({
-                    "dataset": short_name,
-                    "method": method_name,
-                    "component": c,
-                    "variance": var_explained,
-                })
+                r2_rows.append(
+                    {
+                        "dataset": short_name,
+                        "method": method_name,
+                        "component": c,
+                        "variance": var_explained,
+                    }
+                )
 
     df_recon = pd.DataFrame(recon_rows)
     df_recon.to_csv(out_dir / "phase3_reconstruction.tsv", sep="\t", index=False)
@@ -463,7 +478,9 @@ def run_phase3(out_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     for ax, method in zip(axes, ["pca", "ica"]):
         for name in DATASETS:
             sub = df_r2[(df_r2["dataset"] == name) & (df_r2["method"] == method)]
-            ax.plot(sub["component"], sub["variance"], label=name, linewidth=1.0, alpha=0.8)
+            ax.plot(
+                sub["component"], sub["variance"], label=name, linewidth=1.0, alpha=0.8
+            )
         ax.set_xlabel("Component index")
         ax.set_ylabel("Component variance")
         ax.set_title(f"{method.upper()} Component Variance")
@@ -516,8 +533,12 @@ def run_phase4(out_dir: Path, phase1_df: pd.DataFrame | None = None) -> pd.DataF
         row["mean_abs_gene_corr"] = float(np.mean(np.abs(corr[mask])))
 
         rows.append(row)
-        log.info("  std=%.4f, sparsity=%.1f%%, mean_abs_corr=%.4f",
-                 row["std_logfc"], row["sparsity_pct"], row["mean_abs_gene_corr"])
+        log.info(
+            "  std=%.4f, sparsity=%.1f%%, mean_abs_corr=%.4f",
+            row["std_logfc"],
+            row["sparsity_pct"],
+            row["mean_abs_gene_corr"],
+        )
 
     df = pd.DataFrame(rows)
     df.to_csv(out_dir / "phase4_logfc_stats.tsv", sep="\t", index=False)
@@ -550,9 +571,20 @@ def write_research_doc(out_dir: Path) -> None:
         df1 = pd.read_csv(p1_path, sep="\t")
         sections.append("## Phase 1: Spectral Characterization\n")
         sections.append("### Effective Rank\n")
-        sections.append(df1[["dataset", "n_perturbations", "n_genes",
-                             "rank_50", "rank_80", "rank_90", "rank_95", "rank_99"
-                             ]].to_markdown(index=False))
+        sections.append(
+            df1[
+                [
+                    "dataset",
+                    "n_perturbations",
+                    "n_genes",
+                    "rank_50",
+                    "rank_80",
+                    "rank_90",
+                    "rank_95",
+                    "rank_99",
+                ]
+            ].to_markdown(index=False)
+        )
         sections.append("\n")
 
         k562 = df1[df1["dataset"] == "K562"].iloc[0]
@@ -560,9 +592,11 @@ def write_research_doc(out_dir: Path) -> None:
         mean_rank90_others = others["rank_90"].mean()
         ratio = k562["rank_90"] / mean_rank90_others if mean_rank90_others > 0 else 0
 
-        sections.append(f"**K562 rank_90 = {int(k562['rank_90'])}** vs "
-                        f"others mean = {mean_rank90_others:.1f} "
-                        f"(ratio = {ratio:.2f}x)\n")
+        sections.append(
+            f"**K562 rank_90 = {int(k562['rank_90'])}** vs "
+            f"others mean = {mean_rank90_others:.1f} "
+            f"(ratio = {ratio:.2f}x)\n"
+        )
         if ratio > 2.0:
             sections.append(
                 "> **Finding**: K562 has >2x higher effective dimensionality. "
@@ -571,9 +605,18 @@ def write_research_doc(out_dir: Path) -> None:
             )
 
         sections.append("### Spectral Decay & Kurtosis\n")
-        sections.append(df1[["dataset", "spectral_decay_rate", "condition_number",
-                             "median_kurtosis", "mean_kurtosis", "pct_supergaussian"
-                             ]].to_markdown(index=False))
+        sections.append(
+            df1[
+                [
+                    "dataset",
+                    "spectral_decay_rate",
+                    "condition_number",
+                    "median_kurtosis",
+                    "mean_kurtosis",
+                    "pct_supergaussian",
+                ]
+            ].to_markdown(index=False)
+        )
         sections.append("\n")
 
         if k562["median_kurtosis"] < 0.5 and others["median_kurtosis"].mean() > 1.0:
@@ -583,8 +626,9 @@ def write_research_doc(out_dir: Path) -> None:
             )
 
         sections.append("### NMF Shift Pathology\n")
-        sections.append(df1[["dataset", "nmf_shift_l2", "nmf_shift_cond"
-                             ]].to_markdown(index=False))
+        sections.append(
+            df1[["dataset", "nmf_shift_l2", "nmf_shift_cond"]].to_markdown(index=False)
+        )
         sections.append("\n")
 
         sections.append("![Eigenvalue Spectrum](phase1_eigenvalue_spectrum.png)\n")
@@ -623,7 +667,9 @@ def write_research_doc(out_dir: Path) -> None:
         sections.append("\n")
 
         k562_r = df3[df3["dataset"] == "K562"].iloc[0]
-        ica_vs_pca = k562_r["ica_mse"] / k562_r["pca_mse"] if k562_r["pca_mse"] > 0 else 0
+        ica_vs_pca = (
+            k562_r["ica_mse"] / k562_r["pca_mse"] if k562_r["pca_mse"] > 0 else 0
+        )
         sections.append(
             f"K562 ICA/PCA MSE ratio = {ica_vs_pca:.4f} "
             f"(1.0 means ICA adds nothing over PCA)\n"

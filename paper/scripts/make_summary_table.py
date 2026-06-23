@@ -101,9 +101,7 @@ def load_single_cell() -> tuple[pd.DataFrame, list[tuple[str, bool]]]:
 def _load_pseudobulk_csv(path: Path, keys: list[str]) -> pd.DataFrame:
     df = pd.read_csv(path)
     df = df[df["model"].isin(PSEUDOBULK_KEEP)].copy()
-    df["condition_key"] = (
-        path.stem + "::" + df[keys].astype(str).agg("__".join, axis=1)
-    )
+    df["condition_key"] = path.stem + "::" + df[keys].astype(str).agg("__".join, axis=1)
     metric_cols = [m for m, _ in PSEUDOBULK_METRICS]
     long = df.melt(
         id_vars=["model", "condition_key"],
@@ -119,9 +117,7 @@ def load_pseudobulk_pooled() -> tuple[pd.DataFrame, list[tuple[str, bool]]]:
     cell_line = _load_pseudobulk_csv(
         RAW / "pseudobulk_perturbseq_raw.csv", keys=["dataset", "fold"]
     )
-    cd4 = _load_pseudobulk_csv(
-        RAW / "cd4_gw_raw.csv", keys=["donor", "fold"]
-    )
+    cd4 = _load_pseudobulk_csv(RAW / "cd4_gw_raw.csv", keys=["donor", "fold"])
     long = pd.concat([cell_line, cd4], ignore_index=True)
     return long, PSEUDOBULK_METRICS
 
@@ -240,9 +236,7 @@ def build_table(rank_by_exp: dict[str, pd.DataFrame]) -> str:
             )
             rank = int(summary.loc[display_model, "final_rank"])
             is_best = rank == 1
-            specialist = (
-                SPECIALIST_PER_EXP[exp] if model == "Domain-specific" else None
-            )
+            specialist = SPECIALIST_PER_EXP[exp] if model == "Domain-specific" else None
             cells.append(_fmt_rank(rank, is_best, specialist))
         body_rows.append(f"{exp} & " + " & ".join(cells) + " \\\\")
 
@@ -287,9 +281,14 @@ def build_figure(rank_by_exp: dict[str, pd.DataFrame]) -> plt.Figure:
             text_color = "white" if rank in (1, 4) else "#222222"
             fontweight = "bold" if rank == 1 else "normal"
             ax.text(
-                j, i, cell_text[i][j],
-                ha="center", va="center",
-                color=text_color, fontsize=12, fontweight=fontweight,
+                j,
+                i,
+                cell_text[i][j],
+                ha="center",
+                va="center",
+                color=text_color,
+                fontsize=12,
+                fontweight=fontweight,
             )
 
     ax.set_xticks(range(n_cols))
@@ -306,7 +305,8 @@ def build_figure(rank_by_exp: dict[str, pd.DataFrame]) -> plt.Figure:
 
     ax.set_title(
         "Mean-rank Borda aggregation across all metrics, datasets, folds",
-        fontsize=10, pad=10,
+        fontsize=10,
+        pad=10,
     )
     fig.tight_layout()
     return fig
@@ -347,15 +347,18 @@ def main() -> None:
 
     rank_by_exp = {
         "Single-cell": aggregate_ranks(
-            long_sc, metrics_sc,
+            long_sc,
+            metrics_sc,
             ["TabICL", "TabPFN", "CatBoost", "STACK"],
         ),
         "Pseudobulk": aggregate_ranks(
-            long_pb, metrics_pb,
+            long_pb,
+            metrics_pb,
             ["TabICL", "TabPFN", "CatBoost", "PRESAGE"],
         ),
         "Zebrafish": aggregate_ranks(
-            long_zs, metrics_zs,
+            long_zs,
+            metrics_zs,
             ["TabICL", "TabPFN", "CatBoost", "Prophet"],
         ),
     }

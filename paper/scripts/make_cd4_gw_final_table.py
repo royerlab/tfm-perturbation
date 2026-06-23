@@ -26,12 +26,12 @@ OUT = Path(__file__).resolve().parent.parent / "tables" / "cd4_gw_results.tex"
 # Display label → (CSV "model" value, is_bootstrap)
 MODELS = [
     ("Mean Baseline", "Mean Baseline", False),
-    ("CatBoost",      "CatBoost",      False),
-    ("PRESAGE",       "PRESAGE",       False),
-    ("scGPT",         "scGPT",         False),
-    ("scLAMBDA",      "scLAMBDA",      False),
-    ("TabICL",        "TabICL",        False),
-    ("TabPFN",        "TabPFN",        False),
+    ("CatBoost", "CatBoost", False),
+    ("PRESAGE", "PRESAGE", False),
+    ("scGPT", "scGPT", False),
+    ("scLAMBDA", "scLAMBDA", False),
+    ("TabICL", "TabICL", False),
+    ("TabPFN", "TabPFN", False),
 ]
 
 METRICS = [
@@ -85,8 +85,7 @@ def fmt(m: float, s: float, rank: int) -> str:
 
 
 def _ranks(values: list[float], direction: str) -> dict[float, int]:
-    uniq = sorted({v for v in values if not np.isnan(v)},
-                  reverse=(direction == "max"))
+    uniq = sorted({v for v in values if not np.isnan(v)}, reverse=(direction == "max"))
     return {v: i + 1 for i, v in enumerate(uniq)}
 
 
@@ -98,8 +97,7 @@ def build_table(res: dict[str, dict[str, tuple[float, float, int]]]) -> str:
     non_baseline = [m for m in MODELS if not m[2] and m[0] != "Mean Baseline"]
     rank_by_metric = {
         key: _ranks(
-            [res[name][key][0] for name, _, _ in non_baseline
-             if ns[name] == n_target],
+            [res[name][key][0] for name, _, _ in non_baseline if ns[name] == n_target],
             direction,
         )
         for key, _, direction in METRICS
@@ -124,13 +122,15 @@ def build_table(res: dict[str, dict[str, tuple[float, float, int]]]) -> str:
         "\\begin{tabular}{l" + "c" * len(METRICS) + "}\n"
         "\\toprule\n"
     )
-    header += ("Model & "
-               + " & ".join(lbl for _, lbl, _ in METRICS) + " \\\\\n\\midrule\n")
+    header += (
+        "Model & " + " & ".join(lbl for _, lbl, _ in METRICS) + " \\\\\n\\midrule\n"
+    )
 
     def label_for(name: str) -> str:
         if ns[name] < n_target:
-            return name + (rf"$^{{({ns[name]}/{n_target})}}$"
-                           if ns[name] > 0 else r"$^{(0/10)}$")
+            return name + (
+                rf"$^{{({ns[name]}/{n_target})}}$" if ns[name] > 0 else r"$^{(0/10)}$"
+            )
         return name
 
     baseline_rows = []
@@ -163,9 +163,7 @@ def main() -> None:
         line = [f"{name:>16}:"]
         for key, lbl, _ in METRICS:
             m, s, n = res[name][key]
-            line.append(
-                f"{lbl.split('$')[0].strip()}={m:.3f}\u00b1{s:.3f} (n={n})"
-            )
+            line.append(f"{lbl.split('$')[0].strip()}={m:.3f}\u00b1{s:.3f} (n={n})")
         print("  " + "  ".join(line))
 
     tex = build_table(res)

@@ -29,9 +29,7 @@ from scipy import sparse
 PSEUDOBULK_PATH = Path(
     "/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.pseudobulk_merged.h5ad"
 )
-DE_STATS_PATH = Path(
-    "/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.DE_stats.h5ad"
-)
+DE_STATS_PATH = Path("/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.DE_stats.h5ad")
 OUTPUT_BASE = Path("/hpc/projects/icd.fast.ops/multpert/presage/data")
 SPLITS_BASE = Path("/hpc/projects/icd.fast.ops/multpert/presage/splits")
 
@@ -99,7 +97,9 @@ def build_perturbation_rows(
     return ad.AnnData(X=X, obs=obs, var=var)
 
 
-def extract_degs_by_pvalue(de_stim: ad.AnnData, var_names: list[str]) -> dict[str, list[str]]:
+def extract_degs_by_pvalue(
+    de_stim: ad.AnnData, var_names: list[str]
+) -> dict[str, list[str]]:
     """Top `TOP_N_DEGS` DEGs per perturbation ranked by ascending `p_value`."""
     pval = np.asarray(de_stim.layers["p_value"], dtype=np.float64)
     pval = np.nan_to_num(pval, nan=1.0)
@@ -126,7 +126,7 @@ def create_splits(pert_names: list[str]) -> dict[int, dict[str, list[str]]]:
         rng = np.random.default_rng(seed)
         shuffled = rng.permutation(perts).tolist()
         splits[seed] = {
-            "train": shuffled[:n_train] + ["control"],
+            "train": [*shuffled[:n_train], "control"],
             "val": shuffled[n_train : n_train + n_val],
             "test": shuffled[n_train + n_val :],
         }

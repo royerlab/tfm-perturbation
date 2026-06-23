@@ -61,15 +61,19 @@ def main() -> None:
     sc.pp.highly_variable_genes(
         adata_raw, n_top_genes=args.n_top_genes, flavor="seurat_v3"
     )
-    hvg_mask = adata_raw.var["highly_variable"].reindex(adata.var_names, fill_value=False)
+    hvg_mask = adata_raw.var["highly_variable"].reindex(
+        adata.var_names, fill_value=False
+    )
     hvg_genes = adata.var_names[hvg_mask]
     log.info("Selected %d HVGs", len(hvg_genes))
 
     # Detect source cell type
     cell_types = sorted(adata.obs[CT_COL].unique())
     t_candidates = [ct for ct in cell_types if "t cell" in ct.lower()]
-    source_ct = t_candidates[0] if len(t_candidates) == 1 else max(
-        t_candidates, key=lambda ct: (adata.obs[CT_COL] == ct).sum()
+    source_ct = (
+        t_candidates[0]
+        if len(t_candidates) == 1
+        else max(t_candidates, key=lambda ct: (adata.obs[CT_COL] == ct).sum())
     )
     log.info("Source cell type: %r", source_ct)
 
@@ -102,9 +106,8 @@ def main() -> None:
         ctx_adata.write_h5ad(ctx_path)
 
         # STACK test: target cell types, DMSO only, raw counts
-        test_mask = (
-            (donor_adata.obs[CT_COL] != source_ct)
-            & (donor_adata.obs[DRUG_COL] == CONTROL_LABEL)
+        test_mask = (donor_adata.obs[CT_COL] != source_ct) & (
+            donor_adata.obs[DRUG_COL] == CONTROL_LABEL
         )
         test_adata = donor_adata[test_mask].copy()
         if has_raw:

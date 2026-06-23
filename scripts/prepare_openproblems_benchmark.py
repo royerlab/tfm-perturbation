@@ -125,7 +125,9 @@ def main() -> None:
     source_ct = args.source_cell_type
     if source_ct is None:
         # Pick the T cell type (most common label containing "t cell" or "T cell")
-        t_candidates = [ct for ct in cell_types if "t cell" in ct.lower() or ct.lower() == "t cells"]
+        t_candidates = [
+            ct for ct in cell_types if "t cell" in ct.lower() or ct.lower() == "t cells"
+        ]
         if len(t_candidates) == 1:
             source_ct = t_candidates[0]
         elif len(t_candidates) > 1:
@@ -187,9 +189,8 @@ def main() -> None:
 
         # STACK test: target cell types, DMSO only
         # STACK expects raw counts in .X
-        test_mask = (
-            (donor_adata.obs[CT_COL] != source_ct)
-            & (donor_adata.obs[DRUG_COL] == CONTROL_LABEL)
+        test_mask = (donor_adata.obs[CT_COL] != source_ct) & (
+            donor_adata.obs[DRUG_COL] == CONTROL_LABEL
         )
         test_adata = donor_adata[test_mask].copy()
         if has_raw:

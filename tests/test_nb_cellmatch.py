@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from ops_multi_modal.models.transcriptomics.nb_cellmatch import (
+from pfn_perturbation.models.transcriptomics.nb_cellmatch import (
     GeneExpressionMLP,
     NBCellMatchModel,
     nb_nll,
@@ -34,9 +34,7 @@ class TestNbNll:
         loss = nb_nll(y, mu, theta)
         # P(0|mu,theta) = (theta/(theta+mu))^theta
         # -log P = theta * log((theta+mu)/theta)
-        expected = (
-            theta * torch.log((theta + mu[0]) / theta)
-        ).mean()
+        expected = (theta * torch.log((theta + mu[0]) / theta)).mean()
         assert torch.allclose(loss, expected, atol=1e-5)
 
     def test_gradient_flows(self) -> None:
@@ -66,17 +64,13 @@ class TestGeneExpressionMLP:
     """Tests for MLP architecture."""
 
     def test_output_shape(self) -> None:
-        mlp = GeneExpressionMLP(
-            n_input=50, n_output=100, hidden_dims=[32]
-        )
+        mlp = GeneExpressionMLP(n_input=50, n_output=100, hidden_dims=[32])
         x = torch.randn(8, 50)
         out = mlp(x)
         assert out.shape == (8, 100)
 
     def test_multi_layer(self) -> None:
-        mlp = GeneExpressionMLP(
-            n_input=10, n_output=20, hidden_dims=[64, 32]
-        )
+        mlp = GeneExpressionMLP(n_input=10, n_output=20, hidden_dims=[64, 32])
         x = torch.randn(4, 10)
         out = mlp(x)
         assert out.shape == (4, 20)
@@ -121,12 +115,10 @@ class TestTrainNBRegressor:
         X_s = scaler.fit_transform(X).astype(np.float32)
         Y_c = np.expm1(Y_lognorm).clip(min=0).astype(np.float32)
         x_t = torch.from_numpy(X_s)
-        y_t = torch.from_numpy(Y_c)
+        torch.from_numpy(Y_c)
 
         # Run a few epochs via the model's training method
-        mlp, log_theta, _ = model._train_nb_regressor(
-            X, Y_lognorm, device
-        )
+        mlp, _log_theta, _ = model._train_nb_regressor(X, Y_lognorm, device)
 
         # Check trained model produces finite outputs
         with torch.no_grad():
@@ -156,16 +148,8 @@ class TestFitEndToEnd:
         for ct in cell_types:
             base = rng.rand(n_genes) * 2
             for drug in drugs:
-                shift = (
-                    rng.rand(n_genes) * 0.5
-                    if drug != "control"
-                    else 0.0
-                )
-                X = np.abs(
-                    rng.randn(n_per, n_genes) * 0.3
-                    + base
-                    + shift
-                )
+                shift = rng.rand(n_genes) * 0.5 if drug != "control" else 0.0
+                X = np.abs(rng.randn(n_per, n_genes) * 0.3 + base + shift)
                 # log1p to simulate log-normalised data
                 arrays.append(np.log1p(X).astype(np.float32))
                 obs_ct.extend([ct] * n_per)
@@ -181,9 +165,7 @@ class TestFitEndToEnd:
         adata.write_h5ad(path)
         return str(path)
 
-    def test_fit_returns_metrics(
-        self, synthetic_adata_path, tmp_path
-    ) -> None:
+    def test_fit_returns_metrics(self, synthetic_adata_path, tmp_path) -> None:
         model = NBCellMatchModel(
             data_file_path=synthetic_adata_path,
             source_cell_type="source_ct",
@@ -208,9 +190,7 @@ class TestFitEndToEnd:
         assert isinstance(r["mean_r2"], float)
         assert isinstance(r["mean_pearson"], float)
 
-    def test_fit_saves_artifacts(
-        self, synthetic_adata_path, tmp_path
-    ) -> None:
+    def test_fit_saves_artifacts(self, synthetic_adata_path, tmp_path) -> None:
         model = NBCellMatchModel(
             data_file_path=synthetic_adata_path,
             source_cell_type="source_ct",
@@ -237,9 +217,7 @@ class TestFitEndToEnd:
         # Should have drug_A, drug_B, and control
         assert len(h5ads) == 3
 
-    def test_fit_ot_matching(
-        self, synthetic_adata_path, tmp_path
-    ) -> None:
+    def test_fit_ot_matching(self, synthetic_adata_path, tmp_path) -> None:
         """Smoke test with OT matching method."""
         model = NBCellMatchModel(
             data_file_path=synthetic_adata_path,

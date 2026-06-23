@@ -183,7 +183,7 @@ def create_splits(pert_intersection, n_seeds=N_SEEDS):
         rng = np.random.default_rng(seed)
         shuffled = rng.permutation(perts).tolist()
         splits[seed] = {
-            "train": shuffled[:n_train] + ["control"],
+            "train": [*shuffled[:n_train], "control"],
             "val": shuffled[n_train : n_train + n_val],
             "test": shuffled[n_train + n_val :],
         }
@@ -240,9 +240,9 @@ def main():
     # --- Save per-donor pair outputs ---
     for train_label in TRAIN_DONORS:
         dataset_name = f"cd4_gw_{train_label.lower()}_pred_d3"
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print(f"Saving: {dataset_name}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
 
         train_adata = donor_adatas[train_label]
         test_adata = donor_adatas[TEST_DONOR]
@@ -283,11 +283,11 @@ def main():
             json.dump(test_degs, f)
         print(f"  Test DEGs (D3): {len(test_degs)} perturbations")
 
-    print(f"\n{'='*60}")
+    print(f"\n{'=' * 60}")
     print("Done!")
     print(f"Gene set: {len(gene_set)} = {N_HVG} HVG ∪ perturbation intersection genes")
     print(f"Perturbation intersection: {len(pert_intersection)}")
-    print(f"{'='*60}")
+    print(f"{'=' * 60}")
 
 
 if __name__ == "__main__":

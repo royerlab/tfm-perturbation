@@ -14,10 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from ops_multi_modal.evaluation.presage_degs import (  # type: ignore[import-untyped]
+from pfn_perturbation.evaluation.presage_degs import (  # type: ignore[import-untyped]  # noqa: E402
     compute_or_load_presage_degs_pseudobulk,
 )
-from ops_multi_modal.utils import (
+from pfn_perturbation.utils import (  # noqa: E402
     normalize_perturbation_label,  # type: ignore[import-untyped]
 )
 
@@ -25,7 +25,9 @@ DEFAULT_RNA_ZARR = (
     "/hpc/projects/icd.fast.ops/multpert/perturb_multimodal/processed/"
     "perturb_multi_rna_filtered.zarr"
 )
-DEFAULT_DEGS_DIR = "/hpc/projects/icd.fast.ops/multpert/perturb_multimodal/processed/degs"
+DEFAULT_DEGS_DIR = (
+    "/hpc/projects/icd.fast.ops/multpert/perturb_multimodal/processed/degs"
+)
 
 
 def _parse_args() -> argparse.Namespace:
@@ -88,7 +90,9 @@ def _parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = _parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
+    )
 
     if not args.rna_zarr_path.exists():
         raise FileNotFoundError(f"RNA zarr not found: {args.rna_zarr_path}")
@@ -103,9 +107,13 @@ def main() -> None:
             f"Available columns: {available}"
         )
 
-    adata.obs[args.output_perturbation_key] = adata.obs[args.input_perturbation_col].astype(
-        str
-    ).map(lambda x: normalize_perturbation_label(x, control_label=args.control_label))
+    adata.obs[args.output_perturbation_key] = (
+        adata.obs[args.input_perturbation_col]
+        .astype(str)
+        .map(
+            lambda x: normalize_perturbation_label(x, control_label=args.control_label)
+        )
+    )
 
     logging.info("Computing/loading pseudobulk DEGs in %s", args.degs_dir)
     degs = compute_or_load_presage_degs_pseudobulk(

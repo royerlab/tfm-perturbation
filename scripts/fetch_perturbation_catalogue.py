@@ -140,9 +140,7 @@ def _extract_crispr_records(
                 "score_name": score_name,
                 "score_value": row["effect"]["score_value"],
                 "significant": row["effect"].get("significant"),
-                "significance_criteria": row["effect"].get(
-                    "significance_criteria"
-                ),
+                "significance_criteria": row["effect"].get("significance_criteria"),
             }
         )
 
@@ -176,9 +174,7 @@ def _extract_mave_records(
                 "score_name": score_name,
                 "score_value": row["effect"]["score_value"],
                 "significant": row["effect"].get("significant"),
-                "significance_criteria": row["effect"].get(
-                    "significance_criteria"
-                ),
+                "significance_criteria": row["effect"].get("significance_criteria"),
             }
         )
 
@@ -287,9 +283,7 @@ def fetch_modality(
 
     for offset in range(total):
         ckpt_path = (
-            checkpoint_dir / f"{modality}_{offset}.json"
-            if checkpoint_dir
-            else None
+            checkpoint_dir / f"{modality}_{offset}.json" if checkpoint_dir else None
         )
 
         # Resume from checkpoint if available
@@ -508,14 +502,12 @@ def main() -> None:
         if mod == "crispr-screen":
             wide = pivot_crispr_to_wide(records_df)
             if not args.no_ensembl:
-                logger.info(
-                    "Mapping %d gene symbols to Ensembl IDs...", len(wide)
-                )
+                logger.info("Mapping %d gene symbols to Ensembl IDs...", len(wide))
                 ens_map = map_ensembl_ids(wide.index.tolist())
                 wide.insert(
                     0,
                     "ensembl_id",
-                    wide.index.map(lambda s: ens_map.get(s, "")),
+                    wide.index.map(lambda s, ens_map=ens_map: ens_map.get(s, "")),
                 )
             _save(wide, output)
 

@@ -101,8 +101,7 @@ def build_main_table(df: pd.DataFrame) -> str:
         rows.append((m, stats))
 
     rank_by_metric = {
-        met: _ranks([stats[met][0] for _, stats in rows])
-        for met, _ in METRICS
+        met: _ranks([stats[met][0] for _, stats in rows]) for met, _ in METRICS
     }
 
     header = (
@@ -141,11 +140,17 @@ def build_ot_nn_table(df: pd.DataFrame) -> str:
             cells = []
             for met, _ in METRICS:
                 mm, _, _ = _mean_sem(df, label, met)
-                pair_vals = [_mean_sem(df, x, met)[0] for x in (ot_name, nn_name)
-                             if x in df["model_label"].unique()]
+                pair_vals = [
+                    _mean_sem(df, x, met)[0]
+                    for x in (ot_name, nn_name)
+                    if x in df["model_label"].unique()
+                ]
                 pair_vals = [v for v in pair_vals if not np.isnan(v)]
-                is_best = len(pair_vals) > 0 and not np.isnan(mm) and \
-                          abs(mm - max(pair_vals)) < 1e-6
+                is_best = (
+                    len(pair_vals) > 0
+                    and not np.isnan(mm)
+                    and abs(mm - max(pair_vals)) < 1e-6
+                )
                 if np.isnan(mm):
                     cells.append("---")
                 else:

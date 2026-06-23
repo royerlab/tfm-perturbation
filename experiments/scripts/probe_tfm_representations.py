@@ -47,13 +47,13 @@ from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.metrics import balanced_accuracy_score, r2_score, roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
-from ops_multi_modal.evaluation import compute_or_load_presage_degs
-from ops_multi_modal.models.transcriptomics.tabicl_multiview import (
+from pfn_perturbation.evaluation import compute_or_load_presage_degs
+from pfn_perturbation.models.transcriptomics.tabicl_multiview import (
     _build_pickle_modality_table,
     _build_rna_logfc_adata,
     _normalize_labels,
 )
-from ops_multi_modal.utils import load_split_json, normalize_perturbation_label
+from pfn_perturbation.utils import load_split_json, normalize_perturbation_label
 
 log = logging.getLogger(__name__)
 
@@ -111,17 +111,31 @@ def _build_concat_x_pca(
         avail = set(feature_map.keys())
         avail_train = [p for p in train_labels if p in avail]
         if not avail_train:
-            log.warning("Modality '%s' has no overlap with train labels — skipped.", mod_name)
+            log.warning(
+                "Modality '%s' has no overlap with train labels — skipped.", mod_name
+            )
             continue
 
-        x_train_mod = np.vstack([feature_map[p] for p in avail_train]).astype(np.float32)
+        x_train_mod = np.vstack([feature_map[p] for p in avail_train]).astype(
+            np.float32
+        )
         scaler = StandardScaler() if scale_representation else None
-        x_train_fit = scaler.fit_transform(x_train_mod) if scaler is not None else x_train_mod
+        x_train_fit = (
+            scaler.fit_transform(x_train_mod) if scaler is not None else x_train_mod
+        )
         rank = min(x_pca_n_components, x_train_fit.shape[0], x_train_fit.shape[1])
         pca = PCA(n_components=rank)
         x_train_red = pca.fit_transform(x_train_fit)
 
-        def _transform_split(labels: list[str]) -> np.ndarray:
+        def _transform_split(
+            labels: list[str],
+            *,
+            rank=rank,
+            avail=avail,
+            feature_map=feature_map,
+            scaler=scaler,
+            pca=pca,
+        ) -> np.ndarray:
             out = np.zeros((len(labels), rank), dtype=np.float32)
             avail_labels = [p for p in labels if p in avail]
             avail_set = set(avail_labels)
@@ -212,8 +226,8 @@ def _extract_tabpfn_embeddings(
     Also collects per-fit predictions for val/test as a side product
     (``mean_pca`` rep, the K-dim TFM prediction vector per held-out sample).
     """
-    from tabpfn import TabPFNRegressor
     from sklearn.model_selection import KFold
+    from tabpfn import TabPFNRegressor
 
     K = min(int(n_components), y_train_pca.shape[1])
     reg_kwargs = dict(tabpfn_kwargs)
@@ -235,7 +249,10 @@ def _extract_tabpfn_embeddings(
 
     log.info(
         "[probe] TabPFN: top-%d y PCs × %d-fold CV = %d train-embed fits + %d val/test-embed fits",
-        K, n_cv_folds, K * n_cv_folds, K,
+        K,
+        n_cv_folds,
+        K * n_cv_folds,
+        K,
     )
     t0 = time.perf_counter()
     n_train_fits = 0
@@ -243,7 +260,7 @@ def _extract_tabpfn_embeddings(
         y_pc = y_train_pca[:, k].ravel()
 
         # Leak-free train embeddings via CV
-        for fold_idx, (cv_tr, cv_te) in enumerate(train_fold_indices):
+        for _fold_idx, (cv_tr, cv_te) in enumerate(train_fold_indices):
             reg = TabPFNRegressor(**reg_kwargs)
             reg.fit(x_train_pca[cv_tr], y_pc[cv_tr])
             emb = np.asarray(
@@ -283,7 +300,10 @@ def _extract_tabpfn_embeddings(
         if (k + 1) % 5 == 0 or (k + 1) == K:
             log.info(
                 "[probe] TabPFN fit %d/%d y-PCs (elapsed=%.1fs, train-embed fits so far=%d)",
-                k + 1, K, time.perf_counter() - t0, n_train_fits,
+                k + 1,
+                K,
+                time.perf_counter() - t0,
+                n_train_fits,
             )
 
     hidden_out: dict[str, np.ndarray] = {}
@@ -292,8 +312,16 @@ def _extract_tabpfn_embeddings(
         hidden_out["train"] = (train_emb_sum / float(K)).astype(np.float32)
     else:
         hidden_out["train"] = np.zeros((0, 0), dtype=np.float32)
-    hidden_out["val"] = (val_emb_sum / float(K)).astype(np.float32) if val_emb_sum is not None else np.zeros((0, 0), dtype=np.float32)
-    hidden_out["test"] = (test_emb_sum / float(K)).astype(np.float32) if test_emb_sum is not None else np.zeros((0, 0), dtype=np.float32)
+    hidden_out["val"] = (
+        (val_emb_sum / float(K)).astype(np.float32)
+        if val_emb_sum is not None
+        else np.zeros((0, 0), dtype=np.float32)
+    )
+    hidden_out["test"] = (
+        (test_emb_sum / float(K)).astype(np.float32)
+        if test_emb_sum is not None
+        else np.zeros((0, 0), dtype=np.float32)
+    )
 
     pred_out: dict[str, np.ndarray] = {
         # TFM prediction on train is trivially the fit target → undefined for probe
@@ -303,7 +331,11 @@ def _extract_tabpfn_embeddings(
     }
     log.info(
         "[probe] TabPFN hidden_emb (leak-free via %d-fold) K=%d: train=%s val=%s test=%s",
-        n_cv_folds, K, hidden_out["train"].shape, hidden_out["val"].shape, hidden_out["test"].shape,
+        n_cv_folds,
+        K,
+        hidden_out["train"].shape,
+        hidden_out["val"].shape,
+        hidden_out["test"].shape,
     )
     return hidden_out, pred_out
 
@@ -343,8 +375,12 @@ def _extract_tabicl_predictions(
                 reg.predict(x_splits["test"], output_type="mean"), dtype=np.float32
             ).reshape(-1)
         if (k + 1) % 10 == 0 or (k + 1) == K:
-            log.info("[probe] TabICL fit/predict %d/%d (elapsed=%.1fs)",
-                     k + 1, K, time.perf_counter() - t0)
+            log.info(
+                "[probe] TabICL fit/predict %d/%d (elapsed=%.1fs)",
+                k + 1,
+                K,
+                time.perf_counter() - t0,
+            )
 
     return {"val": val_pred, "test": test_pred}
 
@@ -434,7 +470,11 @@ def _probe_regression(
     model = Ridge(alpha=alpha)
     model.fit(Xs, y_train)
     pred = model.predict(Xs_eval)
-    r2 = r2_score(y_eval, pred, multioutput="raw_values") if y_eval.ndim > 1 else np.array([r2_score(y_eval, pred)])
+    r2 = (
+        r2_score(y_eval, pred, multioutput="raw_values")
+        if y_eval.ndim > 1
+        else np.array([r2_score(y_eval, pred)])
+    )
     return {
         "mean_r2": float(np.mean(r2)),
         "per_dim_r2": r2.tolist(),
@@ -456,7 +496,9 @@ def _probe_classification(
         return {"n_train": int(rep_train.shape[0]), "n_eval": int(rep_eval.shape[0])}
     unique_train = np.unique(y_train)
     if unique_train.size < 2:
-        log.warning("[probe] only one class in y_train — skipping classification probe.")
+        log.warning(
+            "[probe] only one class in y_train — skipping classification probe."
+        )
         return {"n_train": int(rep_train.shape[0]), "skip": 1}
     Xs, sc = _standardize_fit(rep_train)
     Xs_eval, _ = _standardize_fit(rep_eval, fit_scaler=sc)
@@ -526,7 +568,11 @@ def _run_all_probes(
         rep_test = rep.get("test", np.zeros((0, 0), dtype=np.float32))
 
         rep_results: dict[str, Any] = {
-            "dim": int(rep_train.shape[1]) if rep_train.ndim == 2 and rep_train.shape[1] > 0 else int(rep_val.shape[1]) if rep_val.ndim == 2 else 0,
+            "dim": int(rep_train.shape[1])
+            if rep_train.ndim == 2 and rep_train.shape[1] > 0
+            else int(rep_val.shape[1])
+            if rep_val.ndim == 2
+            else 0,
             "train_to_val": {},
             "train_to_test": {},
             "val_to_test": {},
@@ -690,18 +736,28 @@ def main(cfg: DictConfig) -> None:
     pert_labels = adata_logfc.obs[perturbation_key].astype(str).to_numpy()
     gene_index = {p: i for i, p in enumerate(pert_labels.tolist())}
     gene_names = adata_logfc.var_names.astype(str).tolist()
-    log.info("[probe] gene_matrix=%s n_perts=%d n_genes=%d",
-             gene_matrix.shape, gene_matrix.shape[0], gene_matrix.shape[1])
+    log.info(
+        "[probe] gene_matrix=%s n_perts=%d n_genes=%d",
+        gene_matrix.shape,
+        gene_matrix.shape[0],
+        gene_matrix.shape[1],
+    )
 
     # Splits
     fold_splits = load_split_json(split_json_path=split_json_path, split_id=fold_id)
     split_labels = _build_split_labels(
-        fold_splits={k: _normalize_labels(v, control_label) for k, v in fold_splits.items()},
+        fold_splits={
+            k: _normalize_labels(v, control_label) for k, v in fold_splits.items()
+        },
         control_label=control_label,
         gene_index=gene_index,
     )
-    log.info("[probe] split sizes: train=%d val=%d test=%d",
-             len(split_labels["train"]), len(split_labels["val"]), len(split_labels["test"]))
+    log.info(
+        "[probe] split sizes: train=%d val=%d test=%d",
+        len(split_labels["train"]),
+        len(split_labels["val"]),
+        len(split_labels["test"]),
+    )
 
     # X features (concat per-modality PCA)
     x_pca_n = int(cfg.model.get("x_pca_n_components", 64))
@@ -721,33 +777,75 @@ def main(cfg: DictConfig) -> None:
         x_pca_n_components=x_pca_n,
         scale_representation=scale_rep,
     )
-    log.info("[probe] x_concat: train=%s val=%s test=%s",
-             x_splits["x_train"].shape, x_splits["x_val"].shape, x_splits["x_test"].shape)
+    log.info(
+        "[probe] x_concat: train=%s val=%s test=%s",
+        x_splits["x_train"].shape,
+        x_splits["x_val"].shape,
+        x_splits["x_test"].shape,
+    )
 
     # Y features (PCA on train logFC)
     y_pca_n = int(cfg.model.get("y_pca_n_components", 128))
-    y_train = np.vstack([gene_matrix[gene_index[p]] for p in split_labels["train"]]).astype(np.float32)
-    y_val = np.vstack([gene_matrix[gene_index[p]] for p in split_labels["val"]]).astype(np.float32) if split_labels["val"] else np.zeros((0, gene_matrix.shape[1]), dtype=np.float32)
-    y_test = np.vstack([gene_matrix[gene_index[p]] for p in split_labels["test"]]).astype(np.float32) if split_labels["test"] else np.zeros((0, gene_matrix.shape[1]), dtype=np.float32)
+    y_train = np.vstack(
+        [gene_matrix[gene_index[p]] for p in split_labels["train"]]
+    ).astype(np.float32)
+    y_val = (
+        np.vstack([gene_matrix[gene_index[p]] for p in split_labels["val"]]).astype(
+            np.float32
+        )
+        if split_labels["val"]
+        else np.zeros((0, gene_matrix.shape[1]), dtype=np.float32)
+    )
+    y_test = (
+        np.vstack([gene_matrix[gene_index[p]] for p in split_labels["test"]]).astype(
+            np.float32
+        )
+        if split_labels["test"]
+        else np.zeros((0, gene_matrix.shape[1]), dtype=np.float32)
+    )
 
     scale_y = bool(cfg.model.get("scale_genes", False))
     y_scaler = StandardScaler() if scale_y else None
-    y_train_scaled = y_scaler.fit_transform(y_train) if y_scaler is not None else y_train
-    y_val_scaled = y_scaler.transform(y_val) if y_scaler is not None and y_val.shape[0] > 0 else y_val
-    y_test_scaled = y_scaler.transform(y_test) if y_scaler is not None and y_test.shape[0] > 0 else y_test
+    y_train_scaled = (
+        y_scaler.fit_transform(y_train) if y_scaler is not None else y_train
+    )
+    y_val_scaled = (
+        y_scaler.transform(y_val)
+        if y_scaler is not None and y_val.shape[0] > 0
+        else y_val
+    )
+    y_test_scaled = (
+        y_scaler.transform(y_test)
+        if y_scaler is not None and y_test.shape[0] > 0
+        else y_test
+    )
 
     y_rank = min(y_pca_n, y_train_scaled.shape[0], y_train_scaled.shape[1])
     y_pca = PCA(n_components=y_rank)
     y_train_pca = y_pca.fit_transform(y_train_scaled).astype(np.float32)
-    y_val_pca = y_pca.transform(y_val_scaled).astype(np.float32) if y_val_scaled.shape[0] > 0 else np.zeros((0, y_rank), dtype=np.float32)
-    y_test_pca = y_pca.transform(y_test_scaled).astype(np.float32) if y_test_scaled.shape[0] > 0 else np.zeros((0, y_rank), dtype=np.float32)
-    log.info("[probe] y_pca: train=%s val=%s test=%s",
-             y_train_pca.shape, y_val_pca.shape, y_test_pca.shape)
+    y_val_pca = (
+        y_pca.transform(y_val_scaled).astype(np.float32)
+        if y_val_scaled.shape[0] > 0
+        else np.zeros((0, y_rank), dtype=np.float32)
+    )
+    y_test_pca = (
+        y_pca.transform(y_test_scaled).astype(np.float32)
+        if y_test_scaled.shape[0] > 0
+        else np.zeros((0, y_rank), dtype=np.float32)
+    )
+    log.info(
+        "[probe] y_pca: train=%s val=%s test=%s",
+        y_train_pca.shape,
+        y_val_pca.shape,
+        y_test_pca.shape,
+    )
 
     # DEGs + top-DE gene indices
     probe_cfg_raw = cfg.get("probe", None)
     if isinstance(probe_cfg_raw, DictConfig):
-        probe_cfg: Mapping[str, Any] = OmegaConf.to_container(probe_cfg_raw, resolve=True)  # type: ignore[assignment]
+        probe_cfg: Mapping[str, Any] = OmegaConf.to_container(
+            probe_cfg_raw, resolve=True
+        )  # type: ignore[assignment]
     elif isinstance(probe_cfg_raw, dict):
         probe_cfg = probe_cfg_raw
     else:
@@ -759,9 +857,17 @@ def main(cfg: DictConfig) -> None:
     tabpfn_embedding_k = int(probe_cfg.get("tabpfn_embedding_k", 20))
     tabpfn_cv_folds = int(probe_cfg.get("tabpfn_cv_folds", 5))
 
-    presage_data_root = Path(cfg.model.get("presage_data_root", "/hpc/projects/icd.fast.ops/multpert/presage/data"))
+    Path(
+        cfg.model.get(
+            "presage_data_root", "/hpc/projects/icd.fast.ops/multpert/presage/data"
+        )
+    )
     degs_cache_dir = cfg.model.get("degs_cache_dir", None)
-    deg_cache_path = Path(str(degs_cache_dir)) if degs_cache_dir not in (None, "None", "") else (output_dir / "degs_cache")
+    deg_cache_path = (
+        Path(str(degs_cache_dir))
+        if degs_cache_dir not in (None, "None", "")
+        else (output_dir / "degs_cache")
+    )
     degs = compute_or_load_presage_degs(
         adata=adata,
         perturbation_key=perturbation_key,
@@ -777,12 +883,17 @@ def main(cfg: DictConfig) -> None:
             top_k=top_de_k,
         )
     except ValueError as exc:
-        log.warning("[probe] DE gene indices unavailable (%s); falling back to top-40 absolute", exc)
+        log.warning(
+            "[probe] DE gene indices unavailable (%s); falling back to top-40 absolute",
+            exc,
+        )
         top_de_idx = np.argsort(-np.abs(y_train).mean(axis=0))[: 2 * top_de_k]
     log.info("[probe] top-DE genes selected: %d", len(top_de_idx))
 
     # Phenocopy cluster labels
-    km_train, km_val = _phenocopy_cluster_labels(y_train_pca, y_val_pca, phenocopy_k, seed)
+    km_train, km_val = _phenocopy_cluster_labels(
+        y_train_pca, y_val_pca, phenocopy_k, seed
+    )
     _, km_test = _phenocopy_cluster_labels(y_train_pca, y_test_pca, phenocopy_k, seed)
     phenocopy_labels = {"train": km_train, "val": km_val, "test": km_test}
 
@@ -812,7 +923,11 @@ def main(cfg: DictConfig) -> None:
     t0 = time.perf_counter()
     if backend == "tabpfn":
         tabpfn_kwargs_cfg = cfg.model.get("tabpfn_regressor", {})
-        tabpfn_kwargs = OmegaConf.to_container(tabpfn_kwargs_cfg, resolve=True) if isinstance(tabpfn_kwargs_cfg, DictConfig) else dict(tabpfn_kwargs_cfg)
+        tabpfn_kwargs = (
+            OmegaConf.to_container(tabpfn_kwargs_cfg, resolve=True)
+            if isinstance(tabpfn_kwargs_cfg, DictConfig)
+            else dict(tabpfn_kwargs_cfg)
+        )
         tabpfn_kwargs = {k: v for k, v in tabpfn_kwargs.items() if v is not None}
         # Cap n_estimators to 4 for speed (embedding extraction is the bottleneck,
         # averaging over n_est is done internally — predictive quality of each
@@ -840,7 +955,11 @@ def main(cfg: DictConfig) -> None:
 
     elif backend == "tabicl":
         tabicl_kwargs_cfg = cfg.model.get("tabicl_regressor", {})
-        tabicl_kwargs = OmegaConf.to_container(tabicl_kwargs_cfg, resolve=True) if isinstance(tabicl_kwargs_cfg, DictConfig) else dict(tabicl_kwargs_cfg)
+        tabicl_kwargs = (
+            OmegaConf.to_container(tabicl_kwargs_cfg, resolve=True)
+            if isinstance(tabicl_kwargs_cfg, DictConfig)
+            else dict(tabicl_kwargs_cfg)
+        )
         tabicl_kwargs = {k: v for k, v in tabicl_kwargs.items() if v is not None}
         # Honour n_estimators from baseline; keep norm_methods/outlier_threshold matched
         preds = _extract_tabicl_predictions(
@@ -890,13 +1009,18 @@ def main(cfg: DictConfig) -> None:
         try:
             exp = getattr(wandb_logger, "experiment", None)
             if exp is not None and hasattr(exp, "config"):
-                exp.config.update({"probe_config": {
-                    "top_y_pcs": top_y_pcs,
-                    "top_de_k": top_de_k,
-                    "phenocopy_k": phenocopy_k,
-                    "tabicl_n_components": tabicl_n_components,
-                    "backend": backend,
-                }}, allow_val_change=True)
+                exp.config.update(
+                    {
+                        "probe_config": {
+                            "top_y_pcs": top_y_pcs,
+                            "top_de_k": top_de_k,
+                            "phenocopy_k": phenocopy_k,
+                            "tabicl_n_components": tabicl_n_components,
+                            "backend": backend,
+                        }
+                    },
+                    allow_val_change=True,
+                )
         except Exception as exc:
             log.warning("[probe] wandb config update failed: %s", exc)
         if hasattr(wandb_logger, "finalize"):
@@ -908,7 +1032,15 @@ def main(cfg: DictConfig) -> None:
         "dataset": str(cfg.data.dataset),
         "backend": backend,
         "split_sizes": {k: len(v) for k, v in split_labels.items()},
-        "rep_dims": {k: {sn: int(rep[sn].shape[1]) if rep[sn].ndim == 2 and rep[sn].shape[0] > 0 else 0 for sn in rep} for k, rep in reps.items()},
+        "rep_dims": {
+            k: {
+                sn: int(rep[sn].shape[1])
+                if rep[sn].ndim == 2 and rep[sn].shape[0] > 0
+                else 0
+                for sn in rep
+            }
+            for k, rep in reps.items()
+        },
         "top_de_idx": top_de_idx.tolist(),
         "probe_results": results,
         "flat_metrics": flat,
@@ -918,7 +1050,9 @@ def main(cfg: DictConfig) -> None:
     with out_path.open("wb") as f:
         pickle.dump(payload, f)
     (output_dir / "probe_results.json").write_text(
-        json.dumps({k: v for k, v in payload.items() if k != "probe_results"}, indent=2),
+        json.dumps(
+            {k: v for k, v in payload.items() if k != "probe_results"}, indent=2
+        ),
         encoding="utf-8",
     )
     log.info("[probe] saved %s", out_path)
