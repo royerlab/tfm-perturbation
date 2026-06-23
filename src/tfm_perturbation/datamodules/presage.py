@@ -7,7 +7,7 @@ from pathlib import Path
 import anndata as ad  # type: ignore[import-untyped]
 import pytorch_lightning as pl
 
-from pfn_perturbation.utils import load_split_json, normalize_perturbation_label
+from tfm_perturbation.utils import load_split_json, normalize_perturbation_label
 
 
 class PresageAnnDataDataModule(pl.LightningDataModule):

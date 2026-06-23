@@ -116,7 +116,7 @@ deterministic — no GPU, no network, no cluster.
 All main benchmark figures and tables are generated from a single notebook:
 
 ```bash
-cd /path/to/pfn_perturbation
+cd /path/to/tfm_perturbation
 SCIPY_ARRAY_API=1 jupyter nbconvert --to notebook --execute --inplace \
     notebooks/tabicl_vs_presage_comparison.ipynb --ExecutePreprocessor.timeout=600
 ```
@@ -132,7 +132,7 @@ SCIPY_ARRAY_API=1 jupyter nbconvert --to notebook --execute --inplace \
 - `paper/tables/pseudobulk_multimodal.tex` — LaTeX table for multi-modal results
 - `paper/tables/pseudobulk_perturbseq.tex` — LaTeX table for Perturb-seq results
 
-**Color scheme** (defined in `src/pfn_perturbation/plotting.py`):
+**Color scheme** (defined in `src/tfm_perturbation/plotting.py`):
 - Controls (Mean, Bootstrap): grays
 - Learned models: distinct hues (CatBoost green, PRESAGE orange, scGPT pink, scLAMBDA lime)
 - TabPFN / TabICL: same blue family (light `#b3c4e6` / dark `#8da0cb`)

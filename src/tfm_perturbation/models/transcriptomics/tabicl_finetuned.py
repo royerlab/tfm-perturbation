@@ -17,11 +17,11 @@ from sklearn.decomposition import PCA  # type: ignore[import-untyped]
 from sklearn.preprocessing import StandardScaler  # type: ignore[import-untyped]
 from tabicl.tuning import ContextTuner  # type: ignore[import-untyped]
 
-from pfn_perturbation.evaluation import (
+from tfm_perturbation.evaluation import (
     compute_or_load_presage_degs,
 )
-from pfn_perturbation.models.base import BaseModel
-from pfn_perturbation.models.transcriptomics.tabicl_multiview import (
+from tfm_perturbation.models.base import BaseModel
+from tfm_perturbation.models.transcriptomics.tabicl_multiview import (
     _build_pickle_modality_table,
     _build_presage_evaluator,
     _build_rna_logfc_adata,
@@ -34,7 +34,7 @@ from pfn_perturbation.models.transcriptomics.tabicl_multiview import (
     _validate_eval_payload,
     _validate_split_disjointness,
 )
-from pfn_perturbation.utils import (
+from tfm_perturbation.utils import (
     load_split_json,
     normalize_perturbation_label,
     to_dense_float32,

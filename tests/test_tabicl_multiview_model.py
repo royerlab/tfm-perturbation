@@ -9,7 +9,7 @@ def _load_tabicl_multiview_module():
     module_path = (
         Path(__file__).resolve().parents[1]
         / "src"
-        / "pfn_perturbation"
+        / "tfm_perturbation"
         / "models"
         / "transcriptomics"
         / "tabicl_multiview.py"

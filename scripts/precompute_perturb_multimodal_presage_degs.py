@@ -14,10 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT / "src") not in sys.path:
     sys.path.insert(0, str(ROOT / "src"))
 
-from pfn_perturbation.evaluation.presage_degs import (  # type: ignore[import-untyped]  # noqa: E402
+from tfm_perturbation.evaluation.presage_degs import (  # type: ignore[import-untyped]  # noqa: E402
     compute_or_load_presage_degs_pseudobulk,
 )
-from pfn_perturbation.utils import (  # noqa: E402
+from tfm_perturbation.utils import (  # noqa: E402
     normalize_perturbation_label,  # type: ignore[import-untyped]
 )
 

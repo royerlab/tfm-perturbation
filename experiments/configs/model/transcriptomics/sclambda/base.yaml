@@ -1,4 +1,4 @@
-_target_: pfn_perturbation.models.transcriptomics.sclambda.ScLAMBDAModel
+_target_: tfm_perturbation.models.transcriptomics.sclambda.ScLAMBDAModel
 modality: transcriptomics
 
 # scLAMBDA source + GenePT embeddings

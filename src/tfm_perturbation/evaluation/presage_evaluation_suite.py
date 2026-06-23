@@ -20,7 +20,7 @@ from sklearn.metrics import (
 from sklearn.metrics.pairwise import cosine_similarity
 from sklearn.neighbors import kneighbors_graph
 
-from pfn_perturbation.evaluation.presage_metrics_utils import (
+from tfm_perturbation.evaluation.presage_metrics_utils import (
     SpheringTransform,
     get_virtual_screen_scores,
 )

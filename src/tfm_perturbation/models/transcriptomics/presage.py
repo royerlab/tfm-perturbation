@@ -1,4 +1,4 @@
-"""PRESAGE wrapper for transcriptomics modeling in pfn_perturbation."""
+"""PRESAGE wrapper for transcriptomics modeling in tfm_perturbation."""
 
 from __future__ import annotations
 
@@ -22,12 +22,12 @@ from omegaconf import DictConfig, OmegaConf
 from pytorch_lightning.callbacks import ModelCheckpoint
 from torch.utils.data import DataLoader, Dataset
 
-from pfn_perturbation.evaluation import (
+from tfm_perturbation.evaluation import (
     PresageEvaluatorWrapper,
     compute_or_load_presage_degs,
 )
-from pfn_perturbation.models.base import BaseModel
-from pfn_perturbation.utils import (
+from tfm_perturbation.models.base import BaseModel
+from tfm_perturbation.utils import (
     load_split_json,
     normalize_perturbation_label,
     to_dense_float32,
@@ -653,7 +653,7 @@ class PRESAGEModel(BaseModel):
             "n_neigh_prune": "5",
             "min_cos": -1.0,
             "min_genes_per_kg": 10,
-            "source": "pfn_perturbation",
+            "source": "tfm_perturbation",
             "dataset": dataset_name,
             "node2vec_walk_length": self.node2vec_walk_length,
             "node2vec_context_size": self.node2vec_context_size,

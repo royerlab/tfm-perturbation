@@ -28,12 +28,12 @@ from sklearn.random_projection import (
 )
 from tabicl import TabICLRegressor  # type: ignore[import-untyped]
 
-from pfn_perturbation.evaluation import (
+from tfm_perturbation.evaluation import (
     PresageEvaluatorWrapper,
     compute_or_load_presage_degs,
 )
-from pfn_perturbation.models.base import BaseModel
-from pfn_perturbation.utils import (
+from tfm_perturbation.models.base import BaseModel
+from tfm_perturbation.utils import (
     load_split_json,
     normalize_perturbation_label,
     to_dense_float32,

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`pfn_perturbation` benchmarks **tabular foundation models** (TabICL, TabPFN) for
+`tfm_perturbation` benchmarks **tabular foundation models** (TabICL, TabPFN) for
 predicting cellular responses to perturbations. The core pipeline matches cells
 between a labelled *source* cell type and held-out *target* cell types — using
 nearest-neighbour (`nn`) or optimal-transport (`ot`) matching — and predicts the
@@ -27,7 +27,7 @@ pip install -e ".[dev]"
 ```bash
 pytest                                    # Run all tests
 pytest tests/test_file.py::test_func     # Run specific test
-pytest --cov=pfn_perturbation             # With coverage
+pytest --cov=tfm_perturbation             # With coverage
 ```
 
 ### Code Quality
@@ -40,7 +40,7 @@ pre-commit run --all-files               # All hooks
 ### Running Experiments
 ```bash
 # Cell-match pipeline (TabICL/TabPFN/CatBoost + NN/OT) via the consolidated CLI
-pfn-cellmatch --model tabicl --matching ot --data data.h5ad \
+tfm-cellmatch --model tabicl --matching ot --data data.h5ad \
     --source-cell-type "T cells" --target-cell-types "NK cells" "B cells"
 
 # Train PRESAGE model directly via Hydra
@@ -51,7 +51,7 @@ python experiments/scripts/train.py --config-name presage data.split_id=0 model.
 ```
 
 Output locations default to `./outputs` and can be redirected with the
-`PFN_OUTPUT_ROOT` environment variable.
+`TFM_OUTPUT_ROOT` environment variable.
 
 ## Architecture
 
@@ -66,13 +66,13 @@ Models and trainers are instantiated via `hydra.utils.instantiate()` using `_tar
 
 ### Core Components
 
-**Models** (`src/pfn_perturbation/models/`):
+**Models** (`src/tfm_perturbation/models/`):
 - `BaseModel` - Abstract interface requiring `forward()`, `get_representation()`, `compute_loss()`
 - `PRESAGEModel` - PRESAGE wrapper for perturbation prediction
 - `TabICLMultiviewModel`, `CatBoostMultiviewModel` - Multiview baselines
 - `PCAModel`, `LinearModel` - Simple baselines
 
-**Evaluation** (`src/pfn_perturbation/evaluation/`):
+**Evaluation** (`src/tfm_perturbation/evaluation/`):
 - `ClassifierEvaluator` - Logistic regression and k-NN evaluation on learned representations
 - `PresageEvaluatorWrapper` - PRESAGE-specific evaluation suite
 

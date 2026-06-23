@@ -1,8 +1,8 @@
-# pfn-perturbation
+# tfm-perturbation
 
 Tabular foundation models (TabICL, TabPFN) for perturbation-response prediction.
 
-`pfn-perturbation` is a benchmarking framework for predicting cellular responses
+`tfm-perturbation` is a benchmarking framework for predicting cellular responses
 to perturbations across cell types. Its core pipeline matches cells between a
 labelled *source* cell type and held-out *target* cell types — using either
 nearest-neighbour (`nn`) or optimal-transport (`ot`) matching — and predicts the
@@ -19,12 +19,12 @@ uv pip install -e ".[dev]"
 
 ## Quick start: the cell-match pipeline
 
-The consolidated entrypoint `pfn-cellmatch` runs the TabICL/TabPFN + NN/OT
+The consolidated entrypoint `tfm-cellmatch` runs the TabICL/TabPFN + NN/OT
 pipeline. It is a thin wrapper over the Hydra training script and is installed as
 a console script:
 
 ```bash
-pfn-cellmatch \
+tfm-cellmatch \
     --model tabicl \                 # tabicl | tabpfn | catboost
     --matching ot \                  # ot | nn
     --data data/donor_1_hvg2k.h5ad \
@@ -35,7 +35,7 @@ pfn-cellmatch \
 ```
 
 Any extra arguments are forwarded verbatim as Hydra overrides, e.g.
-`model.tabicl_regressor.n_estimators=16`. Run `pfn-cellmatch --help` for the full
+`model.tabicl_regressor.n_estimators=16`. Run `tfm-cellmatch --help` for the full
 argument list.
 
 Under the hood this composes a Hydra config and invokes

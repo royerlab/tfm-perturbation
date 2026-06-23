@@ -11,7 +11,7 @@ def _load_presage_model_cls():
     module_path = (
         Path(__file__).resolve().parents[1]
         / "src"
-        / "pfn_perturbation"
+        / "tfm_perturbation"
         / "models"
         / "transcriptomics"
         / "presage.py"

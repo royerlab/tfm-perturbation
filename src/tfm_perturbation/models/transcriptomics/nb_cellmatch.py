@@ -23,8 +23,8 @@ from sklearn.metrics import r2_score
 from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 
-from pfn_perturbation.models.base import BaseModel
-from pfn_perturbation.utils import to_dense_float32
+from tfm_perturbation.models.base import BaseModel
+from tfm_perturbation.utils import to_dense_float32
 
 log = logging.getLogger(__name__)
 

@@ -1,4 +1,4 @@
-"""scGPT wrapper for perturbation prediction in pfn_perturbation.
+"""scGPT wrapper for perturbation prediction in tfm_perturbation.
 
 Fine-tunes the whole-human scGPT transformer on pseudobulk
 control→perturbed expression prediction with MSE loss, following
@@ -22,17 +22,17 @@ import torch
 from pytorch_lightning.callbacks import ModelCheckpoint
 from torch.utils.data import DataLoader, Dataset
 
-from pfn_perturbation.evaluation import compute_or_load_presage_degs
-from pfn_perturbation.models.base import BaseModel
-from pfn_perturbation.models.transcriptomics.presage import _LocalScPerturbData
-from pfn_perturbation.models.transcriptomics.tabicl_multiview import (
+from tfm_perturbation.evaluation import compute_or_load_presage_degs
+from tfm_perturbation.models.base import BaseModel
+from tfm_perturbation.models.transcriptomics.presage import _LocalScPerturbData
+from tfm_perturbation.models.transcriptomics.tabicl_multiview import (
     _build_presage_evaluator,
     _build_rna_logfc_adata,
     _normalize_labels,
     _to_json_safe,
     _validate_split_disjointness,
 )
-from pfn_perturbation.utils import (
+from tfm_perturbation.utils import (
     load_split_json,
     normalize_perturbation_label,
     to_dense_float32,

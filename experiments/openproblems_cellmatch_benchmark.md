@@ -406,7 +406,7 @@ Source PCA (n_pca) → StandardScaler → MLP → log(mu) per gene
 
 ### Implementation
 
-- **Module**: `src/pfn_perturbation/models/transcriptomics/nb_cellmatch.py`
+- **Module**: `src/tfm_perturbation/models/transcriptomics/nb_cellmatch.py`
 - **Config**: `experiments/configs/model/transcriptomics/nb_cellmatch_base.yaml`
 - **Tests**: `tests/test_nb_cellmatch.py` (11 tests, all passing) — covers NB NLL math, MLP shapes, training convergence, end-to-end fit with synthetic h5ad
 
@@ -714,7 +714,7 @@ Glob: `/hpc/projects/icd.fast.ops/multpert/gexp_pred_results/stack_data/openprob
 
 ### Code fix applied
 
-Added `os.environ.setdefault("SCIPY_ARRAY_API", "1")` at the top of `src/pfn_perturbation/models/transcriptomics/__init__.py` so future scripts no longer need to export the env var manually.
+Added `os.environ.setdefault("SCIPY_ARRAY_API", "1")` at the top of `src/tfm_perturbation/models/transcriptomics/__init__.py` so future scripts no longer need to export the env var manually.
 
 ### Next steps
 

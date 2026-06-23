@@ -1,4 +1,4 @@
-"""Wrapper around vendored PRESAGE evaluator for pfn_perturbation."""
+"""Wrapper around vendored PRESAGE evaluator for tfm_perturbation."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import math
 import anndata as ad  # type: ignore[import-untyped]
 import numpy as np
 
-from pfn_perturbation.evaluation.presage_paper_evaluator import (
+from tfm_perturbation.evaluation.presage_paper_evaluator import (
     Evaluator as PresagePaperEvaluator,
 )
 

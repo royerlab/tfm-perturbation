@@ -1,8 +1,8 @@
-"""Tests for the pfn-cellmatch CLI argument handling (pure, no ML deps)."""
+"""Tests for the tfm-cellmatch CLI argument handling (pure, no ML deps)."""
 
 import pytest
 
-from pfn_perturbation import cli
+from tfm_perturbation import cli
 
 
 def _parse(args):

@@ -1,4 +1,4 @@
-"""Main training/evaluation script for pfn_perturbation benchmark."""
+"""Main training/evaluation script for tfm_perturbation benchmark."""
 
 import hashlib
 import logging

@@ -15,7 +15,7 @@ from omegaconf import DictConfig, OmegaConf
 from sklearn.preprocessing import StandardScaler
 from tabpfn import TabPFNRegressor  # type: ignore[import-untyped]
 
-from pfn_perturbation.models.transcriptomics.tabicl_cellmatch import (
+from tfm_perturbation.models.transcriptomics.tabicl_cellmatch import (
     TabICLCellMatchModel,
 )
 

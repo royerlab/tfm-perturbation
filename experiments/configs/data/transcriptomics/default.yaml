@@ -5,8 +5,8 @@
 # Data paths (to be specified in specific configs)
 data_path: null
 
-# Output directory base path (override via the PFN_OUTPUT_ROOT env var)
-base_output_dir: ${oc.env:PFN_OUTPUT_ROOT,./outputs}
+# Output directory base path (override via the TFM_OUTPUT_ROOT env var)
+base_output_dir: ${oc.env:TFM_OUTPUT_ROOT,./outputs}
 
 # Output directory (override in specific configs)
 output_dir: ${data.base_output_dir}/${hydra:runtime.choices.data}
