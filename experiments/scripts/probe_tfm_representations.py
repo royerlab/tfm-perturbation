@@ -47,13 +47,13 @@ from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.metrics import balanced_accuracy_score, r2_score, roc_auc_score
 from sklearn.preprocessing import StandardScaler
 
-from pfn_perturbation.evaluation import compute_or_load_presage_degs
-from pfn_perturbation.models.transcriptomics.tabicl_multiview import (
+from tfm_perturbation.evaluation import compute_or_load_presage_degs
+from tfm_perturbation.models.transcriptomics.tabicl_multiview import (
     _build_pickle_modality_table,
     _build_rna_logfc_adata,
     _normalize_labels,
 )
-from pfn_perturbation.utils import load_split_json, normalize_perturbation_label
+from tfm_perturbation.utils import load_split_json, normalize_perturbation_label
 
 log = logging.getLogger(__name__)
 

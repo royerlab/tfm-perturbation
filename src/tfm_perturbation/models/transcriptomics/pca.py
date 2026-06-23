@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from sklearn.decomposition import PCA  # type: ignore[import-untyped]
 
-from pfn_perturbation.models.base import BaseModel
+from tfm_perturbation.models.base import BaseModel
 
 
 class PCAModel(BaseModel):

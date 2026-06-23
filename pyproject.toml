@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 
 # https://peps.python.org/pep-0621/
 [project]
-name = "pfn-perturbation"
+name = "tfm-perturbation"
 description = "Tabular foundation models for perturbation response prediction"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -74,10 +74,10 @@ dev = [
 ]
 
 [project.urls]
-repository = "https://github.com/royerlab/pfn-perturbation"
+repository = "https://github.com/royerlab/tfm-perturbation"
 
 [project.scripts]
-pfn-cellmatch = "pfn_perturbation.cli:main"
+tfm-cellmatch = "tfm_perturbation.cli:main"
 
 # Entry points
 # https://peps.python.org/pep-0621/#entry-points
@@ -187,7 +187,7 @@ exclude_lines = [
     "raise NotImplementedError()",
 ]
 [tool.coverage.run]
-source = ["pfn_perturbation"]
+source = ["tfm_perturbation"]
 
 # https://github.com/mgedmin/check-manifest#configuration
 [tool.check-manifest]

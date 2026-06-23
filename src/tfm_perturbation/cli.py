@@ -7,9 +7,9 @@ TabPFN) and a classical baseline (CatBoost) on cross-cell-type perturbation
 response prediction, with either nearest-neighbour (``nn``) or optimal-transport
 (``ot``) cell matching.
 
-After ``pip install -e .`` the entrypoint is available as ``pfn-cellmatch``::
+After ``pip install -e .`` the entrypoint is available as ``tfm-cellmatch``::
 
-    pfn-cellmatch --model tabicl --matching ot \
+    tfm-cellmatch --model tabicl --matching ot \
         --data data/donor_1_hvg2k.h5ad \
         --source-cell-type "T cells" \
         --target-cell-types "NK cells" "B cells" "Myeloid cells" \
@@ -35,7 +35,7 @@ MODEL_CONFIGS = {
 
 
 def _repo_root() -> Path:
-    """Return the repository root (two levels above ``src/pfn_perturbation``)."""
+    """Return the repository root (two levels above ``src/tfm_perturbation``)."""
     return Path(__file__).resolve().parents[2]
 
 
@@ -60,9 +60,9 @@ def _build_overrides(args: argparse.Namespace) -> list[str]:
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    """Construct the argument parser for ``pfn-cellmatch``."""
+    """Construct the argument parser for ``tfm-cellmatch``."""
     parser = argparse.ArgumentParser(
-        prog="pfn-cellmatch",
+        prog="tfm-cellmatch",
         description=(
             "Run a tabular foundation model (TabICL/TabPFN) or CatBoost baseline "
             "on cross-cell-type perturbation prediction with NN or OT matching."
@@ -70,7 +70,7 @@ def _build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Extra positional args are passed through as Hydra overrides, e.g.\n"
-            "  pfn-cellmatch --model tabicl --data d.h5ad "
+            "  tfm-cellmatch --model tabicl --data d.h5ad "
             "--source-cell-type 'T cells' \\\n"
             "    --target-cell-types 'NK cells' -- "
             "model.tabicl_regressor.n_estimators=16"
@@ -132,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     if not train_script.exists():
         raise SystemExit(
             f"Could not find training script at {train_script}. "
-            "Run pfn-cellmatch from a checkout of the repository."
+            "Run tfm-cellmatch from a checkout of the repository."
         )
     cmd = [sys.executable, str(train_script), *_build_overrides(args)]
     print("Running:", " ".join(cmd), flush=True)

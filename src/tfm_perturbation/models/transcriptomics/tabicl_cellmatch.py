@@ -24,11 +24,11 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn.preprocessing import StandardScaler
 from tabicl import TabICLRegressor
 
-from pfn_perturbation.models.base import BaseModel
-from pfn_perturbation.models.transcriptomics.tabicl_multiview import (
+from tfm_perturbation.models.base import BaseModel
+from tfm_perturbation.models.transcriptomics.tabicl_multiview import (
     TABICL_REGRESSOR_DEFAULTS,
 )
-from pfn_perturbation.utils import to_dense_float32
+from tfm_perturbation.utils import to_dense_float32
 
 log = logging.getLogger(__name__)
 

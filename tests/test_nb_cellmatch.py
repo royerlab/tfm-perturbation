@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 
-from pfn_perturbation.models.transcriptomics.nb_cellmatch import (
+from tfm_perturbation.models.transcriptomics.nb_cellmatch import (
     GeneExpressionMLP,
     NBCellMatchModel,
     nb_nll,

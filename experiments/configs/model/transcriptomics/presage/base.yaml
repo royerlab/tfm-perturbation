@@ -1,4 +1,4 @@
-_target_: pfn_perturbation.models.transcriptomics.presage.PRESAGEModel
+_target_: tfm_perturbation.models.transcriptomics.presage.PRESAGEModel
 modality: transcriptomics
 
 # External PRESAGE wiring

@@ -8,21 +8,21 @@ __all__ = []
 
 # Import models if available
 try:
-    from pfn_perturbation.models.transcriptomics.pca import PCAModel  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.pca import PCAModel  # noqa: F401
 
     __all__.append("PCAModel")
 except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.linear import LinearModel  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.linear import LinearModel  # noqa: F401
 
     __all__.append("LinearModel")
 except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.presage import (
+    from tfm_perturbation.models.transcriptomics.presage import (
         PRESAGEModel,  # noqa: F401
     )
 
@@ -31,7 +31,7 @@ except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.tabicl_multiview import (  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.tabicl_multiview import (  # noqa: F401
         TabICLMultiviewModel,
     )
 
@@ -40,7 +40,7 @@ except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.tabpfn_multiview import (  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.tabpfn_multiview import (  # noqa: F401
         TabPFNMultiviewModel,
     )
 
@@ -49,7 +49,7 @@ except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.catboost_multiview import (  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.catboost_multiview import (  # noqa: F401
         CatBoostMultiviewModel,
     )
 
@@ -58,7 +58,7 @@ except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.nonparametric_baselines import (  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.nonparametric_baselines import (  # noqa: F401
         BootstrapErrorModel,
         MeanBaselineModel,
     )
@@ -68,14 +68,14 @@ except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.scgpt import ScGPTModel  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.scgpt import ScGPTModel  # noqa: F401
 
     __all__.append("ScGPTModel")
 except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.sclambda import (
+    from tfm_perturbation.models.transcriptomics.sclambda import (
         ScLAMBDAModel,  # noqa: F401
     )
 
@@ -84,7 +84,7 @@ except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.tabicl_cellmatch import (  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.tabicl_cellmatch import (  # noqa: F401
         TabICLCellMatchModel,
     )
 
@@ -93,7 +93,7 @@ except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.catboost_cellmatch import (  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.catboost_cellmatch import (  # noqa: F401
         CatBoostCellMatchModel,
     )
 
@@ -102,7 +102,7 @@ except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.nb_cellmatch import (  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.nb_cellmatch import (  # noqa: F401
         NBCellMatchModel,
     )
 
@@ -111,7 +111,7 @@ except ImportError:
     pass
 
 try:
-    from pfn_perturbation.models.transcriptomics.tabpfn_cellmatch import (  # noqa: F401
+    from tfm_perturbation.models.transcriptomics.tabpfn_cellmatch import (  # noqa: F401
         TabPFNCellMatchModel,
     )
 

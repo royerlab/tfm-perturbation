@@ -1,4 +1,4 @@
-"""scLAMBDA wrapper for perturbation prediction in pfn_perturbation.
+"""scLAMBDA wrapper for perturbation prediction in tfm_perturbation.
 
 Trains a disentangled VAE (scLAMBDA) on single-cell expression data
 using GenePT gene embeddings. Default config: 200 epochs, batch_size=500,
@@ -22,16 +22,16 @@ import pandas as pd
 import scanpy as sc
 import torch
 
-from pfn_perturbation.evaluation import compute_or_load_presage_degs
-from pfn_perturbation.models.base import BaseModel
-from pfn_perturbation.models.transcriptomics.tabicl_multiview import (
+from tfm_perturbation.evaluation import compute_or_load_presage_degs
+from tfm_perturbation.models.base import BaseModel
+from tfm_perturbation.models.transcriptomics.tabicl_multiview import (
     _build_presage_evaluator,
     _build_rna_logfc_adata,
     _normalize_labels,
     _to_json_safe,
     _validate_split_disjointness,
 )
-from pfn_perturbation.utils import (
+from tfm_perturbation.utils import (
     load_split_json,
     normalize_perturbation_label,
     to_dense_float32,

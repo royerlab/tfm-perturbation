@@ -1,5 +1,5 @@
 # @package datamodule
-_target_: pfn_perturbation.datamodules.presage.PresageAnnDataDataModule
+_target_: tfm_perturbation.datamodules.presage.PresageAnnDataDataModule
 
 dataset: ${data.dataset}
 data_file_path: ${data.data_file_path}

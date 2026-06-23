@@ -6,7 +6,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from pfn_perturbation.models.base import BaseModel
+from tfm_perturbation.models.base import BaseModel
 
 
 class LinearModel(BaseModel):

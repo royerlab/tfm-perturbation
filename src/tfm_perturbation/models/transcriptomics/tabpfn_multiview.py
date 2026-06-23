@@ -9,7 +9,7 @@ import numpy as np
 from omegaconf import DictConfig, OmegaConf
 from tabpfn import TabPFNRegressor  # type: ignore[import-untyped]
 
-from pfn_perturbation.models.transcriptomics.tabicl_multiview import (
+from tfm_perturbation.models.transcriptomics.tabicl_multiview import (
     TabICLMultiviewModel,
 )
 

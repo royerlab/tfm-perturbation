@@ -14,10 +14,10 @@ import numpy as np
 from catboost import CatBoostRegressor  # type: ignore[import-untyped]
 from sklearn.preprocessing import StandardScaler
 
-from pfn_perturbation.models.transcriptomics.catboost_multiview import (
+from tfm_perturbation.models.transcriptomics.catboost_multiview import (
     CATBOOST_DEFAULTS,
 )
-from pfn_perturbation.models.transcriptomics.tabicl_cellmatch import (
+from tfm_perturbation.models.transcriptomics.tabicl_cellmatch import (
     TabICLCellMatchModel,
 )
 

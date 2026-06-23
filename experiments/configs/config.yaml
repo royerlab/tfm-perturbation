@@ -27,7 +27,7 @@ checkpoint_path: null
 # Hydra configuration
 hydra:
   run:
-    dir: ${oc.env:PFN_OUTPUT_ROOT,./outputs}/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    dir: ${oc.env:TFM_OUTPUT_ROOT,./outputs}/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
   sweep:
-    dir: ${oc.env:PFN_OUTPUT_ROOT,./outputs}/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
+    dir: ${oc.env:TFM_OUTPUT_ROOT,./outputs}/${logger.project}/${now:%Y-%m-%d}/${now:%H-%M-%S}
     subdir: ${hydra.job.num}

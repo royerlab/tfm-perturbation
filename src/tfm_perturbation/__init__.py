@@ -1,4 +1,4 @@
-"""pfn-perturbation.
+"""tfm-perturbation.
 
 Tabular foundation models (TabICL, TabPFN) for perturbation-response
 prediction, with nearest-neighbour / optimal-transport cell matching.
@@ -7,7 +7,7 @@ prediction, with nearest-neighbour / optimal-transport cell matching.
 from importlib.metadata import PackageNotFoundError, version
 
 try:
-    __version__ = version("pfn-perturbation")
+    __version__ = version("tfm-perturbation")
 except PackageNotFoundError:
     __version__ = "uninstalled"
 

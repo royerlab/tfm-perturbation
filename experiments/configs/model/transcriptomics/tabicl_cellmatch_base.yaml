@@ -1,5 +1,5 @@
 # TabICL cell-match: zero-shot cross-cell-type drug response prediction
-_target_: pfn_perturbation.models.transcriptomics.tabicl_cellmatch.TabICLCellMatchModel
+_target_: tfm_perturbation.models.transcriptomics.tabicl_cellmatch.TabICLCellMatchModel
 modality: transcriptomics
 
 # Data

@@ -1,4 +1,4 @@
-_target_: pfn_perturbation.models.transcriptomics.nonparametric_baselines.BootstrapErrorModel
+_target_: tfm_perturbation.models.transcriptomics.nonparametric_baselines.BootstrapErrorModel
 modality: transcriptomics
 
 # Data/split wiring

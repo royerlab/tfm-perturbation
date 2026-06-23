@@ -29,7 +29,7 @@ import anndata as ad
 import numpy as np
 import scanpy as sc
 
-from pfn_perturbation.utils.preprocessing import to_dense_float32
+from tfm_perturbation.utils.preprocessing import to_dense_float32
 
 PSEUDOBULK_PATH = Path(
     "/hpc/projects/icd.fast.ops/multpert/cd4_gw/GWCD4i.pseudobulk_merged.h5ad"

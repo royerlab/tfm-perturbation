@@ -1,13 +1,13 @@
 """Utility functions and helpers."""
 
-from pfn_perturbation.utils.preprocessing import (
+from tfm_perturbation.utils.preprocessing import (
     filter_min_samples,
     maybe_subsample,
     normalize_perturbation_label,
     sanitize_perturbation_label,
     to_dense_float32,
 )
-from pfn_perturbation.utils.splits import (
+from tfm_perturbation.utils.splits import (
     load_split_json,
     make_stratify_labels,
     resolve_split_folds,

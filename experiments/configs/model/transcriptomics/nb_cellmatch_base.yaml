@@ -1,5 +1,5 @@
 # NB cell-match: cross-cell-type drug response prediction with NB regressor MLP
-_target_: pfn_perturbation.models.transcriptomics.nb_cellmatch.NBCellMatchModel
+_target_: tfm_perturbation.models.transcriptomics.nb_cellmatch.NBCellMatchModel
 modality: transcriptomics
 
 # Data

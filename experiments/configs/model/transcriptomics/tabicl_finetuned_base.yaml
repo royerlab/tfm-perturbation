@@ -1,4 +1,4 @@
-_target_: pfn_perturbation.models.transcriptomics.tabicl_finetuned.TabICLFineTunedModel
+_target_: tfm_perturbation.models.transcriptomics.tabicl_finetuned.TabICLFineTunedModel
 modality: transcriptomics
 
 # Data/split wiring

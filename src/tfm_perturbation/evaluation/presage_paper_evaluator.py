@@ -13,8 +13,8 @@ from numpy.typing import NDArray
 from scipy.stats import rankdata
 from sklearn.metrics import average_precision_score, roc_auc_score
 
-from pfn_perturbation.evaluation.presage_evaluation_suite import EvaluationSuite
-from pfn_perturbation.evaluation.presage_metrics_utils import (
+from tfm_perturbation.evaluation.presage_evaluation_suite import EvaluationSuite
+from tfm_perturbation.evaluation.presage_metrics_utils import (
     SpheringTransform,
     _require_cupy,
     compute_squared_l2_norm,
